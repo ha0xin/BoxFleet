@@ -328,6 +328,15 @@ func (db *DB) GetProxyDirectPublication(ctx context.Context, proxyID string) (bo
 }
 
 func (db *DB) SetProxyDirectPublication(ctx context.Context, proxyID string, enabled bool) ([]Path, error) {
+	if !db.transactional {
+		var result []Path
+		err := db.atomic(ctx, func(tx *DB) error {
+			var e error
+			result, e = tx.SetProxyDirectPublication(ctx, proxyID, enabled)
+			return e
+		})
+		return result, err
+	}
 	if _, err := db.GetProxyByID(ctx, proxyID); err != nil {
 		return nil, err
 	}
@@ -384,7 +393,7 @@ func (db *DB) SyncLegacyDirectPathsForNode(ctx context.Context, nodeName string)
 			}
 		}
 	}
-	credentials, err := db.ListProxyCredentialsByNode(ctx, nodeName)
+	credentials, err := db.q.ListRetainedProxyCredentialsByNodeName(ctx, nodeName)
 	if err != nil {
 		return err
 	}
@@ -399,7 +408,7 @@ func (db *DB) SyncLegacyDirectPathsForNode(ctx context.Context, nodeName string)
 		if !direct {
 			continue
 		}
-		if err := db.GrantDirectPathsForCredential(ctx, credential); err != nil {
+		if err := db.GrantDirectPathsForCredential(ctx, proxyCredentialFromDetail(credential)); err != nil {
 			return err
 		}
 	}
@@ -445,6 +454,17 @@ func (db *DB) UpdatePath(ctx context.Context, params UpdatePathParams) (Path, er
 	}
 	if err := requireAffected(affected, "path", params.ID); err != nil {
 		return Path{}, err
+	}
+	if existing.EndpointID != normalized.EndpointID || existing.DialerPathID != normalized.DialerPathID {
+		users, err := db.ListProxyUsers(ctx)
+		if err != nil {
+			return Path{}, err
+		}
+		for _, user := range users {
+			if err = db.reconcilePathGrants(ctx, user.ID); err != nil {
+				return Path{}, err
+			}
+		}
 	}
 	return db.GetPath(ctx, params.ID)
 }
@@ -874,73 +894,83 @@ func (db *DB) grantDirectPath(ctx context.Context, userName, pathID string, tech
 	return
 }
 
+// Keep the historical enabled column as a disposable projection for old admin
+// readers. Effective authorization never reads it.
 func disableUnusedProxyCredentialsTx(ctx context.Context, q *store.Queries, user ProxyUser) error {
-	accesses, err := q.ListActivePathAccessesByUserID(ctx, user.ID)
+	tx := &DB{q: q, transactional: true}
+	required, err := tx.requiredProxyIDs(ctx, user.ID)
 	if err != nil {
 		return err
 	}
-	requiredProxyIDs := make(map[string]bool)
-	visitedPaths := make(map[string]bool)
-	var visit func(string) error
-	visit = func(pathID string) error {
-		if visitedPaths[pathID] {
-			return nil
-		}
-		visitedPaths[pathID] = true
-		path, err := q.GetPathByID(ctx, pathID)
-		if err != nil {
-			return err
-		}
-		endpoint, err := q.GetEndpointByID(ctx, path.EndpointID)
-		if err != nil {
-			return err
-		}
-		requiredProxyIDs[endpoint.ProxyID] = true
-		if path.DialerPathID.Valid {
-			return visit(path.DialerPathID.String)
-		}
-		return nil
-	}
-	for _, access := range accesses {
-		if err := visit(access.PathID); err != nil {
-			return err
-		}
-	}
-	credentials, err := q.ListProxyAccessesByUserName(ctx, user.Name)
+	credentials, err := q.ListReusableProxyCredentialsByUserID(ctx, user.ID)
 	if err != nil {
 		return err
 	}
-	for _, credential := range credentials {
-		if !int64ToBool(credential.Enabled) || credential.DeletedAt.Valid || requiredProxyIDs[credential.ProxyID] {
-			continue
-		}
-		affected, err := q.SetProxyAccessEnabled(ctx, store.SetProxyAccessEnabledParams{
-			Enabled:     boolToInt64(false),
-			ProxyUserID: user.ID,
-			ProxyID:     credential.ProxyID,
-		})
-		if err != nil {
-			return err
-		}
-		if err := requireAffected(affected, "proxy credential", user.ID+"@"+credential.ProxyID); err != nil {
-			return err
+	for _, c := range credentials {
+		enabled := required[c.ProxyID]
+		if enabled {
+			if c.Enabled == 1 && !c.DeletedAt.Valid {
+				continue
+			}
+			if _, err = q.RestoreProxyAccess(ctx, store.RestoreProxyAccessParams{ProxyUserID: user.ID, ProxyID: c.ProxyID, CredentialJson: c.CredentialJson}); err != nil {
+				return err
+			}
+		} else if c.Enabled == 1 && !c.DeletedAt.Valid {
+			if _, err = q.SetProxyAccessEnabled(ctx, store.SetProxyAccessEnabledParams{ProxyUserID: user.ID, ProxyID: c.ProxyID, Enabled: 0}); err != nil {
+				return err
+			}
 		}
 	}
 	return nil
 }
 
 func (db *DB) ListActivePathAccessesByUser(ctx context.Context, userName string) ([]PathAccess, error) {
+	if !db.transactional {
+		var result []PathAccess
+		err := db.atomic(ctx, func(tx *DB) error { var e error; result, e = tx.ListActivePathAccessesByUser(ctx, userName); return e })
+		return result, err
+	}
 	user, err := db.GetProxyUser(ctx, userName)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := db.q.ListActivePathAccessesByUserID(ctx, user.ID)
+	desired, err := db.q.ListUserDesiredPathIDs(ctx, user.ID)
 	if err != nil {
 		return nil, err
 	}
-	out := make([]PathAccess, 0, len(rows))
-	for _, row := range rows {
-		out = append(out, pathAccessFromRow(row))
+	rows, err := db.q.ListUserPathAccessesIncludingInactive(ctx, user.ID)
+	if err != nil {
+		return nil, err
+	}
+	byPath := map[string]PathAccess{}
+	for _, r := range rows {
+		byPath[r.PathID] = pathAccessFromRow(r)
+	}
+	out := make([]PathAccess, 0, len(desired))
+	for _, pid := range desired {
+		p, err := db.GetPath(ctx, pid)
+		if err != nil {
+			return nil, err
+		}
+		if !p.Enabled {
+			continue
+		}
+		ep, err := db.GetEndpoint(ctx, p.EndpointID)
+		if err != nil {
+			return nil, err
+		}
+		if !ep.Enabled {
+			continue
+		}
+		if _, _, err = db.ResolveEndpoint(ctx, ep); err != nil {
+			return nil, err
+		}
+		a := byPath[pid]
+		a.PathID = pid
+		a.ProxyUserID = user.ID
+		a.Enabled = true
+		a.DeletedAt = sql.NullString{}
+		out = append(out, a)
 	}
 	return out, nil
 }

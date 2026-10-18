@@ -237,7 +237,7 @@ func TestPathGroupDisableArchiveAndDeletedResources(t *testing.T) {
 	}
 }
 
-func TestPathGroupUnrelatedEditDoesNotRestoreDisabledCredential(t *testing.T) {
+func TestPathGroupExplicitRegrantReusesRetainedCredential(t *testing.T) {
 	ctx := context.Background()
 	d := openTestDB(t)
 	u, p, proxies := groupFixture(t, d)
@@ -258,11 +258,10 @@ func TestPathGroupUnrelatedEditDoesNotRestoreDisabledCredential(t *testing.T) {
 	if !reflect.DeepEqual(before, after) {
 		t.Fatal("unrelated group edit restored a revoked credential")
 	}
-	// A new Path on the same Proxy is not permission to undo an operator's
-	// credential revocation on an existing, still-granted Path.
+	// Explicitly granting another Path on the same Proxy reuses its retained key.
 	_, err := d.ChangePathGroup(ctx, PathGroupChange{Operation: "save", GroupID: g.ID, Name: "renamed", Enabled: true, Revision: g.Revision + 1, PathIDs: []string{p[0].ID, p[1].ID}}, true)
-	if err == nil {
-		t.Fatal("membership extension would restore a revoked credential")
+	if err != nil {
+		t.Fatalf("explicit grant failed: %v", err)
 	}
 }
 
@@ -299,6 +298,18 @@ func TestPathGroupConcurrentUpdatesRequireNewReview(t *testing.T) {
 	}
 }
 
+// Seed the historical schema without invoking current authorization readers.
+func grantLegacyPathForMigration(ctx context.Context, d *DB, userID, pathID string) (PathAccess, error) {
+	user, err := d.GetProxyUser(ctx, userID)
+	if err != nil {
+		return PathAccess{}, err
+	}
+	if err = d.ensurePathCredentials(ctx, user, pathID); err != nil {
+		return PathAccess{}, err
+	}
+	return d.grantPathAccess(ctx, user.ID, pathID)
+}
+
 func TestPathGroupsMigrationPreservesDirectGrants(t *testing.T) {
 	ctx := context.Background()
 	d := openTestDB(t)
@@ -307,10 +318,10 @@ func TestPathGroupsMigrationPreservesDirectGrants(t *testing.T) {
 		t.Fatal(e)
 	}
 	u, p, _ := groupFixture(t, d)
-	if _, e := d.grantPathToUser(ctx, u.ID, p[0].ID); e != nil {
+	if _, e := grantLegacyPathForMigration(ctx, d, u.ID, p[0].ID); e != nil {
 		t.Fatal(e)
 	}
-	if _, e := d.grantPathToUser(ctx, u.ID, p[1].ID); e != nil {
+	if _, e := grantLegacyPathForMigration(ctx, d, u.ID, p[1].ID); e != nil {
 		t.Fatal(e)
 	}
 	if _, e := d.sql.Exec(`UPDATE path_accesses SET enabled=0,deleted_at='2026-10-01' WHERE path_id=?`, p[1].ID); e != nil {

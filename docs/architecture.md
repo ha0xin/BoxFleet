@@ -36,9 +36,23 @@ node or bypass the publish workflow with a live render.
 
 Writes whose halves must not diverge are transactional: node decommission
 commits the soft delete with its token revocation, and path revocation and user
-soft delete commit with the credential teardown they trigger. Restoring a
-revoked credential always mints a fresh secret — nothing in the schema separates
-a leak-driven revocation from a routine unused-credential disable.
+soft delete commit with the authorization changes they trigger.
+
+Path selection and the current resource graph determine authorization. Runtime
+reads derive the complete set of required Proxy IDs from those inputs, including
+all dialer dependencies and explicit node binding states. Historical
+`path_accesses` and `proxy_accesses.enabled` values are projections, not hidden
+authorization inputs. Reads do not repair caches or generate secrets.
+
+A user's credential for a particular Proxy ID is retained and reused across
+ungrant/regrant, Path replacement, publication toggles and pauses. Only the first
+use creates a key; explicit key rotation replaces it, including retained keys
+that are currently ungranted. Resource deletion still retires the old IDs; a new
+resource with the same name inherits neither keys nor authorization. Legacy
+credential-removal endpoints now remove the corresponding root Path selections,
+including roots that need the Proxy as a dialer, rather than leaving a hidden
+credential disable underneath a selected Path. Saving remains separate from
+configuration publication.
 
 ## Data flow
 

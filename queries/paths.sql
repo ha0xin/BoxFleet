@@ -93,25 +93,20 @@ WHERE a.proxy_user_id = sqlc.arg(proxy_user_id)
 ORDER BY a.created_at, a.id;
 
 -- name: ListUserNamesWithActivePathAccess :many
-SELECT DISTINCT u.name
-FROM path_accesses a
-JOIN proxy_users u ON u.id = a.proxy_user_id
-JOIN paths path ON path.id = a.path_id
-JOIN endpoints endpoint ON endpoint.id = path.endpoint_id
-JOIN proxy_details proxy ON proxy.id = endpoint.proxy_id
-WHERE a.enabled = 1
-  AND a.deleted_at IS NULL
-  AND u.deleted_at IS NULL
-  AND proxy.deleted_at IS NULL
-  AND proxy.node_deleted_at IS NULL
+SELECT u.name FROM proxy_users u
+WHERE u.deleted_at IS NULL AND (
+ EXISTS(SELECT 1 FROM direct_path_grants d WHERE d.proxy_user_id=u.id AND d.enabled=1)
+ OR EXISTS(SELECT 1 FROM user_path_group_grants a JOIN path_groups g ON g.id=a.group_id
+ WHERE a.proxy_user_id=u.id AND g.enabled=1 AND g.deleted_at IS NULL)
+)
 ORDER BY u.name;
 
 -- name: ListUserNamesByPathID :many
-SELECT u.name
-FROM path_accesses a
-JOIN proxy_users u ON u.id = a.proxy_user_id
-WHERE a.path_id = sqlc.arg(path_id)
-  AND a.enabled = 1
-  AND a.deleted_at IS NULL
-  AND u.deleted_at IS NULL
+SELECT u.name FROM proxy_users u
+WHERE u.deleted_at IS NULL AND (
+ EXISTS(SELECT 1 FROM direct_path_grants d WHERE d.proxy_user_id=u.id AND d.path_id=sqlc.arg(path_id) AND d.enabled=1)
+ OR EXISTS(SELECT 1 FROM user_path_group_grants a JOIN path_groups g ON g.id=a.group_id
+ JOIN path_group_members m ON m.group_id=g.id
+ WHERE a.proxy_user_id=u.id AND m.path_id=sqlc.arg(path_id) AND g.enabled=1 AND g.deleted_at IS NULL)
+)
 ORDER BY u.name;

@@ -129,8 +129,8 @@ func TestGrantPathToUserIssuesCredentialsForWholeChain(t *testing.T) {
 	if err := json.Unmarshal([]byte(ss.CredentialJSON), &credential); err != nil {
 		t.Fatal(err)
 	}
-	if credential.Password == revokedPassword {
-		t.Fatal("regrant reinstated the revoked exit password")
+	if credential.Password != revokedPassword {
+		t.Fatal("regrant changed the retained exit password")
 	}
 }
 

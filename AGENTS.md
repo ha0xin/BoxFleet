@@ -82,6 +82,16 @@ Agent state (`State` in `internal/agent/agent.go`) tracks v2ray counter values p
 
 Node lifecycle and disable semantics: a node is `pending` after bootstrap and becomes `active` on its first authenticated heartbeat (`RecordHeartbeat`). Disabling has two distinct paths that must stay distinct — **pause** (`PATCH /nodes/{node}` status) keeps the token valid; `GET /api/node/config` then returns `X-BoxFleet-Node-State: disabled` plus a valid no-inbound config (`render.RenderDisabledConfig`), and the agent stops `sing-box` while its daemon keeps polling. **Delete** (`DELETE /nodes/{node}`) additionally revokes tokens (full cutoff), archives the node and its proxies, and releases their names/aliases. Deleted nodes cannot be restored: re-enrollment creates a new ID with no inherited config, credentials, traffic, or Path grants. Names are unique only among undeleted resources; IDs own all historical relationships. Admin UI node/user/proxy actions address IDs. Node/Proxy deletion also disables endpoints and transitive dialer Paths, revokes their PathAccess grants, and archives retired credentials atomically; preserve IDs and traffic history. Deletion impact previews must match those effects. Token verification deliberately does **not** filter on node status — revocation is the kill switch, not the status — so do not re-add a `status != 'disabled'` clause to the node-token queries. The agent decides stop/restart from observed systemd/OpenRC service state, never a persisted marker.
 
+Authorization is derived from current Path selections and the resource graph,
+including the complete dialer chain and explicit user/node/Proxy/Path states.
+`path_accesses` and credential enabled flags are projections, not independent
+authorization inputs. Reuse the same user-ID/Proxy-ID credential across removal,
+regrant and publication toggles; generate only on first use or explicit rotation.
+Rotate retained keys too, so regrant never restores a pre-rotation key. Deleted
+resource IDs stay retired. Rendering and authorization reads never generate keys
+or write cache repairs; provision missing keys transactionally when grants or
+graph dependencies change.
+
 ### Renderer and sing-box
 
 `internal/server/render` produces the full sing-box config JSON. `refs/sing-box/`, when present, is an optional upstream reference checkout — do not import from it. The authoritative pin is `SING_BOX_REVISION` in `.github/workflows/artifacts.yml`; compare the reference checkout with that pin before relying on it. Reading a stale checkout has already produced wrong architectural conclusions once (see `docs/adr/0001-network-event-telemetry-source.md`). VLESS-Reality and Shadowsocks 2022 are rendered today; adding a protocol means adding a new branch in `RenderNodeConfig` plus matching client and Mihomo output.
