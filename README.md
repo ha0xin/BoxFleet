@@ -69,6 +69,7 @@ development and production operations.
 - [Architecture](docs/architecture.md)
 - [Database invariants](docs/db-schema.md)
 - [Configuration rendering](docs/config-generation.md)
+- [同类项目分析](docs/competitive-analysis.md) — 代理、转发与组网项目的架构、配置模型和 GitHub 星数。
 - [Node operations](docs/node-operations.md)
 - [Component compatibility](docs/component-compatibility.md) — server, agent,
   and sing-box release/upgrade rules and validation requirements

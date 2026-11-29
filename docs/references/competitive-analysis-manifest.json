@@ -1,0 +1,1132 @@
+{
+  "observed_at": "2026-10-18T10:07:08.750386+00:00",
+  "user_timezone": "Asia/Shanghai",
+  "scope": "持续维护的同类项目分析资料。星数及仓库状态来自 GitHub REST API，时间戳为 UTC；源码核查版本以文档固定链接和 head_sha 为准。API 许可识别不能代替逐组件检查；未运行外部项目、性能测试或实机验证。",
+  "repositories": [
+    {
+      "repository": "remnawave/panel",
+      "url": "https://github.com/remnawave/panel",
+      "default_branch": "main",
+      "archived": false,
+      "pushed_at": "2026-10-06T01:12:08Z",
+      "updated_at": "2026-10-21T15:05:21Z",
+      "fork": false,
+      "github_detected_license": {
+        "key": "agpl-3.0",
+        "name": "GNU Affero General Public License v3.0",
+        "spdx_id": "AGPL-3.0",
+        "url": "https://api.github.com/licenses/agpl-3.0",
+        "node_id": "MDc6TGljZW5zZTE="
+      },
+      "description": "A powerful proxy management tool, built on top of Xray-core, with a focus on simplicity and ease of use.",
+      "head_sha": "79a7542f5929734a67b8bfb5c381261aff0d9584",
+      "head_committed_at": "2026-09-12T14:59:44Z",
+      "stargazers_count": 5243
+    },
+    {
+      "repository": "remnawave/node",
+      "url": "https://github.com/remnawave/node",
+      "default_branch": "main",
+      "archived": false,
+      "pushed_at": "2026-10-06T01:02:32Z",
+      "updated_at": "2026-10-17T19:49:26Z",
+      "fork": false,
+      "github_detected_license": {
+        "key": "agpl-3.0",
+        "name": "GNU Affero General Public License v3.0",
+        "spdx_id": "AGPL-3.0",
+        "url": "https://api.github.com/licenses/agpl-3.0",
+        "node_id": "MDc6TGljZW5zZTE="
+      },
+      "description": "Node component for Remnawave. Learn more at: https://docs.rw",
+      "head_sha": "ea7a835485af81ec464ebbf7acaaa7d6dd486a05",
+      "head_committed_at": "2026-10-06T01:01:49Z",
+      "stargazers_count": 190
+    },
+    {
+      "repository": "Gozargah/Marzban",
+      "url": "https://github.com/Gozargah/Marzban",
+      "default_branch": "master",
+      "archived": false,
+      "pushed_at": "2026-10-14T07:46:00Z",
+      "updated_at": "2026-10-21T16:36:03Z",
+      "fork": false,
+      "github_detected_license": {
+        "key": "agpl-3.0",
+        "name": "GNU Affero General Public License v3.0",
+        "spdx_id": "AGPL-3.0",
+        "url": "https://api.github.com/licenses/agpl-3.0",
+        "node_id": "MDc6TGljZW5zZTE="
+      },
+      "description": "Unified GUI Censorship Resistant Solution Powered by Xray",
+      "head_sha": "7f396db3e703d71a28060bc9ce4a532ec64cb1f4",
+      "head_committed_at": "2025-01-09T16:07:39Z",
+      "stargazers_count": 7469
+    },
+    {
+      "repository": "Gozargah/Marzban-node",
+      "url": "https://github.com/Gozargah/Marzban-node",
+      "default_branch": "master",
+      "archived": false,
+      "pushed_at": "2025-03-22T06:29:40Z",
+      "updated_at": "2026-10-19T13:35:38Z",
+      "fork": false,
+      "github_detected_license": {
+        "key": "agpl-3.0",
+        "name": "GNU Affero General Public License v3.0",
+        "spdx_id": "AGPL-3.0",
+        "url": "https://api.github.com/licenses/agpl-3.0",
+        "node_id": "MDc6TGljZW5zZTE="
+      },
+      "description": "Proxy Node for Marzban",
+      "head_sha": "607cb4d2c94019219ab91a8df5eeed1ff49b1ecf",
+      "head_committed_at": "2025-03-22T06:29:02Z",
+      "stargazers_count": 322
+    },
+    {
+      "repository": "marzneshin/marzneshin",
+      "url": "https://github.com/marzneshin/marzneshin",
+      "default_branch": "master",
+      "archived": false,
+      "pushed_at": "2025-10-04T03:24:11Z",
+      "updated_at": "2026-10-21T04:20:18Z",
+      "fork": false,
+      "github_detected_license": {
+        "key": "agpl-3.0",
+        "name": "GNU Affero General Public License v3.0",
+        "spdx_id": "AGPL-3.0",
+        "url": "https://api.github.com/licenses/agpl-3.0",
+        "node_id": "MDc6TGljZW5zZTE="
+      },
+      "description": "A fork of Marzban aiming for scalability",
+      "head_sha": "d3b25e23c4977c63eacc6aca591e0cdf0c2bcd68",
+      "head_committed_at": "2025-10-03T06:49:00Z",
+      "stargazers_count": 704
+    },
+    {
+      "repository": "marzneshin/marznode",
+      "url": "https://github.com/marzneshin/marznode",
+      "default_branch": "master",
+      "archived": false,
+      "pushed_at": "2025-10-03T10:12:14Z",
+      "updated_at": "2026-10-20T04:48:50Z",
+      "fork": false,
+      "github_detected_license": null,
+      "description": "Yet another vpn backend manager",
+      "head_sha": "7cbf426bd0e6af47b452508d24862e3f99faae27",
+      "head_committed_at": "2025-10-03T10:12:14Z",
+      "stargazers_count": 78
+    },
+    {
+      "repository": "alireza0/s-ui",
+      "url": "https://github.com/alireza0/s-ui",
+      "default_branch": "main",
+      "archived": false,
+      "pushed_at": "2026-10-20T22:49:48Z",
+      "updated_at": "2026-10-21T17:00:17Z",
+      "fork": false,
+      "github_detected_license": {
+        "key": "gpl-3.0",
+        "name": "GNU General Public License v3.0",
+        "spdx_id": "GPL-3.0",
+        "url": "https://api.github.com/licenses/gpl-3.0",
+        "node_id": "MDc6TGljZW5zZTk="
+      },
+      "description": "An advanced Web Panel • Built for SagerNet/Sing-Box",
+      "head_sha": "21866906a0ba260a829366ad56881b6b58d199af",
+      "head_committed_at": "2026-10-15T11:44:34Z",
+      "stargazers_count": 10106
+    },
+    {
+      "repository": "MHSanaei/3x-ui",
+      "url": "https://github.com/MHSanaei/3x-ui",
+      "default_branch": "main",
+      "archived": false,
+      "pushed_at": "2026-10-17T21:49:00Z",
+      "updated_at": "2026-10-21T16:36:33Z",
+      "fork": false,
+      "github_detected_license": {
+        "key": "gpl-3.0",
+        "name": "GNU General Public License v3.0",
+        "spdx_id": "GPL-3.0",
+        "url": "https://api.github.com/licenses/gpl-3.0",
+        "node_id": "MDc6TGljZW5zZTk="
+      },
+      "description": "Supporting multi-protocol multi-user(Vmess, Vless, Trojan, ShadowSocks, Wireguard, Hysteria, Tunnel, Mixed, HTTP, Tun, MTProto، AmneziaWG) ",
+      "head_sha": "a8d0700bf2ed06d77c077fc45fc0387d9abdbaab",
+      "head_committed_at": "2026-10-17T21:45:26Z",
+      "stargazers_count": 48371
+    },
+    {
+      "repository": "hiddify/Hiddify-Manager",
+      "url": "https://github.com/hiddify/Hiddify-Manager",
+      "default_branch": "dev",
+      "archived": false,
+      "pushed_at": "2026-10-20T19:25:22Z",
+      "updated_at": "2026-10-21T16:24:45Z",
+      "fork": false,
+      "github_detected_license": {
+        "key": "gpl-3.0",
+        "name": "GNU General Public License v3.0",
+        "spdx_id": "GPL-3.0",
+        "url": "https://api.github.com/licenses/gpl-3.0",
+        "node_id": "MDc6TGljZW5zZTk="
+      },
+      "description": "Multi-user anti-filtering panel, with an effortless installation and supporting more than 20 protocols to circumvent filtering plus the telegram proxy. ",
+      "head_sha": "106e1dad7efec27fd80e39da6bb2e2d41c7f3907",
+      "head_committed_at": "2026-10-18T08:51:25Z",
+      "stargazers_count": 9389
+    },
+    {
+      "repository": "ClickDevTech/CELERITY-panel",
+      "url": "https://github.com/ClickDevTech/CELERITY-panel",
+      "default_branch": "main",
+      "archived": false,
+      "pushed_at": "2026-10-14T20:37:37Z",
+      "updated_at": "2026-10-20T11:32:12Z",
+      "fork": false,
+      "github_detected_license": {
+        "key": "mit",
+        "name": "MIT License",
+        "spdx_id": "MIT",
+        "url": "https://api.github.com/licenses/mit",
+        "node_id": "MDc6TGljZW5zZTEz"
+      },
+      "description": "Self-hosted web panel for Hysteria 2 & Xray VLESS proxy servers. Features cascade network topology (Forward/Reverse Chain), SSH auto-setup, server groups, load balancing, ACL traffic filtering, API with scopes, webhooks, S3 backups, MCP integration, and subscriptions for Clash/Sing-box/Hiddify.",
+      "head_sha": "be2b65f3be1d00229299de0250bfefa6ba03fef9",
+      "head_committed_at": "2026-10-14T20:37:24Z",
+      "stargazers_count": 218
+    },
+    {
+      "repository": "xpanel-cp/x-net",
+      "url": "https://github.com/xpanel-cp/x-net",
+      "default_branch": "main",
+      "archived": false,
+      "pushed_at": "2026-10-15T13:26:51Z",
+      "updated_at": "2026-10-15T17:21:38Z",
+      "fork": false,
+      "github_detected_license": {
+        "key": "other",
+        "name": "Other",
+        "spdx_id": "NOASSERTION",
+        "url": null,
+        "node_id": "MDc6TGljZW5zZTA="
+      },
+      "description": "X-Net — a self-hosted VPN & proxy management panel powered by sing-box, with multi-node (panel/agent) orchestration, SSH tunneling, and per-user traffic accounting.",
+      "head_sha": "1e83833cdaec2e74b308b2f4a13beed6767ed0be",
+      "head_committed_at": "2026-10-15T13:01:55Z",
+      "stargazers_count": 47
+    },
+    {
+      "repository": "Anankke/SSPanel-UIM",
+      "url": "https://github.com/Anankke/SSPanel-UIM",
+      "default_branch": "master",
+      "archived": false,
+      "pushed_at": "2026-09-16T23:04:40Z",
+      "updated_at": "2026-10-21T11:29:50Z",
+      "fork": false,
+      "github_detected_license": {
+        "key": "mit",
+        "name": "MIT License",
+        "spdx_id": "MIT",
+        "url": "https://api.github.com/licenses/mit",
+        "node_id": "MDc6TGljZW5zZTEz"
+      },
+      "description": "Multi-purpose proxy service management system",
+      "head_sha": "c2ab3003cc4bf70237eb6ae82b3c65f31fb1f051",
+      "head_committed_at": "2026-09-11T15:16:39Z",
+      "stargazers_count": 10437
+    },
+    {
+      "repository": "perfect-panel/ppanel-node",
+      "url": "https://github.com/perfect-panel/ppanel-node",
+      "default_branch": "master",
+      "archived": false,
+      "pushed_at": "2026-09-07T02:04:14Z",
+      "updated_at": "2026-09-29T03:45:30Z",
+      "fork": false,
+      "github_detected_license": {
+        "key": "mpl-2.0",
+        "name": "Mozilla Public License 2.0",
+        "spdx_id": "MPL-2.0",
+        "url": "https://api.github.com/licenses/mpl-2.0",
+        "node_id": "MDc6TGljZW5zZTE0"
+      },
+      "description": "A PPanel node server based on xray-core, modified from v2node.   一个基于xray内核的PPanel节点服务端，修改自v2node",
+      "head_sha": "c1ccab9ebce6f57f800245631c989406b9ed3fa3",
+      "head_committed_at": "2026-09-07T02:02:56Z",
+      "stargazers_count": 32
+    },
+    {
+      "repository": "cedar2025/Xboard",
+      "url": "https://github.com/cedar2025/Xboard",
+      "default_branch": "master",
+      "archived": false,
+      "pushed_at": "2026-08-29T20:50:39Z",
+      "updated_at": "2026-10-21T15:37:18Z",
+      "fork": false,
+      "github_detected_license": {
+        "key": "mit",
+        "name": "MIT License",
+        "spdx_id": "MIT",
+        "url": "https://api.github.com/licenses/mit",
+        "node_id": "MDc6TGljZW5zZTEz"
+      },
+      "description": "High-performance panel based on V2board secondary development supporting new protocols and new features",
+      "head_sha": "4f48e61a2cbc6db5338872b6bdb45ef954ec1256",
+      "head_committed_at": "2026-08-29T20:50:34Z",
+      "stargazers_count": 4789
+    },
+    {
+      "repository": "cedar2025/Xboard-Node",
+      "url": "https://github.com/cedar2025/Xboard-Node",
+      "default_branch": "dev",
+      "archived": false,
+      "pushed_at": "2026-04-19T20:09:28Z",
+      "updated_at": "2026-10-21T11:13:48Z",
+      "fork": false,
+      "github_detected_license": null,
+      "description": "[Xboard](https://github.com/cedar2025/Xboard) node backend",
+      "head_sha": "0a29338e1f102a462363ce3527417029f89bab28",
+      "head_committed_at": "2026-04-19T20:07:55Z",
+      "stargazers_count": 356
+    },
+    {
+      "repository": "v2board/v2board",
+      "url": "https://github.com/v2board/v2board",
+      "default_branch": "master",
+      "archived": false,
+      "pushed_at": "2024-03-19T03:02:35Z",
+      "updated_at": "2026-10-20T02:32:57Z",
+      "fork": false,
+      "github_detected_license": {
+        "key": "mit",
+        "name": "MIT License",
+        "spdx_id": "MIT",
+        "url": "https://api.github.com/licenses/mit",
+        "node_id": "MDc6TGljZW5zZTEz"
+      },
+      "description": "🚀A multiple proxy protocol manage panel application interface",
+      "head_sha": "0ca47622a50116d0ddd7ffb316b157afb57d25e8",
+      "head_committed_at": "2023-06-03T17:47:49Z",
+      "stargazers_count": 5058
+    },
+    {
+      "repository": "iluobei/miaomiaowuX",
+      "url": "https://github.com/iluobei/miaomiaowuX",
+      "default_branch": "main",
+      "archived": false,
+      "pushed_at": "2026-10-19T09:00:02Z",
+      "updated_at": "2026-10-21T13:39:56Z",
+      "fork": false,
+      "github_detected_license": null,
+      "description": "",
+      "head_sha": "3423238aeafc8a0a9bb9a6a17684e329a32f25a9",
+      "head_committed_at": "2026-10-17T17:43:25Z",
+      "stargazers_count": 78
+    },
+    {
+      "repository": "zeptop-dev/captain",
+      "url": "https://github.com/zeptop-dev/captain",
+      "default_branch": "master",
+      "archived": false,
+      "pushed_at": "2026-10-21T05:46:20Z",
+      "updated_at": "2026-10-21T05:25:42Z",
+      "fork": false,
+      "github_detected_license": {
+        "key": "mit",
+        "name": "MIT License",
+        "spdx_id": "MIT",
+        "url": "https://api.github.com/licenses/mit",
+        "node_id": "MDc6TGljZW5zZTEz"
+      },
+      "description": "Unified management panel for bosun nodes: users, plans, payments, subscriptions, forwarding",
+      "head_sha": "89ae8be1d117fed8cb32d6bdb333c05b13d0d5ed",
+      "head_committed_at": "2026-10-18T09:17:09Z",
+      "stargazers_count": 5
+    },
+    {
+      "repository": "zeptop-dev/bosun",
+      "url": "https://github.com/zeptop-dev/bosun",
+      "default_branch": "master",
+      "archived": false,
+      "pushed_at": "2026-10-21T05:21:28Z",
+      "updated_at": "2026-10-21T05:17:23Z",
+      "fork": false,
+      "github_detected_license": {
+        "key": "mit",
+        "name": "MIT License",
+        "spdx_id": "MIT",
+        "url": "https://api.github.com/licenses/mit",
+        "node_id": "MDc6TGljZW5zZTEz"
+      },
+      "description": "Node agent and single-server panel: runs upstream sing-box, Xray, mita and Hysteria as child processes, standalone or managed by Captain",
+      "head_sha": "0fcca2c7949fdd9b4b620f63d800f7bb82d9a0aa",
+      "head_committed_at": "2026-10-18T09:12:20Z",
+      "stargazers_count": 3
+    },
+    {
+      "repository": "hann0w0/SingBox-Panel",
+      "url": "https://github.com/hann0w0/SingBox-Panel",
+      "default_branch": "main",
+      "archived": false,
+      "pushed_at": "2026-10-20T11:27:14Z",
+      "updated_at": "2026-10-20T11:27:17Z",
+      "fork": false,
+      "github_detected_license": null,
+      "description": "Multi-VPS sing-box management panel with reverse-connected agents",
+      "head_sha": "a9088762ed9e78065684498042c8c55ba2e72b48",
+      "head_committed_at": "2026-10-09T12:52:52Z",
+      "stargazers_count": 1
+    },
+    {
+      "repository": "xuthus5/boxd",
+      "url": "https://github.com/xuthus5/boxd",
+      "default_branch": "main",
+      "archived": false,
+      "pushed_at": "2026-10-07T15:26:34Z",
+      "updated_at": "2026-10-07T15:22:42Z",
+      "fork": false,
+      "github_detected_license": {
+        "key": "apache-2.0",
+        "name": "Apache License 2.0",
+        "spdx_id": "Apache-2.0",
+        "url": "https://api.github.com/licenses/apache-2.0",
+        "node_id": "MDc6TGljZW5zZTI="
+      },
+      "description": "control plane for sing-box. Manage kernel config, subscriptions, route/DNS policy, and runtime observability from a web panel. sing-box 控制平面。提供 Web 面板管理内核配置、订阅节点、路由/DNS 策略与运行观测。",
+      "head_sha": "9fa41ed9cb8dfeb3c94f2cf1de1073a984117ad3",
+      "head_committed_at": "2026-10-07T15:19:18Z",
+      "stargazers_count": 0
+    },
+    {
+      "repository": "kosje/skysbx-node",
+      "url": "https://github.com/kosje/skysbx-node",
+      "default_branch": "main",
+      "archived": false,
+      "pushed_at": "2026-09-19T09:29:04Z",
+      "updated_at": "2026-09-19T09:29:08Z",
+      "fork": false,
+      "github_detected_license": {
+        "key": "gpl-3.0",
+        "name": "GNU General Public License v3.0",
+        "spdx_id": "GPL-3.0",
+        "url": "https://api.github.com/licenses/gpl-3.0",
+        "node_id": "MDc6TGljZW5zZTk="
+      },
+      "description": "skysbx node — data plane, embeds sing-box, dials the panel over one WebSocket. GPL-3.0.",
+      "head_sha": "7e9388fb82a1c2bd5f59e6df9962d642c887434d",
+      "head_committed_at": "2026-09-19T09:29:01Z",
+      "stargazers_count": 0
+    },
+    {
+      "repository": "Sen62455/PolyFleet",
+      "url": "https://github.com/Sen62455/PolyFleet",
+      "default_branch": "main",
+      "archived": false,
+      "pushed_at": "2026-10-14T02:43:34Z",
+      "updated_at": "2026-10-14T02:43:43Z",
+      "fork": false,
+      "github_detected_license": {
+        "key": "apache-2.0",
+        "name": "Apache License 2.0",
+        "spdx_id": "Apache-2.0",
+        "url": "https://api.github.com/licenses/apache-2.0",
+        "node_id": "MDc6TGljZW5zZTI="
+      },
+      "description": "Lightweight self-hosted multi-protocol proxy fleet control plane for Hysteria2 and VLESS Reality",
+      "head_sha": "eace7225c68e50a2afac38750d1e64cd65d0b593",
+      "head_committed_at": "2026-10-14T02:42:21Z",
+      "stargazers_count": 1
+    },
+    {
+      "repository": "ashvvvvv/mini-sb-agent",
+      "url": "https://github.com/ashvvvvv/mini-sb-agent",
+      "default_branch": "master",
+      "archived": false,
+      "pushed_at": "2026-09-28T15:46:07Z",
+      "updated_at": "2026-09-28T15:46:37Z",
+      "fork": false,
+      "github_detected_license": null,
+      "description": "专为128/256M NAT 小内存服务器打造的低内存占用代理程序 (16MB RSS) || An ultra-lightweight sing-box proxy agent (16MB RSS) tailored for 128/256M NAT VPS, with Xboard panel support.",
+      "head_sha": "8b4c58a2cf55490c4de0724a826f90887f9f58fa",
+      "head_committed_at": "2026-09-28T15:35:32Z",
+      "stargazers_count": 43
+    },
+    {
+      "repository": "buerka/Sbmgr",
+      "url": "https://github.com/buerka/Sbmgr",
+      "default_branch": "main",
+      "archived": false,
+      "pushed_at": "2026-10-17T23:24:44Z",
+      "updated_at": "2026-10-16T12:22:12Z",
+      "fork": false,
+      "github_detected_license": {
+        "key": "gpl-3.0",
+        "name": "GNU General Public License v3.0",
+        "spdx_id": "GPL-3.0",
+        "url": "https://api.github.com/licenses/gpl-3.0",
+        "node_id": "MDc6TGljZW5zZTk="
+      },
+      "description": "Go-based multi-user sing-box manager with an embedded Web admin panel, subscriptions, quotas, and multi-hop routing.",
+      "head_sha": "faa5d85e95c366000452a355e5e858e8a898b7b1",
+      "head_committed_at": "2026-10-16T12:21:15Z",
+      "stargazers_count": 2
+    },
+    {
+      "repository": "Jackyderrick/singbox-chain-panel",
+      "url": "https://github.com/Jackyderrick/singbox-chain-panel",
+      "default_branch": "main",
+      "archived": false,
+      "pushed_at": "2026-09-21T06:59:08Z",
+      "updated_at": "2026-09-21T06:59:12Z",
+      "fork": false,
+      "github_detected_license": null,
+      "description": "Lightweight Python panel for managing sing-box VLESS Reality customers, devices, SOCKS5 exits, expiry, and traffic.",
+      "head_sha": "b62c87f2bf4bb2ae36ab0ee0cf961b6e55a5551d",
+      "head_committed_at": "2026-09-21T06:59:01Z",
+      "stargazers_count": 0
+    },
+    {
+      "repository": "cuijianzhuang/Polaris",
+      "url": "https://github.com/cuijianzhuang/Polaris",
+      "default_branch": "main",
+      "archived": false,
+      "pushed_at": "2026-10-21T17:06:30Z",
+      "updated_at": "2026-10-21T16:53:25Z",
+      "fork": false,
+      "github_detected_license": {
+        "key": "agpl-3.0",
+        "name": "GNU Affero General Public License v3.0",
+        "spdx_id": "AGPL-3.0",
+        "url": "https://api.github.com/licenses/agpl-3.0",
+        "node_id": "MDc6TGljZW5zZTE="
+      },
+      "description": "多内核代理管理面板 · 一个主控，统一管理多台节点",
+      "head_sha": "381fab5863125bd7bc99f6b4722f408087d80b83",
+      "head_committed_at": "2026-10-18T09:57:02Z",
+      "stargazers_count": 1
+    },
+    {
+      "repository": "poouo/Forwardx",
+      "url": "https://github.com/poouo/Forwardx",
+      "default_branch": "main",
+      "archived": false,
+      "pushed_at": "2026-10-21T10:47:16Z",
+      "updated_at": "2026-10-21T10:47:21Z",
+      "fork": false,
+      "github_detected_license": {
+        "key": "agpl-3.0",
+        "name": "GNU Affero General Public License v3.0",
+        "spdx_id": "AGPL-3.0",
+        "url": "https://api.github.com/licenses/agpl-3.0",
+        "node_id": "MDc6TGljZW5zZTE="
+      },
+      "description": "一个面向linux的流量端口转发、隧道转发面板，支持多用户，多主机管理，支持docker部署和本地部署",
+      "head_sha": "8a3e70ccd62fbfee301f3b919120d51e9892de28",
+      "head_committed_at": "2026-10-17T08:36:17Z",
+      "stargazers_count": 367
+    },
+    {
+      "repository": "0xUnixIO/relay",
+      "url": "https://github.com/0xUnixIO/relay",
+      "default_branch": "main",
+      "archived": false,
+      "pushed_at": "2026-06-08T05:48:56Z",
+      "updated_at": "2026-10-10T22:00:54Z",
+      "fork": false,
+      "github_detected_license": {
+        "key": "agpl-3.0",
+        "name": "GNU Affero General Public License v3.0",
+        "spdx_id": "AGPL-3.0",
+        "url": "https://api.github.com/licenses/agpl-3.0",
+        "node_id": "MDc6TGljZW5zZTE="
+      },
+      "description": "",
+      "head_sha": "f7bd01b1ce9ca8e6e5ae70314bc781f73cb61bb9",
+      "head_committed_at": "2026-06-08T05:48:36Z",
+      "stargazers_count": 41
+    },
+    {
+      "repository": "MoeShinX/relay-panel",
+      "url": "https://github.com/MoeShinX/relay-panel",
+      "default_branch": "main",
+      "archived": false,
+      "pushed_at": "2026-10-21T04:30:55Z",
+      "updated_at": "2026-10-21T11:52:04Z",
+      "fork": false,
+      "github_detected_license": {
+        "key": "apache-2.0",
+        "name": "Apache License 2.0",
+        "spdx_id": "Apache-2.0",
+        "url": "https://api.github.com/licenses/apache-2.0",
+        "node_id": "MDc6TGljZW5zZTI="
+      },
+      "description": "Self-hosted TCP/UDP forwarding management panel with relay-node, WebSocket control, quotas, and traffic stats.",
+      "head_sha": "def56a5efa34387b80b077f468263667d6f1511f",
+      "head_committed_at": "2026-10-10T03:51:00Z",
+      "stargazers_count": 216
+    },
+    {
+      "repository": "zywe03/realm-xwPF",
+      "url": "https://github.com/zywe03/realm-xwPF",
+      "default_branch": "main",
+      "archived": false,
+      "pushed_at": "2026-09-03T09:53:14Z",
+      "updated_at": "2026-10-21T16:28:43Z",
+      "fork": false,
+      "github_detected_license": {
+        "key": "mit",
+        "name": "MIT License",
+        "spdx_id": "MIT",
+        "url": "https://api.github.com/licenses/mit",
+        "node_id": "MDc6TGljZW5zZTEz"
+      },
+      "description": "Realm 全功能一键中转脚本，终端可视化界面构建网络转发服务.Realm: Full-featured one-click network relay — configure and manage forwarding rules from an interactive TUI.",
+      "head_sha": "ef90071cca0073a4dd41f62708a6c9e82a27873c",
+      "head_committed_at": "2026-09-03T09:53:09Z",
+      "stargazers_count": 1267
+    },
+    {
+      "repository": "bqlpfy/flux-panel",
+      "url": "https://github.com/bqlpfy/flux-panel",
+      "default_branch": "main",
+      "archived": false,
+      "pushed_at": "2026-04-23T09:06:50Z",
+      "updated_at": "2026-10-21T06:27:25Z",
+      "fork": false,
+      "github_detected_license": {
+        "key": "apache-2.0",
+        "name": "Apache License 2.0",
+        "spdx_id": "Apache-2.0",
+        "url": "https://api.github.com/licenses/apache-2.0",
+        "node_id": "MDc6TGljZW5zZTI="
+      },
+      "description": "哆啦A梦转发面板",
+      "head_sha": "9b5ccdb1f428454695bd81c034324aaa58eb91b8",
+      "head_committed_at": "2026-04-23T09:06:50Z",
+      "stargazers_count": 977
+    },
+    {
+      "repository": "wcfbxw/iptables-web-panel",
+      "url": "https://github.com/wcfbxw/iptables-web-panel",
+      "default_branch": "main",
+      "archived": false,
+      "pushed_at": "2026-08-25T03:00:03Z",
+      "updated_at": "2026-09-06T04:42:08Z",
+      "fork": false,
+      "github_detected_license": null,
+      "description": "轻量级 Iptables/Nftables Web 流量转发面板，支持 TCP/UDP、流量限制与到期控制。Lightweight traffic forwarding panel.",
+      "head_sha": "d0a1e58a8c5b934d0f94b3d55ef62b6a703a052f",
+      "head_committed_at": "2026-08-23T21:26:24Z",
+      "stargazers_count": 24
+    },
+    {
+      "repository": "xjetry/nft-forward",
+      "url": "https://github.com/xjetry/nft-forward",
+      "default_branch": "main",
+      "archived": false,
+      "pushed_at": "2026-07-13T08:42:07Z",
+      "updated_at": "2026-10-21T03:16:04Z",
+      "fork": false,
+      "github_detected_license": null,
+      "description": "Multi-tenant port-forwarding panel built on nftables (Go, single binary, SQLite)",
+      "head_sha": "5c099fdd6000dbfb088387c8494fbbbfb1de5025",
+      "head_committed_at": "2026-07-13T08:41:03Z",
+      "stargazers_count": 124
+    },
+    {
+      "repository": "hajidishu/nekopass",
+      "url": "https://github.com/hajidishu/nekopass",
+      "default_branch": "main",
+      "archived": false,
+      "pushed_at": "2026-10-19T12:48:37Z",
+      "updated_at": "2026-10-20T10:20:17Z",
+      "fork": false,
+      "github_detected_license": {
+        "key": "gpl-3.0",
+        "name": "GNU General Public License v3.0",
+        "spdx_id": "GPL-3.0",
+        "url": "https://api.github.com/licenses/gpl-3.0",
+        "node_id": "MDc6TGljZW5zZTk="
+      },
+      "description": "nekopass是一个开源免费的转发面板，其借鉴了nyanpass的设计，但是nekopass是免费的",
+      "head_sha": "6aadd221a10bd07bdfeb5a30adabb1b645a58c1c",
+      "head_committed_at": "2026-10-16T13:29:55Z",
+      "stargazers_count": 41
+    },
+    {
+      "repository": "jaycen-0502/realm-panel",
+      "url": "https://github.com/jaycen-0502/realm-panel",
+      "default_branch": "main",
+      "archived": false,
+      "pushed_at": "2026-09-16T17:22:42Z",
+      "updated_at": "2026-09-27T03:32:08Z",
+      "fork": false,
+      "github_detected_license": null,
+      "description": "Lightweight distributed Realm port forwarding management panel and agent",
+      "head_sha": "e7bd3985f3f27c30ac4105f3d321139976e15126",
+      "head_committed_at": "2026-09-16T17:22:38Z",
+      "stargazers_count": 1
+    },
+    {
+      "repository": "rrr-agnar/realm-panel",
+      "url": "https://github.com/rrr-agnar/realm-panel",
+      "default_branch": "main",
+      "archived": false,
+      "pushed_at": "2026-09-13T01:09:25Z",
+      "updated_at": "2026-09-13T01:09:29Z",
+      "fork": false,
+      "github_detected_license": {
+        "key": "mit",
+        "name": "MIT License",
+        "spdx_id": "MIT",
+        "url": "https://api.github.com/licenses/mit",
+        "node_id": "MDc6TGljZW5zZTEz"
+      },
+      "description": "端口转发/中转管理面板：多机器、多跳线路、按流量计费、节点对账。realm 与 nftables 两种转发并存。",
+      "head_sha": "5d0f8a364cd389e6f863545d84e51454e79a33b4",
+      "head_committed_at": "2026-09-13T01:09:27Z",
+      "stargazers_count": 0
+    },
+    {
+      "repository": "starlgz/gost-panel",
+      "url": "https://github.com/starlgz/gost-panel",
+      "default_branch": "master",
+      "archived": false,
+      "pushed_at": "2026-08-19T14:31:45Z",
+      "updated_at": "2026-08-19T14:33:26Z",
+      "fork": false,
+      "github_detected_license": {
+        "key": "mit",
+        "name": "MIT License",
+        "spdx_id": "MIT",
+        "url": "https://api.github.com/licenses/mit",
+        "node_id": "MDc6TGljZW5zZTEz"
+      },
+      "description": "GOST v3 转发管理面板：端口转发 + 传输隧道 + 热更新 + 审计（FastAPI + Vue3）",
+      "head_sha": "7c884821e0f204ef95a281deaaa4ecb3671df34d",
+      "head_committed_at": "2026-08-19T14:31:45Z",
+      "stargazers_count": 0
+    },
+    {
+      "repository": "code-gopher/gostPanel",
+      "url": "https://github.com/code-gopher/gostPanel",
+      "default_branch": "master",
+      "archived": false,
+      "pushed_at": "2026-02-28T01:25:57Z",
+      "updated_at": "2026-09-28T08:18:26Z",
+      "fork": false,
+      "github_detected_license": {
+        "key": "mit",
+        "name": "MIT License",
+        "spdx_id": "MIT",
+        "url": "https://api.github.com/licenses/mit",
+        "node_id": "MDc6TGljZW5zZTEz"
+      },
+      "description": "现代化Gost转发面板，支持隧道、实时监控及一键节点部署",
+      "head_sha": "9c27ee2d45d86a8ff0977c5a6f0d2894d764bcb8",
+      "head_committed_at": "2026-02-28T01:25:56Z",
+      "stargazers_count": 41
+    },
+    {
+      "repository": "enp6/Zelay",
+      "url": "https://github.com/enp6/Zelay",
+      "default_branch": "main",
+      "archived": false,
+      "pushed_at": "2026-01-12T10:09:30Z",
+      "updated_at": "2026-10-14T07:24:34Z",
+      "fork": false,
+      "github_detected_license": null,
+      "description": "轻量级·高性能·原生 Realm 免费转发面板",
+      "head_sha": "f48bca0cd24b708995e31ecd3b45d26a53d74336",
+      "head_committed_at": "2026-01-12T10:09:29Z",
+      "stargazers_count": 175
+    },
+    {
+      "repository": "NorwayXZ/flux-panel",
+      "url": "https://github.com/NorwayXZ/flux-panel",
+      "default_branch": "main",
+      "archived": false,
+      "pushed_at": "2026-10-18T21:25:56Z",
+      "updated_at": "2026-10-21T08:07:12Z",
+      "fork": false,
+      "github_detected_license": {
+        "key": "apache-2.0",
+        "name": "Apache License 2.0",
+        "spdx_id": "Apache-2.0",
+        "url": "https://api.github.com/licenses/apache-2.0",
+        "node_id": "MDc6TGljZW5zZTI="
+      },
+      "description": "哆啦A梦转发面板",
+      "head_sha": "19cfd90676a71d31a80cfa30af23978fb3eecd9c",
+      "head_committed_at": "2026-10-18T09:50:55Z",
+      "stargazers_count": 6
+    },
+    {
+      "repository": "Sagit-chu/flvx",
+      "url": "https://github.com/Sagit-chu/flvx",
+      "default_branch": "main",
+      "archived": false,
+      "pushed_at": "2026-09-30T13:14:10Z",
+      "updated_at": "2026-10-20T07:25:10Z",
+      "fork": false,
+      "github_detected_license": {
+        "key": "gpl-3.0",
+        "name": "GNU General Public License v3.0",
+        "spdx_id": "GPL-3.0",
+        "url": "https://api.github.com/licenses/gpl-3.0",
+        "node_id": "MDc6TGljZW5zZTk="
+      },
+      "description": "FLVX转发面板",
+      "head_sha": "d9303032cad09b33cd0b7c91704fd671fbfdd078",
+      "head_committed_at": "2026-09-30T13:12:18Z",
+      "stargazers_count": 294
+    },
+    {
+      "repository": "kukumi1/flux-panel-plus",
+      "url": "https://github.com/kukumi1/flux-panel-plus",
+      "default_branch": "main",
+      "archived": false,
+      "pushed_at": "2026-10-11T02:55:43Z",
+      "updated_at": "2026-10-11T02:55:39Z",
+      "fork": false,
+      "github_detected_license": {
+        "key": "apache-2.0",
+        "name": "Apache License 2.0",
+        "spdx_id": "Apache-2.0",
+        "url": "https://api.github.com/licenses/apache-2.0",
+        "node_id": "MDc6TGljZW5zZTI="
+      },
+      "description": "Flux Panel Plus：支持多跳路由、连接审计、HA/DDNS 与 Telegram 手机控制台的流量转发管理面板",
+      "head_sha": "03595843962d6bfff9f75180e44e45d06b13453f",
+      "head_committed_at": "2026-10-11T02:55:35Z",
+      "stargazers_count": 0
+    },
+    {
+      "repository": "VaalaCat/frp-panel",
+      "url": "https://github.com/VaalaCat/frp-panel",
+      "default_branch": "main",
+      "archived": false,
+      "pushed_at": "2026-04-19T06:12:57Z",
+      "updated_at": "2026-10-21T06:41:06Z",
+      "fork": false,
+      "github_detected_license": {
+        "key": "agpl-3.0",
+        "name": "GNU Affero General Public License v3.0",
+        "spdx_id": "AGPL-3.0",
+        "url": "https://api.github.com/licenses/agpl-3.0",
+        "node_id": "MDc6TGljZW5zZTE="
+      },
+      "description": "a multi node frp webui and for https://github.com/fatedier/frp server and client management, which makes this project a Cloudflare Tunnel/Tailscale Funnel/Ngork platform and agent open source alternative",
+      "head_sha": "1a58b856d7de19de8669b7072872986d2fa1604a",
+      "head_committed_at": "2026-04-19T05:59:29Z",
+      "stargazers_count": 1858
+    },
+    {
+      "repository": "netbirdio/netbird",
+      "url": "https://github.com/netbirdio/netbird",
+      "default_branch": "main",
+      "archived": false,
+      "pushed_at": "2026-10-21T16:32:20Z",
+      "updated_at": "2026-10-21T16:51:10Z",
+      "fork": false,
+      "github_detected_license": {
+        "key": "other",
+        "name": "Other",
+        "spdx_id": "NOASSERTION",
+        "url": null,
+        "node_id": "MDc6TGljZW5zZTA="
+      },
+      "description": "NetBird securely connects people, machines and AI agents across any network with one identity-based Zero Trust platform. Powered by peer-to-peer WireGuard®",
+      "head_sha": "cf017119711184a0661062a0c8ac2043e4e8d411",
+      "head_committed_at": "2026-10-16T18:52:43Z",
+      "stargazers_count": 30126
+    },
+    {
+      "repository": "ike-sh/ix-transit-fabric",
+      "url": "https://github.com/ike-sh/ix-transit-fabric",
+      "default_branch": "main",
+      "archived": false,
+      "pushed_at": "2026-06-17T02:18:13Z",
+      "updated_at": "2026-08-09T13:44:24Z",
+      "fork": false,
+      "github_detected_license": {
+        "key": "mit",
+        "name": "MIT License",
+        "spdx_id": "MIT",
+        "url": "https://api.github.com/licenses/mit",
+        "node_id": "MDc6TGljZW5zZTEz"
+      },
+      "description": "NAT-IX 中转线路管理工具：公网入口 + NAT IX 双机部署，EasyTier 虚拟组网 + nftables 端口转发。含健康检查、延迟诊断、DDNS 与流量统计。",
+      "head_sha": "e56c6f853abb3ec15df67014f4b0825806ad3f2a",
+      "head_committed_at": "2026-06-17T02:18:12Z",
+      "stargazers_count": 14
+    },
+    {
+      "repository": "EasyTier/EasyTier",
+      "url": "https://github.com/EasyTier/EasyTier",
+      "default_branch": "main",
+      "archived": false,
+      "pushed_at": "2026-10-21T01:47:06Z",
+      "updated_at": "2026-10-21T16:52:18Z",
+      "fork": false,
+      "github_detected_license": {
+        "key": "lgpl-3.0",
+        "name": "GNU Lesser General Public License v3.0",
+        "spdx_id": "LGPL-3.0",
+        "url": "https://api.github.com/licenses/lgpl-3.0",
+        "node_id": "MDc6TGljZW5zZTEy"
+      },
+      "description": "A simple, decentralized mesh VPN with WireGuard support.",
+      "head_sha": "f1b910da4e11321aed8f406a89a59b5f9db34054",
+      "head_committed_at": "2026-10-18T04:36:54Z",
+      "stargazers_count": 14199
+    },
+    {
+      "repository": "hopdeck/hopdeck",
+      "url": "https://github.com/hopdeck/hopdeck",
+      "default_branch": "main",
+      "archived": false,
+      "pushed_at": "2026-10-20T10:10:13Z",
+      "updated_at": "2026-10-20T10:10:17Z",
+      "fork": false,
+      "github_detected_license": {
+        "key": "agpl-3.0",
+        "name": "GNU Affero General Public License v3.0",
+        "spdx_id": "AGPL-3.0",
+        "url": "https://api.github.com/licenses/agpl-3.0",
+        "node_id": "MDc6TGljZW5zZTE="
+      },
+      "description": "Web panel for nftables on Linux hosts over SSH: visual rule editor, safe apply with automatic rollback, packet tracing.",
+      "head_sha": "78e543af7fafcc9bb7351ee7becdb9a7507b2d1c",
+      "head_committed_at": "2026-10-18T09:45:53Z",
+      "stargazers_count": 0
+    },
+    {
+      "repository": "nettica-com/nettica-client",
+      "url": "https://github.com/nettica-com/nettica-client",
+      "default_branch": "master",
+      "archived": false,
+      "pushed_at": "2026-05-06T14:36:18Z",
+      "updated_at": "2026-05-06T14:51:33Z",
+      "fork": false,
+      "github_detected_license": {
+        "key": "mit",
+        "name": "MIT License",
+        "spdx_id": "MIT",
+        "url": "https://api.github.com/licenses/mit",
+        "node_id": "MDc6TGljZW5zZTEz"
+      },
+      "description": "WireGuard control plane for Windows and Linux",
+      "head_sha": "4f4f8da59765caed57dd3c7004dd87072352bbce",
+      "head_committed_at": "2026-05-06T14:36:12Z",
+      "stargazers_count": 5
+    },
+    {
+      "repository": "perfect-panel/backend",
+      "url": "https://github.com/perfect-panel/backend",
+      "stargazers_count": 147,
+      "default_branch": "master",
+      "archived": false,
+      "pushed_at": "2026-10-21T14:43:11Z",
+      "updated_at": "2026-10-21T14:44:01Z",
+      "fork": false,
+      "github_detected_license": {
+        "key": "gpl-3.0",
+        "name": "GNU General Public License v3.0",
+        "spdx_id": "GPL-3.0",
+        "url": "https://api.github.com/licenses/gpl-3.0",
+        "node_id": "MDc6TGljZW5zZTk="
+      }
+    },
+    {
+      "repository": "yhl452493373/frps-panel",
+      "url": "https://github.com/yhl452493373/frps-panel",
+      "stargazers_count": 129,
+      "default_branch": "main",
+      "archived": true,
+      "pushed_at": "2024-01-12T01:30:31Z",
+      "updated_at": "2026-09-29T06:46:36Z",
+      "fork": false,
+      "github_detected_license": {
+        "key": "apache-2.0",
+        "name": "Apache License 2.0",
+        "spdx_id": "Apache-2.0",
+        "url": "https://api.github.com/licenses/apache-2.0",
+        "node_id": "MDc6TGljZW5zZTI="
+      }
+    },
+    {
+      "repository": "yhl452493373/frpc-panel",
+      "url": "https://github.com/yhl452493373/frpc-panel",
+      "stargazers_count": 55,
+      "default_branch": "main",
+      "archived": true,
+      "pushed_at": "2024-01-12T01:31:16Z",
+      "updated_at": "2026-07-04T21:12:37Z",
+      "fork": false,
+      "github_detected_license": {
+        "key": "mit",
+        "name": "MIT License",
+        "spdx_id": "MIT",
+        "url": "https://api.github.com/licenses/mit",
+        "node_id": "MDc6TGljZW5zZTEz"
+      }
+    },
+    {
+      "repository": "xxl6097/go-frp-panel",
+      "url": "https://github.com/xxl6097/go-frp-panel",
+      "stargazers_count": 24,
+      "default_branch": "main",
+      "archived": false,
+      "pushed_at": "2026-07-20T01:49:21Z",
+      "updated_at": "2026-07-18T07:41:12Z",
+      "fork": false,
+      "github_detected_license": {
+        "key": "mit",
+        "name": "MIT License",
+        "spdx_id": "MIT",
+        "url": "https://api.github.com/licenses/mit",
+        "node_id": "MDc6TGljZW5zZTEz"
+      }
+    },
+    {
+      "repository": "aleaz/wgpl",
+      "url": "https://github.com/aleaz/wgpl",
+      "stargazers_count": 1,
+      "default_branch": "main",
+      "archived": false,
+      "pushed_at": "2026-08-05T11:44:11Z",
+      "updated_at": "2026-08-05T11:43:58Z",
+      "fork": false,
+      "github_detected_license": {
+        "key": "mit",
+        "name": "MIT License",
+        "spdx_id": "MIT",
+        "url": "https://api.github.com/licenses/mit",
+        "node_id": "MDc6TGljZW5zZTEz"
+      }
+    },
+    {
+      "repository": "peerblade/PeerBlade",
+      "url": "https://github.com/peerblade/PeerBlade",
+      "stargazers_count": 0,
+      "default_branch": "main",
+      "archived": false,
+      "pushed_at": "2026-10-21T16:33:59Z",
+      "updated_at": "2026-10-21T16:34:05Z",
+      "fork": false,
+      "github_detected_license": null
+    },
+    {
+      "repository": "vanhecke/naaf",
+      "url": "https://github.com/vanhecke/naaf",
+      "stargazers_count": 0,
+      "default_branch": "main",
+      "archived": false,
+      "pushed_at": "2026-09-26T09:05:51Z",
+      "updated_at": "2026-09-26T09:05:55Z",
+      "fork": false,
+      "github_detected_license": {
+        "key": "mit",
+        "name": "MIT License",
+        "spdx_id": "MIT",
+        "url": "https://api.github.com/licenses/mit",
+        "node_id": "MDc6TGljZW5zZTEz"
+      }
+    },
+    {
+      "repository": "anywherelan/awl",
+      "url": "https://github.com/anywherelan/awl",
+      "stargazers_count": 706,
+      "default_branch": "master",
+      "archived": false,
+      "pushed_at": "2026-10-21T14:18:48Z",
+      "updated_at": "2026-10-21T10:48:28Z",
+      "fork": false,
+      "github_detected_license": {
+        "key": "mpl-2.0",
+        "name": "Mozilla Public License 2.0",
+        "spdx_id": "MPL-2.0",
+        "url": "https://api.github.com/licenses/mpl-2.0",
+        "node_id": "MDc6TGljZW5zZTE0"
+      }
+    },
+    {
+      "repository": "pairmesh/pairmesh",
+      "url": "https://github.com/pairmesh/pairmesh",
+      "stargazers_count": 174,
+      "default_branch": "master",
+      "archived": false,
+      "pushed_at": "2022-06-15T00:34:40Z",
+      "updated_at": "2026-10-05T09:02:08Z",
+      "fork": false,
+      "github_detected_license": {
+        "key": "apache-2.0",
+        "name": "Apache License 2.0",
+        "spdx_id": "Apache-2.0",
+        "url": "https://api.github.com/licenses/apache-2.0",
+        "node_id": "MDc6TGljZW5zZTI="
+      }
+    },
+    {
+      "repository": "Nexora-VPN/panel",
+      "url": "https://github.com/Nexora-VPN/panel",
+      "head_sha": "4ace4ebf52c17e5977b04048c1c74d4b7e6d8e11",
+      "source_visibility": "Panel/Node 核心源码未公开；migrate 有公开源码。",
+      "research_checked_at": "2026-10-22",
+      "documentation_sha": "415655fd99bfac48b4a692aa81f0b66503ce8279",
+      "stargazers_count": 239,
+      "default_branch": "main",
+      "archived": false,
+      "pushed_at": "2026-10-17T19:26:00Z",
+      "updated_at": "2026-10-21T16:14:29Z",
+      "fork": false,
+      "github_detected_license": {
+        "key": "other",
+        "name": "Other",
+        "spdx_id": "NOASSERTION",
+        "url": null,
+        "node_id": "MDc6TGljZW5zZTA="
+      }
+    },
+    {
+      "repository": "Nexora-VPN/node",
+      "url": "https://github.com/Nexora-VPN/node",
+      "head_sha": "75c065cc3c0fc13a11dd92fbdec70a433c622a3c",
+      "source_visibility": "Panel/Node 核心源码未公开；migrate 有公开源码。",
+      "research_checked_at": "2026-10-22",
+      "documentation_sha": "415655fd99bfac48b4a692aa81f0b66503ce8279",
+      "stargazers_count": 4,
+      "default_branch": "main",
+      "archived": false,
+      "pushed_at": "2026-10-17T19:26:30Z",
+      "updated_at": "2026-10-17T18:28:37Z",
+      "fork": false,
+      "github_detected_license": null
+    },
+    {
+      "repository": "Nexora-VPN/nexora-migrate",
+      "url": "https://github.com/Nexora-VPN/nexora-migrate",
+      "head_sha": "1b76f0230c376017108af1c2acafebfcc01e1b74",
+      "source_visibility": "Panel/Node 核心源码未公开；migrate 有公开源码。",
+      "research_checked_at": "2026-10-22",
+      "documentation_sha": "415655fd99bfac48b4a692aa81f0b66503ce8279",
+      "stargazers_count": 57,
+      "default_branch": "main",
+      "archived": false,
+      "pushed_at": "2026-10-11T02:02:45Z",
+      "updated_at": "2026-10-21T17:10:16Z",
+      "fork": false,
+      "github_detected_license": {
+        "key": "gpl-3.0",
+        "name": "GNU General Public License v3.0",
+        "spdx_id": "GPL-3.0",
+        "url": "https://api.github.com/licenses/gpl-3.0",
+        "node_id": "MDc6TGljZW5zZTk="
+      }
+    }
+  ],
+  "stars_observed_at": "2026-10-21T17:16:41.890656+00:00"
+}
