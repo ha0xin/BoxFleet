@@ -514,7 +514,6 @@ export function TrafficPage() {
     <div className="flex min-h-full flex-col bg-kumo-canvas">
       <AppPageHeader
         title="Traffic"
-        description="Bucketed uplink and downlink volume from node traffic reports, with a per-user breakdown."
         actions={
           <Button
             variant="secondary"
@@ -562,9 +561,6 @@ export function TrafficPage() {
                     writeParams({ ...form.getValues(), bucket: value === "hour" ? "hour" : "day" })
                   }
                 />
-                {!hourlyAvailable ? (
-                  <span className="text-xs text-kumo-subtle">Hourly buckets need a range of 7 days or less.</span>
-                ) : null}
               </div>
               <div className="flex shrink-0 flex-wrap items-center gap-2">
                 <Popover open={rangeOpen} onOpenChange={setRangeOpen}>
@@ -715,7 +711,6 @@ export function TrafficPage() {
                 <Empty
                   size="sm"
                   title="No traffic in this range"
-                  description="Widen the time range or clear the node and user filters."
                   className="min-h-52 justify-center"
                 />
               ) : (
@@ -743,16 +738,7 @@ export function TrafficPage() {
           </LayerCard>
 
           <section className="flex flex-col gap-3">
-            <div className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
-              <div>
-                <h2 className="text-base font-semibold text-kumo-default">Traffic by user</h2>
-                <p className="text-sm text-kumo-subtle">
-                  {userRows.length > 0
-                    ? `${userRows.length} user${userRows.length === 1 ? "" : "s"} with recorded traffic, ${metricLabel(filters.metric)} bytes`
-                    : "No users with recorded traffic"}
-                </p>
-              </div>
-            </div>
+            <h2 className="text-base font-semibold text-kumo-default">Traffic by user</h2>
 
             {userQuery.data?.truncated ? (
               <Banner
@@ -796,10 +782,7 @@ export function TrafficPage() {
                       </Table.Row>
                     ))
                   ) : (
-                    <TableEmpty
-                      colSpan={columns.length}
-                      description="Traffic appears once nodes report usage for the selected window."
-                    >
+                    <TableEmpty colSpan={columns.length}>
                       No user traffic in this range
                     </TableEmpty>
                   )}

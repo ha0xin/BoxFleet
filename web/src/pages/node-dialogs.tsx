@@ -289,10 +289,7 @@ export function EditNodeDialog({
   return (
     <Dialog.Root open onOpenChange={(open) => (open ? undefined : onClose())}>
       <Dialog size="lg" className="max-h-[calc(100dvh-2rem)] overflow-y-auto p-6">
-        <Dialog.Title className="text-xl font-semibold text-kumo-default">Edit {node.name}</Dialog.Title>
-        <Dialog.Description className="mb-4 text-kumo-subtle">
-          Update the node's name and hosts. Use Disable or Decommission to change its status.
-        </Dialog.Description>
+        <Dialog.Title className="mb-4 text-xl font-semibold text-kumo-default">Edit {node.name}</Dialog.Title>
 
         {mutation.isError ? <Banner variant="error" title={mutation.error.message} className="mb-4" /> : null}
 
@@ -307,10 +304,6 @@ export function EditNodeDialog({
           />
           <div className="flex flex-col gap-2">
             <span className="text-sm font-medium text-kumo-default">Hosts</span>
-            <span className="text-xs text-kumo-subtle">
-              The first host is primary. Additional hosts require a unique tag. Each host with “Profile” on
-              generates a client connection profile.
-            </span>
             {fields.map((field, index) => (
               <div key={field.id} className="grid grid-cols-[minmax(0,2fr)_minmax(7rem,1fr)_auto_auto] items-center gap-2">
                 <Input

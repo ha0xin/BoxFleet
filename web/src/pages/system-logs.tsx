@@ -222,8 +222,6 @@ export function SystemLogsPage() {
       <AppPageHeader
         compact
         title="System Logs"
-        description="Inspect recent agent, sing-box, and service journal entries reported by nodes."
-
       />
       <div className="w-full grow bg-kumo-canvas">
         <LogWorkspace>
@@ -396,17 +394,11 @@ export function SystemLogsPage() {
                       );
                     })
                   ) : narrowed ? (
-                    <TableEmpty colSpan={COLUMN_COUNT} description="Widen the search or clear the filters to see more entries.">
+                    <TableEmpty colSpan={COLUMN_COUNT}>
                       No logs match this filter
                     </TableEmpty>
                   ) : (
-                    // An unfiltered empty archive is not a dead end: nodes only
-                    // report journal entries once their agent is running, so say
-                    // so rather than implying something was filtered away.
-                    <TableEmpty
-                      colSpan={COLUMN_COUNT}
-                      description="Node agents upload journal entries as they run. Entries appear here once a node reports them."
-                    >
+                    <TableEmpty colSpan={COLUMN_COUNT}>
                       No logs yet
                     </TableEmpty>
                   )}
@@ -429,10 +421,7 @@ function LogDetailDialog({ log, onClose }: { log: SystemLog; onClose: () => void
   return (
     <Dialog.Root open onOpenChange={(open) => (open ? undefined : onClose())}>
       <Dialog size="lg" className="max-h-[calc(100dvh-2rem)] overflow-y-auto p-6">
-        <Dialog.Title className="text-xl font-semibold text-kumo-default">Log entry</Dialog.Title>
-        <Dialog.Description className="mb-4 text-kumo-subtle">
-          Full journal entry as reported by the node.
-        </Dialog.Description>
+        <Dialog.Title className="mb-4 text-xl font-semibold text-kumo-default">Log entry</Dialog.Title>
         <div className="mb-4 grid gap-3 sm:grid-cols-2">
           <div className="flex flex-col gap-0.5">
             <span className="text-xs font-medium text-kumo-subtle">Node</span>

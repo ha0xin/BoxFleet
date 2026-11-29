@@ -57,8 +57,7 @@ export function PathGroupEditor({ request, group, paths, onClose }: { request: A
   return <>
     <Dialog.Root open onOpenChange={(open) => { if (!open && !save.isPending) onClose(); }}>
       <Dialog size="lg" className="max-h-[calc(100dvh-2rem)] overflow-y-auto p-6">
-        <Dialog.Title className="text-xl font-semibold text-kumo-default">{group ? "Edit Path group" : "Create Path group"}</Dialog.Title>
-        <Dialog.Description className="mb-4 text-kumo-subtle">Users granted this group automatically follow its Path membership.</Dialog.Description>
+        <Dialog.Title className="mb-4 text-xl font-semibold text-kumo-default">{group ? "Edit Path group" : "Create Path group"}</Dialog.Title>
         {save.error ? <Banner variant="error" title={save.error.message} className="mb-4" /> : null}
         <form className="flex flex-col gap-4" onSubmit={form.handleSubmit((values) => save.mutate({ operation: "save", group_id: group?.id, revision: group?.revision, ...values }))}>
           <Input label="Group name" {...form.register("name")} error={form.formState.errors.name?.message} />

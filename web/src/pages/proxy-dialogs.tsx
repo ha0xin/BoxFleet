@@ -320,17 +320,12 @@ export function ProxyFormDialog({
             />
           ) : null}
 
-          <div>
-            <Switch
-              label="Publish direct Paths"
-              controlFirst={false}
-              checked={directPublish}
-              onCheckedChange={(value) => form.setValue("direct_publish", Boolean(value))}
-            />
-            <p className="mt-1 text-xs text-kumo-subtle">
-              Creates one managed direct Path per selected Host. Disable this when the Proxy should only be used through custom chains.
-            </p>
-          </div>
+          <Switch
+            label="Publish direct Paths"
+            controlFirst={false}
+            checked={directPublish}
+            onCheckedChange={(value) => form.setValue("direct_publish", Boolean(value))}
+          />
 
           <Switch
             label="Enabled"

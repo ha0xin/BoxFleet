@@ -185,7 +185,6 @@ export function ProxiesPage() {
     <div className="flex min-h-full min-w-0 flex-col bg-kumo-canvas">
       <AppPageHeader
         title="Proxies"
-        description="Review VLESS-Reality and Shadowsocks 2022 inbounds, ports, and node placement."
         actions={
           <Button variant="primary" icon={PlusIcon} onClick={() => setDialog({ mode: "create" })}>
             Create

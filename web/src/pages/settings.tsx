@@ -25,7 +25,7 @@ export function SettingsPage({
 
   return (
     <div className="flex min-h-full flex-col bg-kumo-canvas">
-      <AppPageHeader title="Settings" description="Admin authentication and data." />
+      <AppPageHeader title="Settings" />
       <div className="w-full grow bg-kumo-canvas">
         <div className="mx-auto w-full max-w-[1400px] px-4 pb-8">
           <Grid variant="2up" gap="base">
@@ -33,11 +33,6 @@ export function SettingsPage({
               <Text variant="heading3" as="h2">
                 Admin token
               </Text>
-              <div className="mt-1">
-                <Text variant="secondary" size="sm">
-                  Stored in this browser and sent as a bearer token on every admin request.
-                </Text>
-              </div>
               <form
                 className="mt-4 flex flex-col gap-3"
                 onSubmit={(event) => {
@@ -74,11 +69,6 @@ export function SettingsPage({
               <Text variant="heading3" as="h2">
                 Data
               </Text>
-              <div className="mt-1">
-                <Text variant="secondary" size="sm">
-                  Reload nodes, users, traffic, and logs from the server.
-                </Text>
-              </div>
               <div className="mt-4">
                 <Button
                   variant="secondary"

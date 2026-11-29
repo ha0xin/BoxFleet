@@ -70,14 +70,11 @@ describe("bucketOffsetMinutes", () => {
 });
 
 describe("connectionStatus", () => {
-  it("does not claim journal or aggregate rows represent a live session", () => {
-    expect(connectionStatus({ source: "journal" }).label).toBe("Unknown");
-    expect(connectionStatus({ source: "stream", connections_closed: 3 }).label).toBe("Aggregated");
-  });
-  it("distinguishes observed open and closed sessions without inventing missing state", () => {
-    expect(connectionStatus({ source: "stream", connection_id: "session", connections_closed: 0 }).label).toBe("Last seen active");
-    expect(connectionStatus({ source: "stream", connection_id: "session", connections_closed: 1 }).label).toBe("Closed");
-    expect(connectionStatus({ source: "stream", connection_id: "session" }).label).toBe("Unknown");
+  it("distinguishes aggregate buckets from observed open and closed sessions", () => {
+    expect(connectionStatus({ connections_closed: 3 }).label).toBe("Aggregated");
+    expect(connectionStatus({ connection_id: "session", connections_closed: 0 }).label).toBe("Last seen active");
+    expect(connectionStatus({ connection_id: "session", connections_closed: 1 }).label).toBe("Closed");
+    expect(connectionStatus({ connection_id: "session" }).label).toBe("Unknown");
   });
 });
 
@@ -209,8 +206,6 @@ describe("ServiceAuditPanel", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: /YouTube/ })).toBeTruthy());
     const items = screen.getAllByRole("listitem").map((item) => item.textContent);
     expect(items).toEqual(["YouTube12 hosts40077%", "GitHub1 host10019%"]);
-    expect(screen.getByText(/520 connections across 17 hosts/)).toBeTruthy();
-    expect(screen.getByText(/20 fall outside the top 10/)).toBeTruthy();
   });
 
   it("drills into a service and lists its hosts with connection counts", async () => {

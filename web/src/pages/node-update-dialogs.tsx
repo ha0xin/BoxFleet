@@ -3,7 +3,6 @@ import { useQuery } from "@tanstack/react-query";
 import {
   ArrowRightIcon,
   CheckCircleIcon,
-  ClockIcon,
   DownloadSimpleIcon,
   WarningCircleIcon
 } from "@phosphor-icons/react";
@@ -198,10 +197,7 @@ export function NodeUpdateDialog({
   return (
     <Dialog.Root open onOpenChange={(open) => (open ? undefined : onClose())}>
       <Dialog size="lg" className="max-h-[calc(100dvh-2rem)] overflow-y-auto p-6">
-        <Dialog.Title className="text-xl font-semibold text-kumo-default">Update {node.name}</Dialog.Title>
-        <Dialog.Description className="mb-4 text-kumo-subtle">
-          The agent will claim this operation over HTTPS. No SSH session is used.
-        </Dialog.Description>
+        <Dialog.Title className="mb-4 text-xl font-semibold text-kumo-default">Update {node.name}</Dialog.Title>
 
         {mutation.isError ? <Banner variant="error" title={mutation.error.message} className="mb-4" /> : null}
         {cancelMutation.isError ? <Banner variant="error" title={cancelMutation.error.message} className="mb-4" /> : null}
@@ -231,12 +227,6 @@ export function NodeUpdateDialog({
                   <ArrowRightIcon className="size-3.5 text-kumo-inactive" /> {release.sing_box_version}
                 </span>
               }
-            />
-            <Banner
-              variant="secondary"
-              icon={<ClockIcon weight="fill" />}
-              title="Safe to queue while offline"
-              description="The operation remains durable until this node reconnects."
             />
             {(agentOutdated && !agentSupported) || (singBoxOutdated && !singBoxSupported) ? (
               <Banner
@@ -361,10 +351,7 @@ export function UpdateAllDialog({
   return (
     <Dialog.Root open onOpenChange={(open) => (open ? undefined : onClose())}>
       <Dialog size="xl" className="max-h-[calc(100dvh-2rem)] overflow-y-auto p-6">
-        <Dialog.Title className="text-xl font-semibold text-kumo-default">Update all nodes</Dialog.Title>
-        <Dialog.Description className="mb-4 text-kumo-subtle">
-          One online node is updated as canary, then the remaining nodes advance in bounded batches.
-        </Dialog.Description>
+        <Dialog.Title className="mb-4 text-xl font-semibold text-kumo-default">Update all nodes</Dialog.Title>
 
         {mutation.isError ? <Banner variant="error" title={mutation.error.message} className="mb-4" /> : null}
         {cancelMutation.isError ? <Banner variant="error" title={cancelMutation.error.message} className="mb-4" /> : null}
@@ -441,11 +428,6 @@ export function UpdateAllDialog({
               value={batchSize}
               onValueChange={(value) => setBatchSize(value ?? "2")}
               items={{ "1": "1 node", "2": "2 nodes" }}
-            />
-            <Banner
-              variant="alert"
-              title="Failure stops expansion"
-              description="A failed canary or batch pauses every later batch. Pending, deleted, and token-revoked nodes are excluded."
             />
           </div>
         )}

@@ -529,7 +529,6 @@ export function OverviewPage({ overview }: { overview: Overview | null }) {
     <div className="flex min-h-full flex-col bg-kumo-canvas">
       <AppPageHeader
         title="Overview"
-        description="Central control plane for nodes, users, traffic, and config versions."
         actions={
           <Button variant="primary" icon={PlusIcon} onClick={() => navigate("/nodes")}>
             Add node
@@ -541,10 +540,7 @@ export function OverviewPage({ overview }: { overview: Overview | null }) {
           <div className="grid auto-rows-min grid-cols-6 gap-4 tabular-nums">
             <div className="col-span-6">
               <section aria-label="Analytics" className="w-full space-y-3">
-                <div>
-                  <h2 className="text-base font-semibold text-kumo-default">Analytics</h2>
-                  <p className="text-xs text-kumo-subtle">Trend lines cover the {TREND_LABEL}, one point per day.</p>
-                </div>
+                <h2 className="text-base font-semibold text-kumo-default">Analytics</h2>
                 <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
                   <AnalyticsCard
                     title="Security"

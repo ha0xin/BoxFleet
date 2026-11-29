@@ -102,7 +102,6 @@ export function MihomoProfilesPage() {
     <div className="flex min-h-full flex-col bg-kumo-canvas">
       <AppPageHeader
         title="Mihomo Profiles"
-        description="Build complete Mihomo subscriptions from inline proxies and ordered rewrite pipelines."
         actions={
           <Button variant="primary" icon={PlusIcon} onClick={() => tab === "configurations" ? navigate("/mihomo-profiles/new") : setTemplateDialog("new")}>
             {tab === "configurations" ? "New configuration" : "New rewrite"}
@@ -625,7 +624,7 @@ function SavedConfigurationWorkbench({ request, profile, templates }: {
   return (
     <ConfigurationPageShell
       title={profile.name}
-      description={`Proxies from ${profile.proxy_user_name} · linked templates always use their latest saved content`}
+      description={`Proxies from ${profile.proxy_user_name}`}
       actions={
         <>
           <Button variant="secondary" onClick={() => navigate("/mihomo-profiles")}>Back</Button>
@@ -640,7 +639,7 @@ function SavedConfigurationWorkbench({ request, profile, templates }: {
         {preview ? (
           <Surface className="mt-5 rounded-lg p-4">
             <div className="mb-3 flex items-center justify-between">
-              <div><Text bold>Preview config</Text><p className="text-xs text-kumo-subtle">Final YAML after all enabled processors run in order.</p></div>
+              <Text bold>Preview config</Text>
               <span className="text-xs text-kumo-subtle">{preview.diagnostics.length} diagnostics</span>
             </div>
             {preview.diagnostics.map((diagnostic, index) => (
@@ -692,7 +691,6 @@ function PipelineEditor({ document, setDocument, templates }: {
       <Surface className="rounded-lg p-3">
         <div className="mb-3">
           <Text bold>Processor pipeline</Text>
-          <p className="text-xs text-kumo-subtle">Runs from top to bottom. Disabled processors remain saved.</p>
         </div>
         <div className="flex flex-col gap-2">
           {document.rewrites.map((rewrite, index) => (
@@ -744,10 +742,7 @@ function PipelineEditor({ document, setDocument, templates }: {
             <div className="flex flex-wrap items-end justify-between gap-3">
               <div className="min-w-0 flex-1">
                 {selected.template_id ? (
-                  <>
-                    <Text bold>{selected.name}</Text>
-                    <p className="text-xs text-kumo-subtle">Linked template · always uses the latest saved version</p>
-                  </>
+                  <Text bold>{selected.name}</Text>
                 ) : (
                   <Input label="Processor name" value={selected.name} onChange={(event) => update(selected.id, { name: event.target.value })} />
                 )}
@@ -817,8 +812,7 @@ function RewriteTemplateDialog({ request, template, onClose }: {
   return (
     <Dialog.Root open onOpenChange={(open) => (open || save.isPending ? undefined : onClose())}>
       <Dialog size="xl" className="max-h-[calc(100dvh-2rem)] overflow-y-auto p-6">
-        <Dialog.Title className="text-xl font-semibold text-kumo-default">{readOnly ? "Preview rewrite template" : existing ? "Edit rewrite template" : "New rewrite template"}</Dialog.Title>
-        <Dialog.Description className="mb-4 text-kumo-subtle">Templates are reusable globally. Saved changes apply to every linked configuration.</Dialog.Description>
+        <Dialog.Title className="mb-4 text-xl font-semibold text-kumo-default">{readOnly ? "Preview rewrite template" : existing ? "Edit rewrite template" : "New rewrite template"}</Dialog.Title>
         {save.isError ? <Banner variant="error" title={save.error.message} className="mb-4" /> : null}
         <form className="flex flex-col gap-3" onSubmit={form.handleSubmit((values) => save.mutate(values))}>
           <div className="grid gap-3 sm:grid-cols-[1fr_14rem]">

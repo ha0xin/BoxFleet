@@ -220,12 +220,9 @@ const DURATION_SUFFIXES: Record<string, string> = {
 };
 
 /** Report observed lifecycle state without treating legacy buckets as sessions. */
-export function connectionStatus(event: Pick<NetworkEvent, "source" | "connection_id" | "connections_closed">): { label: string; description: string; variant: "secondary" | "info" } {
-  if (event.source !== "stream") {
-    return { label: "Unknown", description: "Journal logs do not include connection lifecycle state.", variant: "secondary" };
-  }
+export function connectionStatus(event: Pick<NetworkEvent, "connection_id" | "connections_closed">): { label: string; description: string; variant: "secondary" | "info" } {
   if (!event.connection_id) {
-    return { label: "Aggregated", description: "This legacy bucket may contain multiple connections with different states.", variant: "secondary" };
+    return { label: "Aggregated", description: "This bucket contains multiple connections.", variant: "secondary" };
   }
   if (event.connections_closed == null) {
     return { label: "Unknown", description: "Connection lifecycle state is unavailable.", variant: "secondary" };
@@ -233,7 +230,7 @@ export function connectionStatus(event: Pick<NetworkEvent, "source" | "connectio
   if (event.connections_closed > 0) {
     return { label: "Closed", description: "A connection close event was observed.", variant: "secondary" };
   }
-  return { label: "Last seen active", description: "No close event has been observed. This is the last reported state, not confirmation that the connection is still active; reports can be delayed or close events missed.", variant: "info" };
+  return { label: "Last seen active", description: "No close event observed yet.", variant: "info" };
 }
 
 /** Render the two largest non-zero units using compact table labels. */
@@ -289,7 +286,7 @@ function PanelError({ children }: { children: string }) {
   );
 }
 
-function PanelNotice({ title, description }: { title: string; description: string }) {
+function PanelNotice({ title, description }: { title: string; description?: string }) {
   return (
     <div className="flex min-h-36 items-center justify-center p-4">
       <Empty size="sm" title={title} description={description} />
@@ -347,20 +344,12 @@ export function ActivityPanel({
     }];
   }, [query.data]);
 
-  const connections = query.data?.series[0]?.total ?? 0;
   const granularity = bucket === "hour" ? "hour" : "day";
 
   return (
     <Panel>
       <PanelHeader>
-        <div>
-          <h2 className="text-sm font-semibold text-kumo-default">Connection starts</h2>
-          <p className="text-sm text-kumo-subtle">
-            {bounded
-              ? `${formatCount(connections)} connections started in this range, bucketed by ${granularity}`
-              : "Connections over time across the current filters"}
-          </p>
-        </div>
+        <h2 className="text-sm font-semibold text-kumo-default">Connection starts</h2>
         <div className="flex items-center gap-1" role="group" aria-label="Chart granularity">
           <Button
             size="sm"
@@ -384,10 +373,7 @@ export function ActivityPanel({
       </PanelHeader>
 
       {!bounded ? (
-        <PanelNotice
-          title="Activity needs a bounded time range"
-          description="Pick a preset or a custom range to chart connections over time."
-        />
+        <PanelNotice title="Activity needs a bounded time range" />
       ) : query.error ? (
         <PanelError>{errorMessage(query.error)}</PanelError>
       ) : (
@@ -467,7 +453,6 @@ export function ServiceAuditPanel({
     })),
     [usage?.rows]
   );
-  const other = usage?.other;
   const serviceLabel = usage?.rows.find((row) => row.key === service)?.label ?? service;
   const hosts = hostsQuery.data?.hosts ?? [];
 
@@ -518,10 +503,7 @@ export function ServiceAuditPanel({
         ) : hostsQuery.isLoading ? (
           <div className="flex min-h-36 items-center justify-center"><Loader size={20} /></div>
         ) : hosts.length === 0 ? (
-          <PanelNotice
-            title="No hosts in this service"
-            description="Adjust the filters or time range to see more destinations."
-          />
+          <PanelNotice title="No hosts in this service" />
         ) : (
           <>
             <div
@@ -584,14 +566,9 @@ export function ServiceAuditPanel({
               onSelect={breakdown === "service" ? onServiceChange : undefined}
             />
           </div>
-          {usage ? (
+          {usage?.truncated ? (
             <p className="border-t border-kumo-line px-4 py-2 text-xs text-kumo-subtle">
-              {formatCount(usage.total_connections)} connections across {formatCount(usage.total_hosts)} hosts
-              {other && other.connections > 0
-                ? `, of which ${formatCount(other.connections)} fall outside the top ${AUDIT_SERVICE_ROWS}`
-                : ""}
-              . Catalog {usage.catalog_version}.
-              {usage.truncated ? " This range has more distinct hosts than one breakdown can classify, so the ranking is partial." : ""}
+              More distinct hosts than one breakdown can classify; ranking is partial.
             </p>
           ) : null}
         </>
@@ -600,20 +577,6 @@ export function ServiceAuditPanel({
   );
 }
 
-/**
- * Estimated volume plus the coverage figure that qualifies it.
- *
- * The two are rendered together on purpose. Bytes from the connection stream are
- * a best-effort estimate — sing-box drops silently when a subscriber buffer
- * fills, evicts its closed-connection ring, and resets connection ids on restart
- * — so a total shown without its coverage would read as a ledger. It is not one:
- * per-user billing stays on the V2Ray counters behind /traffic/series.
- *
- * Coverage is a property of the node's stream rather than of the filter.
- * `connection_reports` has no user and no host column, so a user or host filter
- * narrows the totals above it and leaves the coverage node-wide. Saying so is
- * cheaper than letting an operator infer the wrong thing.
- */
 export function NetworkEventsPage() {
   const [expandedEvent, setExpandedEvent] = useState<string | null>(null);
   const { request } = useAdminApi();
@@ -636,13 +599,6 @@ export function NetworkEventsPage() {
   const breakdown = validBreakdown(searchParams.get("breakdown"));
   const service = searchParams.get("service") ?? "";
   const view = searchParams.get("view") === "services" ? "services" : "logs";
-  useEffect(() => {
-    if (searchParams.get("view") === "connections") {
-      const next = new URLSearchParams(searchParams);
-      next.delete("view"); next.delete("chost"); next.delete("csort");
-      setSearchParams(next, { replace: true });
-    }
-  }, [searchParams, setSearchParams]);
 
   const form = useForm<FilterValues>({
     resolver: zodResolver(filterSchema),
@@ -667,7 +623,7 @@ export function NetworkEventsPage() {
       if (nextEnd) next.set("end", nextEnd);
     }
     // View preferences survive a filter change; only an explicit reset drops them.
-    for (const key of ["bucket", "breakdown", "service", "chost", "csort", "view"] as const) {
+    for (const key of ["bucket", "breakdown", "service", "view"] as const) {
       const carried = searchParams.get(key);
       if (carried) next.set(key, carried);
     }
@@ -676,7 +632,7 @@ export function NetworkEventsPage() {
     setSearchParams(next);
   }
 
-  function setViewParam(key: "bucket" | "breakdown" | "service" | "chost" | "csort" | "view", value: string) {
+  function setViewParam(key: "bucket" | "breakdown" | "service" | "view", value: string) {
     const next = new URLSearchParams(searchParams);
     if (value) next.set(key, value);
     else next.delete(key);
@@ -866,8 +822,6 @@ export function NetworkEventsPage() {
       <AppPageHeader
         compact
         title="Network Events"
-        description="Review connection records, users, nodes, and destinations."
-
       />
       <div className="w-full grow bg-kumo-canvas">
         <LogWorkspace>
@@ -1056,7 +1010,7 @@ export function NetworkEventsPage() {
                       </Fragment>
                     ))
                   ) : (
-                    <TableEmpty colSpan={columns.length} description="Adjust the filters or time range to see more events.">
+                    <TableEmpty colSpan={columns.length}>
                       No events match this filter
                     </TableEmpty>
                   )}
