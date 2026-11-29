@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"os"
 	"sort"
@@ -111,70 +113,12 @@ func (a *Agent) runNetworkInventory(ctx context.Context, scan func() ([]model.No
 	for {
 		if refresh {
 			refresh = false
-			addresses, scanErr := scan()
-			sortLocalAddresses(addresses)
-			report := model.NetworkSnapshot{Addresses: addresses, Complete: scanErr == nil, CollectedAt: time.Now().UTC().Format(time.RFC3339Nano)}
-			if scanErr != nil {
-				report.Addresses = []model.NodeAddress{}
-				report.Error = scanErr.Error()
-				if len(report.Error) > 1024 {
-					report.Error = report.Error[:1024]
-				}
-			}
-			if len(addresses) > model.MaxNodeAddresses {
-				report.Addresses = []model.NodeAddress{}
-				report.Complete = false
-				report.Error = "address limit exceeded"
-			}
-			// A valid address count can still exceed the wire limit. Report the
-			// failure instead of retrying an oversized or truncated full snapshot.
-			if encoded, _ := json.Marshal(report); len(encoded) > model.MaxNetworkSnapshotBytes-128 {
-				report.Addresses = []model.NodeAddress{}
-				report.Complete = false
-				report.Error = "inventory payload limit exceeded"
-			}
-			comparison := report
-			comparison.CollectedAt = ""
-			data, _ := json.Marshal(comparison)
-			fingerprint := string(data)
+			report, fingerprint := buildNetworkSnapshot(scan)
 			if fingerprint != previous || time.Since(lastSent) >= 5*time.Minute {
-				requestCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
-				var err error
-				if !synced {
-					var current int64
-					current, err = a.networkRequest(requestCtx, http.MethodGet, nil)
-					if err == nil {
-						if current > state.Revision {
-							state.Revision = current
-						}
-						synced = true
-					}
-				}
-				if err == nil {
-					if state.Revision >= int64(^uint64(0)>>1)-1 {
-						err = fmt.Errorf("network revision exhausted")
-					} else {
-						state.Revision++
-						report.Revision = state.Revision
-					}
-					if err == nil {
-						var saved []byte
-						saved, err = json.Marshal(state)
-						if err == nil {
-							err = atomicWrite(path, saved, 0o600)
-						}
-					}
-					if err == nil {
-						var acknowledged int64
-						acknowledged, err = a.networkRequest(requestCtx, http.MethodPost, &report)
-						if err == nil && acknowledged != report.Revision {
-							err = fmt.Errorf("network acknowledgement mismatch")
-						}
-					}
-				}
-				cancel()
+				err := a.sendNetworkSnapshot(ctx, path, &state, &synced, &report)
 				if err != nil {
-					if status, ok := err.(networkRequestError); ok && status.status == http.StatusConflict {
+					var reqErr networkRequestError
+					if errors.As(err, &reqErr) && reqErr.status == http.StatusConflict {
 						synced = false
 					}
 					if ctx.Err() == nil {
@@ -224,4 +168,72 @@ func (a *Agent) runNetworkInventory(ctx context.Context, scan func() ([]model.No
 			refresh = true
 		}
 	}
+}
+
+func buildNetworkSnapshot(scan func() ([]model.NodeAddress, error)) (model.NetworkSnapshot, string) {
+	addresses, scanErr := scan()
+	sortLocalAddresses(addresses)
+	report := model.NetworkSnapshot{
+		Addresses:   addresses,
+		Complete:    scanErr == nil,
+		CollectedAt: time.Now().UTC().Format(time.RFC3339Nano),
+	}
+	if scanErr != nil {
+		report.Addresses = []model.NodeAddress{}
+		report.Error = scanErr.Error()
+		if len(report.Error) > 1024 {
+			report.Error = report.Error[:1024]
+		}
+	}
+	if len(addresses) > model.MaxNodeAddresses {
+		report.Addresses = []model.NodeAddress{}
+		report.Complete = false
+		report.Error = "address limit exceeded"
+	}
+	// A valid address count can still exceed the wire limit. Report the
+	// failure instead of retrying an oversized or truncated full snapshot.
+	if encoded, _ := json.Marshal(report); len(encoded) > model.MaxNetworkSnapshotBytes-128 {
+		report.Addresses = []model.NodeAddress{}
+		report.Complete = false
+		report.Error = "inventory payload limit exceeded"
+	}
+	comparison := report
+	comparison.CollectedAt = ""
+	data, _ := json.Marshal(comparison)
+	return report, string(data)
+}
+
+func (a *Agent) sendNetworkSnapshot(ctx context.Context, path string, state *networkInventoryState, synced *bool, report *model.NetworkSnapshot) error {
+	requestCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	if !*synced {
+		current, err := a.networkRequest(requestCtx, http.MethodGet, nil)
+		if err != nil {
+			return err
+		}
+		if current > state.Revision {
+			state.Revision = current
+		}
+		*synced = true
+	}
+	if state.Revision >= math.MaxInt64-1 {
+		return fmt.Errorf("network revision exhausted")
+	}
+	state.Revision++
+	report.Revision = state.Revision
+	saved, err := json.Marshal(state)
+	if err != nil {
+		return err
+	}
+	if err := atomicWrite(path, saved, 0o600); err != nil {
+		return err
+	}
+	acknowledged, err := a.networkRequest(requestCtx, http.MethodPost, report)
+	if err != nil {
+		return err
+	}
+	if acknowledged != report.Revision {
+		return fmt.Errorf("network acknowledgement mismatch")
+	}
+	return nil
 }

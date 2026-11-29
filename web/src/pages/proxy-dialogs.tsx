@@ -38,35 +38,6 @@ const proxyFormSchema = z.object({
 
 type ProxyFormValues = z.infer<typeof proxyFormSchema>;
 
-function parseServerName(settingsJSON: string): string {
-  try {
-    const parsed = JSON.parse(settingsJSON) as { server_name?: string };
-    return parsed?.server_name ?? "";
-  } catch {
-    return "";
-  }
-}
-
-function parseSSMethod(settingsJSON: string): ProxyFormValues["ss_method"] {
-  try {
-    const parsed = JSON.parse(settingsJSON) as { method?: string };
-    if (parsed.method === "2022-blake3-aes-256-gcm") return parsed.method;
-  } catch {
-    // Fall back to the default method.
-  }
-  return "2022-blake3-aes-128-gcm";
-}
-
-function parseShortID(proxy: AdminProxy): string {
-  if (typeof proxy.short_id === "string") return proxy.short_id;
-  try {
-    const parsed = JSON.parse(proxy.settings_json) as { short_id?: string };
-    return parsed?.short_id ?? "";
-  } catch {
-    return "";
-  }
-}
-
 // Malformed stored settings must not throw out of the mutation and make the
 // proxy uneditable; fall back to an empty object instead.
 function parseSettings(settingsJSON: string): Record<string, unknown> {
@@ -81,6 +52,22 @@ function parseSettings(settingsJSON: string): Record<string, unknown> {
     // Fall through to the empty object.
   }
   return {};
+}
+
+function parseServerName(settingsJSON: string): string {
+  const value = parseSettings(settingsJSON).server_name;
+  return typeof value === "string" ? value : "";
+}
+
+function parseSSMethod(settingsJSON: string): ProxyFormValues["ss_method"] {
+  const value = parseSettings(settingsJSON).method;
+  return value === "2022-blake3-aes-256-gcm" ? value : "2022-blake3-aes-128-gcm";
+}
+
+function parseShortID(proxy: AdminProxy): string {
+  if (typeof proxy.short_id === "string") return proxy.short_id;
+  const value = parseSettings(proxy.settings_json).short_id;
+  return typeof value === "string" ? value : "";
 }
 
 // Preserve the existing settings (Reality keys, short_id, handshake) and only

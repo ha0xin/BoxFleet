@@ -172,16 +172,14 @@ export function PublishStatusProvider({ children }: { children: ReactNode }) {
     onError: () => setPhase("error")
   });
 
-  // Keep a stable ref so the callbacks below don't re-create every render.
-  const mutateRef = useRef(publishMutation.mutate);
-  mutateRef.current = publishMutation.mutate;
+  const { mutate: triggerPublish } = publishMutation;
 
   const openDiff = useCallback(() => setDiffOpen(true), []);
   const closeDiff = useCallback(() => setDiffOpen(false), []);
   const publish = useCallback(() => {
     setDiffOpen(false);
-    mutateRef.current();
-  }, []);
+    triggerPublish();
+  }, [triggerPublish]);
   const dismiss = useCallback(() => setPhase("browsing"), []);
 
   const status: PublishStatus = useMemo(() => {

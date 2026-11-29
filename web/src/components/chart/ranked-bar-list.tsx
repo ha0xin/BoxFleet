@@ -1,6 +1,8 @@
 import { useMemo } from "react";
 import { Empty, SkeletonLine, Tooltip } from "@cloudflare/kumo";
 
+import { formatShare } from "@/utils";
+
 export type RankedBarRow = {
   key: string;
   label: string;
@@ -28,13 +30,6 @@ const OTHER_KEY = "__other__";
 const SKELETON_ROWS = 5;
 
 const defaultValueFormat = (value: number) => value.toLocaleString();
-
-function formatShare(value: number, total: number): string {
-  if (total <= 0) return "";
-  const share = (value / total) * 100;
-  if (share > 0 && share < 0.1) return "<0.1%";
-  return `${share.toFixed(share >= 10 ? 0 : 1)}%`;
-}
 
 /**
  * Ranked breakdown drawn in the DOM rather than on a canvas.

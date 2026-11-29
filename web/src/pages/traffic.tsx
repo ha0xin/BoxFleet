@@ -28,7 +28,7 @@ import {
   Table,
   Tabs
 } from "@cloudflare/kumo";
-import { endOfDay, format, isValid, parseISO, startOfDay, subDays, subHours } from "date-fns";
+import { endOfDay, format, startOfDay, subDays, subHours } from "date-fns";
 
 import type {
   AdminNode,
@@ -41,6 +41,7 @@ import type {
 } from "../types";
 import { useAdminApi } from "@/admin/api";
 import { adminKeys, queryString, refreshIntervals } from "@/admin/query";
+import { dayBucketOffsetMinutes, HOUR_MS, parseDateParam } from "@/admin/time-range";
 import { useAutoRefresh } from "@/admin/use-auto-refresh";
 import { SortHead, TableCard, TableEmpty, TableError, TableLoading } from "@/components/admin-table";
 import type { SortDirection } from "@/components/admin-table";
@@ -50,13 +51,14 @@ import { TimeBarChart } from "@/components/chart/time-bar-chart";
 import type { TimeSeries } from "@/components/chart/time-bar-chart";
 import { useIsDarkMode } from "@/components/chart/use-color-mode";
 import { Sparkline } from "@/components/sparkline";
-import { formatBytes } from "../utils";
+import { formatBytes, formatShare as formatShareValue } from "../utils";
+
+export { dayBucketOffsetMinutes };
 
 type RangePreset = "24h" | "7d" | "30d" | "90d" | "custom";
 type Metric = "billable" | "raw";
 type UserSortColumn = "label" | "downlink" | "uplink" | "total";
 
-const HOUR_MS = 3_600_000;
 const DAY_MS = 24 * HOUR_MS;
 
 // The server rejects hour buckets past 8 days; stop a day earlier so the UI
@@ -117,12 +119,6 @@ function validMetric(value: string | null): Metric {
   return value === "raw" ? "raw" : "billable";
 }
 
-function parseDateParam(value: string | null): Date | null {
-  if (!value) return null;
-  const date = parseISO(value);
-  return isValid(date) ? date : null;
-}
-
 export function filtersFromSearchParams(params: URLSearchParams): FilterValues {
   return {
     range: validRange(params.get("range")),
@@ -170,17 +166,6 @@ export function resolveBucket(requested: FilterValues["bucket"], spanMs: number)
   if (spanMs <= HOURLY_MAX_SPAN_MS && requested === "hour") return "hour";
   if (requested === "day" || spanMs > HOURLY_MAX_SPAN_MS) return "day";
   return spanMs <= AUTO_HOUR_SPAN_MS ? "hour" : "day";
-}
-
-/**
- * Day buckets are cut on the browser's local midnight, so the server needs the
- * offset it must add to UTC to reach local time — the opposite sign of the
- * JavaScript convention. Hour buckets stay UTC-aligned and send nothing.
- */
-export function dayBucketOffsetMinutes(bucket: SeriesBucket, endISO: string): number {
-  if (bucket !== "day") return 0;
-  const end = new Date(endISO);
-  return -(Number.isFinite(end.getTime()) ? end : new Date()).getTimezoneOffset();
 }
 
 /** Query parameters shared by every traffic series request on this page. */
@@ -245,10 +230,7 @@ function metricLabel(metric: Metric): string {
 }
 
 export function formatShare(value: number, total: number): string {
-  if (total <= 0) return "0%";
-  const share = (value / total) * 100;
-  if (share > 0 && share < 0.1) return "<0.1%";
-  return `${share.toFixed(share >= 10 ? 0 : 1)}%`;
+  return formatShareValue(value, total, "0%");
 }
 
 function formatBucketStart(value: string, bucket: SeriesBucket): string {

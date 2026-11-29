@@ -18,7 +18,7 @@ import {
 import { Badge, Button, DropdownMenu, Input, Meter, Table } from "@cloudflare/kumo";
 
 import type { AdminUser, AdminUserEffectiveStatus, AdminUsersResponse, TrafficVolume } from "../types";
-import { formatBytes } from "../utils";
+import { errorMessage, formatBytes } from "../utils";
 import { useAdminMutation } from "@/admin/use-admin-mutation";
 import { useAdminApi } from "@/admin/api";
 import { adminKeys, queryString, refreshIntervals } from "@/admin/query";
@@ -152,10 +152,6 @@ export function formatExpiry(value: string): string {
   if (hours < 24) return `${prefix}${hours}h${suffix}`;
   const days = Math.floor(hours / 24);
   return `${prefix}${days}d${suffix}`;
-}
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : "Request failed.";
 }
 
 function QuotaMeter({ quota, traffic }: { quota: number; traffic: TrafficVolume }) {

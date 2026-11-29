@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -15,7 +15,7 @@ import type { AdminRequest } from "@/admin/api";
 import { adminKeys } from "@/admin/query";
 import { useAdminMutation } from "@/admin/use-admin-mutation";
 import { useQuery } from "@tanstack/react-query";
-import { copyText as writeClipboard } from "@/utils";
+import { useCopyFeedback } from "@/admin/use-copy-feedback";
 import { usePathGroups } from "./path-groups";
 
 export type UserDialogState =
@@ -364,48 +364,14 @@ export function ConnectionInfoDialog({
   user: AdminUser;
   onClose: () => void;
 }) {
-  const [copied, setCopied] = useState("");
-  const [copyStatus, setCopyStatus] = useState("");
-  const [copyError, setCopyError] = useState("");
-  const copiedResetTimer = useRef<number | null>(null);
-  const lastAnnouncementRef = useRef("");
+  const { copiedKey: copied, statusMessage: copyStatus, error: copyError, copy: copyText } = useCopyFeedback();
   const encodedUser = encodeURIComponent(user.id);
-
-  useEffect(() => {
-    return () => {
-      if (copiedResetTimer.current !== null) window.clearTimeout(copiedResetTimer.current);
-    };
-  }, []);
 
   const connectionQuery = useQuery({
     queryKey: adminKeys.userConnection(user.name),
     queryFn: () =>
       request<UserConnectionInfo>(`/api/admin/users/${encodedUser}/connection-info`)
   });
-
-  function announceCopy(message: string) {
-    const next = message === lastAnnouncementRef.current ? `${message}\u00A0` : message;
-    lastAnnouncementRef.current = next;
-    setCopyStatus(next);
-  }
-
-  async function copyText(value: string, key: string, label: string) {
-    try {
-      await writeClipboard(value);
-      setCopyError("");
-      setCopied(key);
-      announceCopy(`Copied ${label}`);
-      if (copiedResetTimer.current !== null) window.clearTimeout(copiedResetTimer.current);
-      copiedResetTimer.current = window.setTimeout(() => {
-        setCopied("");
-        setCopyStatus("");
-      }, 2000);
-    } catch (error) {
-      const detail = error instanceof Error ? error.message : "Unable to copy to the clipboard.";
-      setCopyError(detail);
-      announceCopy("Copy failed");
-    }
-  }
 
   const nodes = connectionQuery.data?.nodes ?? [];
   const proxyCount = nodes.reduce((total, node) => total + node.proxies.length, 0);

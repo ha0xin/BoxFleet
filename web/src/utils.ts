@@ -19,6 +19,17 @@ export function formatDateTime(value: string, empty = "Never"): string {
   return new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(date);
 }
 
+export function errorMessage(error: unknown, fallback = "Request failed."): string {
+  return error instanceof Error ? error.message : fallback;
+}
+
+export function formatShare(value: number, total: number, zeroLabel = ""): string {
+  if (total <= 0) return zeroLabel;
+  const share = (value / total) * 100;
+  if (share > 0 && share < 0.1) return "<0.1%";
+  return `${share.toFixed(share >= 10 ? 0 : 1)}%`;
+}
+
 export async function copyText(value: string): Promise<void> {
   if (!navigator.clipboard) throw new Error("Clipboard access is unavailable.");
   await navigator.clipboard.writeText(value);

@@ -35,8 +35,6 @@ import {
   format,
   formatDuration,
   intervalToDuration,
-  isValid,
-  parseISO,
   startOfDay,
   subDays,
   subHours
@@ -55,13 +53,16 @@ import type {
 } from "../types";
 import { useAdminApi } from "@/admin/api";
 import { adminKeys, queryString } from "@/admin/query";
+import { dayBucketOffsetMinutes, HOUR_MS, parseDateParam, seriesSpanMillis } from "@/admin/time-range";
 import { TableCard, TableEmpty, TableError, TableLoading } from "@/components/admin-table";
 import { LogExpandButton, LogRowDetails } from "@/components/log-row-details";
 import { LogWorkspace, LogFieldsToggle, LogActions, LogResults, manualLogQueryOptions } from "@/components/log-workspace";
 import { AppPageHeader } from "@/components/app-page-header";
 import { RankedBarList, type RankedBarRow } from "@/components/chart/ranked-bar-list";
 import { TimeBarChart, type TimeSeries } from "@/components/chart/time-bar-chart";
-import { formatBytes } from "../utils";
+import { errorMessage, formatBytes } from "../utils";
+
+export { seriesSpanMillis };
 
 type RangePreset = "1h" | "24h" | "7d" | "30d" | "custom" | "all";
 
@@ -111,7 +112,6 @@ const defaultFilters: FilterValues = {
 };
 
 
-const HOUR_MS = 60 * 60 * 1000;
 /** Span at or below which the server derives hour buckets when `bucket` is absent. */
 const DERIVED_HOUR_SPAN_MS = 48 * HOUR_MS;
 /**
@@ -133,12 +133,6 @@ function validRange(value: string | null): RangePreset {
     return value;
   }
   return "24h";
-}
-
-function parseDateParam(value: string | null): Date | null {
-  if (!value) return null;
-  const date = parseISO(value);
-  return isValid(date) ? date : null;
 }
 
 function filtersFromSearchParams(params: URLSearchParams): FilterValues {
@@ -182,15 +176,6 @@ function dateRangeFromParams(filters: FilterValues, startParam: string | null, e
   return { from: start ?? subHours(now, 24), to: end ?? now };
 }
 
-/** Milliseconds covered by a resolved range, or null when the range is unbounded. */
-export function seriesSpanMillis(start?: string, end?: string): number | null {
-  if (!start || !end) return null;
-  const from = Date.parse(start);
-  const to = Date.parse(end);
-  if (!Number.isFinite(from) || !Number.isFinite(to) || to <= from) return null;
-  return to - from;
-}
-
 /**
  * Granularity actually sent to the server. The URL keeps the operator's choice,
  * but an unbounded or week-plus range can only be charted by day, so the choice
@@ -206,13 +191,8 @@ export function resolveSeriesBucket(
   return { bucket: spanMs <= DERIVED_HOUR_SPAN_MS ? "hour" : "day", hourAllowed };
 }
 
-/**
- * Day buckets are cut at local midnight. The server adds this offset to UTC to
- * reach local time, which is the opposite sign of the JS convention. Hour
- * buckets stay UTC-aligned and send nothing.
- */
 export function bucketOffsetMinutes(bucket: SeriesBucket, now = new Date()): number {
-  return bucket === "day" ? -now.getTimezoneOffset() : 0;
+  return dayBucketOffsetMinutes(bucket, now);
 }
 
 function validBreakdown(value: string | null): ServiceUsageGroup {
@@ -267,10 +247,6 @@ export function formatDurationMs(value: number): string {
     zero: false,
     locale: { formatDistance: (token, count) => `${count}${DURATION_SUFFIXES[token]}` }
   });
-}
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : "Request failed.";
 }
 
 function sourceLabel(source: string): string {

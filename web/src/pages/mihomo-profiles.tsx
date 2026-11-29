@@ -24,10 +24,11 @@ import { useAdminMutation } from "@/admin/use-admin-mutation";
 import { useAdminApi, type AdminRequest } from "@/admin/api";
 import { adminKeys, refreshIntervals } from "@/admin/query";
 import { useSubscription } from "@/admin/use-subscription";
+import { useCopyFeedback } from "@/admin/use-copy-feedback";
 import { AppPageHeader } from "@/components/app-page-header";
 import { RowActionsMenu } from "@/components/row-actions-menu";
 import { AdminPagination, SortHead, TableCard, TableEmpty, TableError, TableLoading } from "@/components/admin-table";
-import { copyText, formatDateTime } from "@/utils";
+import { formatDateTime } from "@/utils";
 import { formatRelativeTime } from "./operations-common";
 import type {
   AdminUser,
@@ -494,10 +495,8 @@ function SubscriptionLinkDialog({ request, profile, onClose }: {
   profile: MihomoProfile;
   onClose: () => void;
 }) {
-  const [copied, setCopied] = useState(false);
-  const [copyStatus, setCopyStatus] = useState("");
-  const [copyError, setCopyError] = useState("");
-  const lastCopyAnnouncementRef = useRef("");
+  const { copiedKey, statusMessage: copyStatus, error: copyError, copy, reset: resetCopy } = useCopyFeedback();
+  const copied = copiedKey === "subscription";
   const [confirmation, setConfirmation] = useState<"rotate" | "revoke" | null>(null);
   const endpoint = `/api/admin/mihomo/profiles/${profile.id}/subscription`;
   const { query: subscriptionQuery, generate, rotate, revoke } = useSubscription<MihomoProfileSubscription>(
@@ -511,24 +510,9 @@ function SubscriptionLinkDialog({ request, profile, onClose }: {
   const confirmError = confirmation === "rotate" ? rotate.error : confirmation === "revoke" ? revoke.error : null;
   const confirmPending = rotate.isPending || revoke.isPending;
 
-  function announceCopy(message: string) {
-    const next = message === lastCopyAnnouncementRef.current ? `${message}\u00A0` : message;
-    lastCopyAnnouncementRef.current = next;
-    setCopyStatus(next);
-  }
-
   useEffect(() => {
-    if (!copied) return;
-    const timer = window.setTimeout(() => {
-      setCopied(false);
-      setCopyStatus("");
-    }, 2000);
-    return () => window.clearTimeout(timer);
-  }, [copied]);
-  useEffect(() => {
-    setCopied(false);
-    setCopyStatus("");
-  }, [subscription?.url]);
+    resetCopy();
+  }, [resetCopy, subscription?.url]);
 
   return (
     <>
@@ -545,14 +529,7 @@ function SubscriptionLinkDialog({ request, profile, onClose }: {
             <div className="flex flex-col gap-4">
               <div className="flex items-end gap-2">
                 <div className="min-w-0 flex-1"><Input label="Mihomo subscription URL" readOnly value={subscription.url} className="w-full" /></div>
-                <Button variant="secondary" icon={CopyIcon} onClick={() => {
-                  void copyText(subscription.url)
-                    .then(() => { setCopyError(""); setCopied(true); announceCopy("Copied subscription URL"); })
-                    .catch((copyFailure: unknown) => {
-                      setCopyError(copyFailure instanceof Error ? copyFailure.message : "Unable to copy.");
-                      announceCopy("Copy failed");
-                    });
-                }}>{copied ? "Copied" : "Copy"}</Button>
+                <Button variant="secondary" icon={CopyIcon} onClick={() => void copy(subscription.url, "subscription", "subscription URL")}>{copied ? "Copied" : "Copy"}</Button>
               </div>
               <div className="flex flex-col items-center gap-2 rounded-lg border border-kumo-line bg-kumo-canvas p-4">
                 <SubscriptionQrCode value={subscription.url} />
