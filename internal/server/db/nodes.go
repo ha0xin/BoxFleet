@@ -26,16 +26,16 @@ type NodeHost struct {
 }
 
 type Node struct {
-	ID             string
-	Name           string
-	PublicHost     string
-	Hosts          []NodeHost
-	Status         string
-	SingBoxVersion string
-	LastSeenAt     sql.NullString
-	DeletedAt      sql.NullString
-	CreatedAt      string
-	UpdatedAt      string
+	ID             string         `db:"id"`
+	Name           string         `db:"name"`
+	PublicHost     string         `db:"public_host"`
+	Hosts          []NodeHost     `db:"-"`
+	Status         string         `db:"status"`
+	SingBoxVersion string         `db:"sing_box_version"`
+	LastSeenAt     sql.NullString `db:"last_seen_at"`
+	DeletedAt      sql.NullString `db:"deleted_at"`
+	CreatedAt      string         `db:"created_at"`
+	UpdatedAt      string         `db:"updated_at"`
 }
 
 type UpdateNodeParams struct {
@@ -486,34 +486,18 @@ WHERE ` + whereSQL + `
 ORDER BY ` + sortSQL + `
 LIMIT ?
 OFFSET ?`
-	rows, err := db.sql.QueryContext(ctx, listQuery, listArgs...)
-	if err != nil {
+	type nodePageRow struct {
+		Node
+		HostsJSON string `db:"hosts_json"`
+	}
+	var scanned []nodePageRow
+	if err := db.sqlx.SelectContext(ctx, &scanned, listQuery, listArgs...); err != nil {
 		return NodePage{}, err
 	}
-	defer rows.Close()
-	nodes := make([]Node, 0)
-	for rows.Next() {
-		var node Node
-		var hostsJSON string
-		if err := rows.Scan(
-			&node.ID,
-			&node.Name,
-			&node.PublicHost,
-			&hostsJSON,
-			&node.Status,
-			&node.SingBoxVersion,
-			&node.LastSeenAt,
-			&node.DeletedAt,
-			&node.CreatedAt,
-			&node.UpdatedAt,
-		); err != nil {
-			return NodePage{}, err
-		}
-		node.Hosts = parseNodeHosts(hostsJSON, node.PublicHost, node.ID)
-		nodes = append(nodes, node)
-	}
-	if err := rows.Err(); err != nil {
-		return NodePage{}, err
+	nodes := make([]Node, 0, len(scanned))
+	for _, row := range scanned {
+		row.Node.Hosts = parseNodeHosts(row.HostsJSON, row.Node.PublicHost, row.Node.ID)
+		nodes = append(nodes, row.Node)
 	}
 	return NodePage{
 		Nodes:  nodes,

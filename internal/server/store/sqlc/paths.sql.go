@@ -33,15 +33,15 @@ INSERT INTO paths (
 `
 
 type CreatePathParams struct {
-	ID           string         `json:"id"`
-	Name         string         `json:"name"`
-	DisplayName  string         `json:"display_name"`
-	EndpointID   string         `json:"endpoint_id"`
-	DialerPathID sql.NullString `json:"dialer_path_id"`
-	Enabled      int64          `json:"enabled"`
-	Visibility   string         `json:"visibility"`
-	Managed      int64          `json:"managed"`
-	SortOrder    int64          `json:"sort_order"`
+	ID           string         `db:"id" json:"id"`
+	Name         string         `db:"name" json:"name"`
+	DisplayName  string         `db:"display_name" json:"display_name"`
+	EndpointID   string         `db:"endpoint_id" json:"endpoint_id"`
+	DialerPathID sql.NullString `db:"dialer_path_id" json:"dialer_path_id"`
+	Enabled      int64          `db:"enabled" json:"enabled"`
+	Visibility   string         `db:"visibility" json:"visibility"`
+	Managed      int64          `db:"managed" json:"managed"`
+	SortOrder    int64          `db:"sort_order" json:"sort_order"`
 }
 
 func (q *Queries) CreatePath(ctx context.Context, arg CreatePathParams) error {
@@ -65,10 +65,10 @@ VALUES (?1, ?2, ?3, ?4)
 `
 
 type CreatePathAccessParams struct {
-	ID          string `json:"id"`
-	PathID      string `json:"path_id"`
-	ProxyUserID string `json:"proxy_user_id"`
-	Enabled     int64  `json:"enabled"`
+	ID          string `db:"id" json:"id"`
+	PathID      string `db:"path_id" json:"path_id"`
+	ProxyUserID string `db:"proxy_user_id" json:"proxy_user_id"`
+	Enabled     int64  `db:"enabled" json:"enabled"`
 }
 
 func (q *Queries) CreatePathAccess(ctx context.Context, arg CreatePathAccessParams) error {
@@ -99,8 +99,8 @@ WHERE path_id = ?1 AND proxy_user_id = ?2
 `
 
 type GetPathAccessByIDsParams struct {
-	PathID      string `json:"path_id"`
-	ProxyUserID string `json:"proxy_user_id"`
+	PathID      string `db:"path_id" json:"path_id"`
+	ProxyUserID string `db:"proxy_user_id" json:"proxy_user_id"`
 }
 
 func (q *Queries) GetPathAccessByIDs(ctx context.Context, arg GetPathAccessByIDsParams) (PathAccess, error) {
@@ -389,8 +389,8 @@ WHERE path_id = ?1 AND proxy_user_id = ?2
 `
 
 type RestorePathAccessParams struct {
-	PathID      string `json:"path_id"`
-	ProxyUserID string `json:"proxy_user_id"`
+	PathID      string `db:"path_id" json:"path_id"`
+	ProxyUserID string `db:"proxy_user_id" json:"proxy_user_id"`
 }
 
 func (q *Queries) RestorePathAccess(ctx context.Context, arg RestorePathAccessParams) (int64, error) {
@@ -409,8 +409,8 @@ WHERE id = ?2
 `
 
 type SetPathEnabledParams struct {
-	Enabled int64  `json:"enabled"`
-	ID      string `json:"id"`
+	Enabled int64  `db:"enabled" json:"enabled"`
+	ID      string `db:"id" json:"id"`
 }
 
 func (q *Queries) SetPathEnabled(ctx context.Context, arg SetPathEnabledParams) (int64, error) {
@@ -432,8 +432,8 @@ WHERE path_id = ?1
 `
 
 type SoftDeletePathAccessParams struct {
-	PathID      string `json:"path_id"`
-	ProxyUserID string `json:"proxy_user_id"`
+	PathID      string `db:"path_id" json:"path_id"`
+	ProxyUserID string `db:"proxy_user_id" json:"proxy_user_id"`
 }
 
 func (q *Queries) SoftDeletePathAccess(ctx context.Context, arg SoftDeletePathAccessParams) (int64, error) {
@@ -459,15 +459,15 @@ WHERE id = ?9
 `
 
 type UpdatePathParams struct {
-	Name         string         `json:"name"`
-	DisplayName  string         `json:"display_name"`
-	EndpointID   string         `json:"endpoint_id"`
-	DialerPathID sql.NullString `json:"dialer_path_id"`
-	Enabled      int64          `json:"enabled"`
-	Visibility   string         `json:"visibility"`
-	Managed      int64          `json:"managed"`
-	SortOrder    int64          `json:"sort_order"`
-	ID           string         `json:"id"`
+	Name         string         `db:"name" json:"name"`
+	DisplayName  string         `db:"display_name" json:"display_name"`
+	EndpointID   string         `db:"endpoint_id" json:"endpoint_id"`
+	DialerPathID sql.NullString `db:"dialer_path_id" json:"dialer_path_id"`
+	Enabled      int64          `db:"enabled" json:"enabled"`
+	Visibility   string         `db:"visibility" json:"visibility"`
+	Managed      int64          `db:"managed" json:"managed"`
+	SortOrder    int64          `db:"sort_order" json:"sort_order"`
+	ID           string         `db:"id" json:"id"`
 }
 
 func (q *Queries) UpdatePath(ctx context.Context, arg UpdatePathParams) (int64, error) {

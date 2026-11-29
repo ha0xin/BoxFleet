@@ -4,7 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"sort"
+	"cmp"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -39,19 +40,19 @@ const (
 // connection counts, not bytes — log_events carries no byte columns, so no
 // per-destination volume exists anywhere in the schema.
 type HostCount struct {
-	Host        string
-	Connections int64
-	LastSeen    string
+	Host        string `db:"host"`
+	Connections int64  `db:"connections"`
+	LastSeen    string `db:"last_seen"`
 }
 
 // ServiceUsageRow is one service (or category) in the breakdown. Hosts is the
 // number of distinct destination hosts that classified into this row.
 type ServiceUsageRow struct {
-	Key         string
-	Label       string
-	Category    string
-	Connections int64
-	Hosts       int64
+	Key         string `json:"key"`
+	Label       string `json:"label"`
+	Category    string `json:"category"`
+	Connections int64  `json:"connections"`
+	Hosts       int64  `json:"hosts"`
 }
 
 type ServiceUsageResult struct {
@@ -65,21 +66,21 @@ type ServiceUsageResult struct {
 
 // HostUsageRow is one host with its resolved classification attached.
 type HostUsageRow struct {
-	Host         string
-	Service      string
-	ServiceLabel string
-	Category     string
-	Source       string
-	Connections  int64
-	LastSeen     string
+	Host         string `json:"host"`
+	Service      string `json:"service"`
+	ServiceLabel string `json:"service_label"`
+	Category     string `json:"category"`
+	Source       string `json:"source"`
+	Connections  int64  `json:"connections"`
+	LastSeen     string `json:"last_seen"`
 }
 
 type HostUsagePage struct {
-	Hosts     []HostUsageRow
-	Total     int64
-	Limit     int64
-	Offset    int64
-	Truncated bool
+	Hosts     []HostUsageRow `json:"hosts"`
+	Total     int64          `json:"total"`
+	Limit     int64          `json:"limit"`
+	Offset    int64          `json:"offset"`
+	Truncated bool           `json:"truncated"`
 }
 
 // DomainServiceOverride is an operator-supplied classification rule. Suffix is
@@ -116,20 +117,8 @@ GROUP BY host
 ORDER BY connections DESC, host ASC
 LIMIT ?`
 	queryArgs := append(append([]any{}, args...), limit+1)
-	rows, err := db.sql.QueryContext(ctx, query, queryArgs...)
-	if err != nil {
-		return nil, false, err
-	}
-	defer rows.Close()
 	hosts := make([]HostCount, 0, 64)
-	for rows.Next() {
-		var row HostCount
-		if err := rows.Scan(&row.Host, &row.Connections, &row.LastSeen); err != nil {
-			return nil, false, err
-		}
-		hosts = append(hosts, row)
-	}
-	if err := rows.Err(); err != nil {
+	if err := db.sqlx.SelectContext(ctx, &hosts, query, queryArgs...); err != nil {
 		return nil, false, err
 	}
 	truncated := int64(len(hosts)) > limit
@@ -187,11 +176,11 @@ func (db *DB) NetworkEventServiceUsage(ctx context.Context, filter LogEventFilte
 		rows[position].Hosts++
 		result.TotalConnections += host.Connections
 	}
-	sort.SliceStable(rows, func(i, j int) bool {
-		if rows[i].Connections != rows[j].Connections {
-			return rows[i].Connections > rows[j].Connections
-		}
-		return rows[i].Key < rows[j].Key
+	slices.SortStableFunc(rows, func(a, b ServiceUsageRow) int {
+		return cmp.Or(
+			cmp.Compare(b.Connections, a.Connections),
+			cmp.Compare(a.Key, b.Key),
+		)
 	})
 
 	result.Other = ServiceUsageRow{Key: serviceUsageOtherKey, Label: serviceUsageOtherLabel}

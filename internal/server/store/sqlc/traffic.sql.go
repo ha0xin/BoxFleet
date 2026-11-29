@@ -27,11 +27,11 @@ INSERT INTO traffic_reports (
 `
 
 type CreateTrafficReportParams struct {
-	ID          string `json:"id"`
-	NodeID      string `json:"node_id"`
-	Sequence    int64  `json:"sequence"`
-	AgentBootID string `json:"agent_boot_id"`
-	ReportedAt  string `json:"reported_at"`
+	ID          string `db:"id" json:"id"`
+	NodeID      string `db:"node_id" json:"node_id"`
+	Sequence    int64  `db:"sequence" json:"sequence"`
+	AgentBootID string `db:"agent_boot_id" json:"agent_boot_id"`
+	ReportedAt  string `db:"reported_at" json:"reported_at"`
 }
 
 func (q *Queries) CreateTrafficReport(ctx context.Context, arg CreateTrafficReportParams) error {
@@ -78,19 +78,19 @@ INSERT INTO traffic_usage_deltas (
 `
 
 type CreateTrafficUsageDeltaParams struct {
-	ID                  string         `json:"id"`
-	ReportID            string         `json:"report_id"`
-	NodeID              string         `json:"node_id"`
-	ProxyUserID         string         `json:"proxy_user_id"`
-	ProxyID             sql.NullString `json:"proxy_id"`
-	AuthName            string         `json:"auth_name"`
-	Direction           string         `json:"direction"`
-	RawBytesDelta       int64          `json:"raw_bytes_delta"`
-	EffectiveMultiplier float64        `json:"effective_multiplier"`
-	BillableBytesDelta  int64          `json:"billable_bytes_delta"`
-	CounterValue        int64          `json:"counter_value"`
-	CounterEpoch        int64          `json:"counter_epoch"`
-	ObservedAt          string         `json:"observed_at"`
+	ID                  string         `db:"id" json:"id"`
+	ReportID            string         `db:"report_id" json:"report_id"`
+	NodeID              string         `db:"node_id" json:"node_id"`
+	ProxyUserID         string         `db:"proxy_user_id" json:"proxy_user_id"`
+	ProxyID             sql.NullString `db:"proxy_id" json:"proxy_id"`
+	AuthName            string         `db:"auth_name" json:"auth_name"`
+	Direction           string         `db:"direction" json:"direction"`
+	RawBytesDelta       int64          `db:"raw_bytes_delta" json:"raw_bytes_delta"`
+	EffectiveMultiplier float64        `db:"effective_multiplier" json:"effective_multiplier"`
+	BillableBytesDelta  int64          `db:"billable_bytes_delta" json:"billable_bytes_delta"`
+	CounterValue        int64          `db:"counter_value" json:"counter_value"`
+	CounterEpoch        int64          `db:"counter_epoch" json:"counter_epoch"`
+	ObservedAt          string         `db:"observed_at" json:"observed_at"`
 }
 
 func (q *Queries) CreateTrafficUsageDelta(ctx context.Context, arg CreateTrafficUsageDeltaParams) error {
@@ -126,14 +126,14 @@ WHERE (n.id = ?1 OR (n.name = ?1 AND n.deleted_at IS NULL))
 `
 
 type GetTrafficCredentialByNodeAuthNameParams struct {
-	NodeName string `json:"node_name"`
-	AuthName string `json:"auth_name"`
+	NodeName string `db:"node_name" json:"node_name"`
+	AuthName string `db:"auth_name" json:"auth_name"`
 }
 
 type GetTrafficCredentialByNodeAuthNameRow struct {
-	ProxyUserID         string  `json:"proxy_user_id"`
-	ProxyID             string  `json:"proxy_id"`
-	EffectiveMultiplier float64 `json:"effective_multiplier"`
+	ProxyUserID         string  `db:"proxy_user_id" json:"proxy_user_id"`
+	ProxyID             string  `db:"proxy_id" json:"proxy_id"`
+	EffectiveMultiplier float64 `db:"effective_multiplier" json:"effective_multiplier"`
 }
 
 func (q *Queries) GetTrafficCredentialByNodeAuthName(ctx context.Context, arg GetTrafficCredentialByNodeAuthNameParams) (GetTrafficCredentialByNodeAuthNameRow, error) {
@@ -158,9 +158,9 @@ WHERE node_id = ?1
 `
 
 type GetTrafficReportBySequenceParams struct {
-	NodeID      string `json:"node_id"`
-	AgentBootID string `json:"agent_boot_id"`
-	Sequence    int64  `json:"sequence"`
+	NodeID      string `db:"node_id" json:"node_id"`
+	AgentBootID string `db:"agent_boot_id" json:"agent_boot_id"`
+	Sequence    int64  `db:"sequence" json:"sequence"`
 }
 
 func (q *Queries) GetTrafficReportBySequence(ctx context.Context, arg GetTrafficReportBySequenceParams) (TrafficReport, error) {
@@ -190,10 +190,10 @@ ORDER BY u.name, d.direction
 `
 
 type SumTrafficByAllUsersRow struct {
-	UserName      string `json:"user_name"`
-	Direction     string `json:"direction"`
-	RawBytes      int64  `json:"raw_bytes"`
-	BillableBytes int64  `json:"billable_bytes"`
+	UserName      string `db:"user_name" json:"user_name"`
+	Direction     string `db:"direction" json:"direction"`
+	RawBytes      int64  `db:"raw_bytes" json:"raw_bytes"`
+	BillableBytes int64  `db:"billable_bytes" json:"billable_bytes"`
 }
 
 func (q *Queries) SumTrafficByAllUsers(ctx context.Context) ([]SumTrafficByAllUsersRow, error) {
@@ -238,10 +238,10 @@ ORDER BY d.direction
 `
 
 type SumTrafficByUserRow struct {
-	UserName      string `json:"user_name"`
-	Direction     string `json:"direction"`
-	RawBytes      int64  `json:"raw_bytes"`
-	BillableBytes int64  `json:"billable_bytes"`
+	UserName      string `db:"user_name" json:"user_name"`
+	Direction     string `db:"direction" json:"direction"`
+	RawBytes      int64  `db:"raw_bytes" json:"raw_bytes"`
+	BillableBytes int64  `db:"billable_bytes" json:"billable_bytes"`
 }
 
 func (q *Queries) SumTrafficByUser(ctx context.Context, userName string) ([]SumTrafficByUserRow, error) {
@@ -291,10 +291,10 @@ ON CONFLICT(proxy_user_id, direction) DO UPDATE SET
 `
 
 type UpsertTrafficUsageTotalParams struct {
-	ProxyUserID        string `json:"proxy_user_id"`
-	Direction          string `json:"direction"`
-	RawBytesDelta      int64  `json:"raw_bytes_delta"`
-	BillableBytesDelta int64  `json:"billable_bytes_delta"`
+	ProxyUserID        string `db:"proxy_user_id" json:"proxy_user_id"`
+	Direction          string `db:"direction" json:"direction"`
+	RawBytesDelta      int64  `db:"raw_bytes_delta" json:"raw_bytes_delta"`
+	BillableBytesDelta int64  `db:"billable_bytes_delta" json:"billable_bytes_delta"`
 }
 
 func (q *Queries) UpsertTrafficUsageTotal(ctx context.Context, arg UpsertTrafficUsageTotalParams) error {

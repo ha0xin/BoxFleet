@@ -16,9 +16,9 @@ VALUES (?1, ?2, ?3)
 `
 
 type CreateMihomoProfileSubscriptionTokenParams struct {
-	ID        string `json:"id"`
-	ProfileID string `json:"profile_id"`
-	Token     string `json:"token"`
+	ID        string `db:"id" json:"id"`
+	ProfileID string `db:"profile_id" json:"profile_id"`
+	Token     string `db:"token" json:"token"`
 }
 
 func (q *Queries) CreateMihomoProfileSubscriptionToken(ctx context.Context, arg CreateMihomoProfileSubscriptionTokenParams) error {
@@ -40,15 +40,15 @@ WHERE t.profile_id = ?1
 `
 
 type GetActiveMihomoProfileSubscriptionTokenRow struct {
-	ID            string         `json:"id"`
-	ProfileID     string         `json:"profile_id"`
-	ProfileName   string         `json:"profile_name"`
-	ProxyUserID   sql.NullString `json:"proxy_user_id"`
-	ProxyUserName string         `json:"proxy_user_name"`
-	Token         string         `json:"token"`
-	CreatedAt     string         `json:"created_at"`
-	LastUsedAt    sql.NullString `json:"last_used_at"`
-	RevokedAt     sql.NullString `json:"revoked_at"`
+	ID            string         `db:"id" json:"id"`
+	ProfileID     string         `db:"profile_id" json:"profile_id"`
+	ProfileName   string         `db:"profile_name" json:"profile_name"`
+	ProxyUserID   sql.NullString `db:"proxy_user_id" json:"proxy_user_id"`
+	ProxyUserName string         `db:"proxy_user_name" json:"proxy_user_name"`
+	Token         string         `db:"token" json:"token"`
+	CreatedAt     string         `db:"created_at" json:"created_at"`
+	LastUsedAt    sql.NullString `db:"last_used_at" json:"last_used_at"`
+	RevokedAt     sql.NullString `db:"revoked_at" json:"revoked_at"`
 }
 
 func (q *Queries) GetActiveMihomoProfileSubscriptionToken(ctx context.Context, profileID string) (GetActiveMihomoProfileSubscriptionTokenRow, error) {
@@ -82,15 +82,15 @@ WHERE t.token = ?1
 `
 
 type GetActiveMihomoProfileSubscriptionTokenByValueRow struct {
-	ID            string         `json:"id"`
-	ProfileID     string         `json:"profile_id"`
-	ProfileName   string         `json:"profile_name"`
-	ProxyUserID   sql.NullString `json:"proxy_user_id"`
-	ProxyUserName string         `json:"proxy_user_name"`
-	Token         string         `json:"token"`
-	CreatedAt     string         `json:"created_at"`
-	LastUsedAt    sql.NullString `json:"last_used_at"`
-	RevokedAt     sql.NullString `json:"revoked_at"`
+	ID            string         `db:"id" json:"id"`
+	ProfileID     string         `db:"profile_id" json:"profile_id"`
+	ProfileName   string         `db:"profile_name" json:"profile_name"`
+	ProxyUserID   sql.NullString `db:"proxy_user_id" json:"proxy_user_id"`
+	ProxyUserName string         `db:"proxy_user_name" json:"proxy_user_name"`
+	Token         string         `db:"token" json:"token"`
+	CreatedAt     string         `db:"created_at" json:"created_at"`
+	LastUsedAt    sql.NullString `db:"last_used_at" json:"last_used_at"`
+	RevokedAt     sql.NullString `db:"revoked_at" json:"revoked_at"`
 }
 
 func (q *Queries) GetActiveMihomoProfileSubscriptionTokenByValue(ctx context.Context, token string) (GetActiveMihomoProfileSubscriptionTokenByValueRow, error) {

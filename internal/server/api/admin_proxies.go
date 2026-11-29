@@ -126,9 +126,8 @@ func adminNodeProxiesHandler(store *db.DB) http.HandlerFunc {
 
 func adminCreateProxyHandler(store *db.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		var payload adminProxyPayload
-		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
-			http.Error(w, "invalid json", http.StatusBadRequest)
+		payload, ok := decodeJSON[adminProxyPayload](w, r)
+		if !ok {
 			return
 		}
 		if payload.Protocol == "" {
@@ -139,27 +138,19 @@ func adminCreateProxyHandler(store *db.DB) http.HandlerFunc {
 			writeAdminError(w, err)
 			return
 		}
-		enabled := true
-		if payload.Enabled != nil {
-			enabled = *payload.Enabled
-		}
-		multiplier := 1.0
-		if payload.TrafficMultiplier != nil {
-			multiplier = *payload.TrafficMultiplier
-		}
 		proxy, err := store.CreateProxy(r.Context(), db.CreateProxyParams{
 			NodeName:          chi.URLParam(r, "node"),
 			Name:              payload.Name,
 			Protocol:          payload.Protocol,
-			Listen:            stringValue(payload.Listen, ""),
-			ListenPort:        intValue(payload.ListenPort, 0),
-			Transport:         stringValue(payload.Transport, ""),
-			Enabled:           enabled,
-			TrafficMultiplier: multiplier,
+			Listen:            ptrOr(payload.Listen, ""),
+			ListenPort:        ptrOr(payload.ListenPort, 0),
+			Transport:         ptrOr(payload.Transport, ""),
+			Enabled:           ptrOr(payload.Enabled, true),
+			TrafficMultiplier: ptrOr(payload.TrafficMultiplier, 1.0),
 			SettingsJSON:      settingsJSON,
-			InboundRulesJSON:  stringValue(payload.InboundRulesJSON, ""),
-			OutboundRulesJSON: stringValue(payload.OutboundRulesJSON, ""),
-			RouteRulesJSON:    stringValue(payload.RouteRulesJSON, ""),
+			InboundRulesJSON:  ptrOr(payload.InboundRulesJSON, ""),
+			OutboundRulesJSON: ptrOr(payload.OutboundRulesJSON, ""),
+			RouteRulesJSON:    ptrOr(payload.RouteRulesJSON, ""),
 			DirectPublish:     payload.DirectPublish,
 		})
 		if err != nil {
@@ -177,18 +168,9 @@ func adminUpdateProxyHandler(store *db.DB) http.HandlerFunc {
 			writeAdminError(w, err)
 			return
 		}
-		var payload adminProxyPayload
-		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
-			http.Error(w, "invalid json", http.StatusBadRequest)
+		payload, ok := decodeJSON[adminProxyPayload](w, r)
+		if !ok {
 			return
-		}
-		enabled := existing.Enabled
-		if payload.Enabled != nil {
-			enabled = *payload.Enabled
-		}
-		multiplier := existing.TrafficMultiplier
-		if payload.TrafficMultiplier != nil {
-			multiplier = *payload.TrafficMultiplier
 		}
 		settingsJSON := existing.SettingsJSON
 		if payload.SettingsJSON != nil || payload.ShortID != nil {
@@ -210,15 +192,15 @@ func adminUpdateProxyHandler(store *db.DB) http.HandlerFunc {
 		proxy, err := store.UpdateProxyByName(r.Context(), chi.URLParam(r, "node"), chi.URLParam(r, "proxy"), db.UpdateProxyParams{
 			NodeName:          existing.NodeName,
 			Name:              name,
-			Listen:            stringValue(payload.Listen, existing.Listen),
-			ListenPort:        intValue(payload.ListenPort, existing.ListenPort),
-			Transport:         stringValue(payload.Transport, existing.Transport),
-			Enabled:           enabled,
-			TrafficMultiplier: multiplier,
+			Listen:            ptrOr(payload.Listen, existing.Listen),
+			ListenPort:        ptrOr(payload.ListenPort, existing.ListenPort),
+			Transport:         ptrOr(payload.Transport, existing.Transport),
+			Enabled:           ptrOr(payload.Enabled, existing.Enabled),
+			TrafficMultiplier: ptrOr(payload.TrafficMultiplier, existing.TrafficMultiplier),
 			SettingsJSON:      settingsJSON,
-			InboundRulesJSON:  stringValue(payload.InboundRulesJSON, existing.InboundRulesJSON),
-			OutboundRulesJSON: stringValue(payload.OutboundRulesJSON, existing.OutboundRulesJSON),
-			RouteRulesJSON:    stringValue(payload.RouteRulesJSON, existing.RouteRulesJSON),
+			InboundRulesJSON:  ptrOr(payload.InboundRulesJSON, existing.InboundRulesJSON),
+			OutboundRulesJSON: ptrOr(payload.OutboundRulesJSON, existing.OutboundRulesJSON),
+			RouteRulesJSON:    ptrOr(payload.RouteRulesJSON, existing.RouteRulesJSON),
 		})
 		if err != nil {
 			writeAdminError(w, err)

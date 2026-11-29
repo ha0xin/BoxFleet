@@ -1,7 +1,6 @@
 package api
 
 import (
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"strings"
@@ -25,8 +24,8 @@ type adminUsersPage struct {
 // that would otherwise cost a full-inventory request alongside every page.
 type adminUserRow struct {
 	adminUser
-	EffectiveStatus string               `json:"effective_status"`
-	Traffic         adminTrafficDirected `json:"traffic"`
+	EffectiveStatus string          `json:"effective_status"`
+	Traffic         db.TrafficPoint `json:"traffic"`
 }
 
 type adminUser struct {
@@ -121,19 +120,14 @@ func adminUsersHandler(store *db.DB) http.HandlerFunc {
 
 func adminCreateUserHandler(store *db.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		var payload adminUserPayload
-		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
-			http.Error(w, "invalid json", http.StatusBadRequest)
+		payload, ok := decodeJSON[adminUserPayload](w, r)
+		if !ok {
 			return
-		}
-		quota := int64(0)
-		if payload.GlobalQuotaBytes != nil {
-			quota = *payload.GlobalQuotaBytes
 		}
 		user, err := store.CreateProxyUser(r.Context(), db.CreateProxyUserParams{
 			Name:             payload.Name,
 			DisplayName:      payload.DisplayName,
-			GlobalQuotaBytes: quota,
+			GlobalQuotaBytes: ptrOr(payload.GlobalQuotaBytes, int64(0)),
 			ExpireAt:         payload.ExpireAt,
 		})
 		if err != nil {
@@ -154,9 +148,8 @@ func adminCreateUserHandler(store *db.DB) http.HandlerFunc {
 
 func adminUpdateUserHandler(store *db.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		var payload adminUserPatchPayload
-		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
-			http.Error(w, "invalid json", http.StatusBadRequest)
+		payload, ok := decodeJSON[adminUserPatchPayload](w, r)
+		if !ok {
 			return
 		}
 		name := chi.URLParam(r, "user")
@@ -243,9 +236,8 @@ func adminUserProxiesHandler(store *db.DB) http.HandlerFunc {
 
 func adminIssueUserProxyCredentialHandler(store *db.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		var payload adminIssueAccessPayload
-		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
-			http.Error(w, "invalid json", http.StatusBadRequest)
+		payload, ok := decodeJSON[adminIssueAccessPayload](w, r)
+		if !ok {
 			return
 		}
 		userName := chi.URLParam(r, "user")
@@ -396,7 +388,7 @@ func adminUserRows(rows []db.ProxyUserPageRow) []adminUserRow {
 				DeletedAt:        nullString(row.DeletedAt),
 			},
 			EffectiveStatus: row.EffectiveStatus,
-			Traffic: adminTrafficDirected{
+			Traffic: db.TrafficPoint{
 				UplinkRawBytes:        row.UplinkRawBytes,
 				UplinkBillableBytes:   row.UplinkBillableBytes,
 				DownlinkRawBytes:      row.DownlinkRawBytes,

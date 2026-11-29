@@ -14,9 +14,9 @@ INSERT INTO path_group_members (group_id,path_id,sort_order) VALUES (?1,?2,?3)
 `
 
 type AddPathGroupMemberParams struct {
-	GroupID   string `json:"group_id"`
-	PathID    string `json:"path_id"`
-	SortOrder int64  `json:"sort_order"`
+	GroupID   string `db:"group_id" json:"group_id"`
+	PathID    string `db:"path_id" json:"path_id"`
+	SortOrder int64  `db:"sort_order" json:"sort_order"`
 }
 
 func (q *Queries) AddPathGroupMember(ctx context.Context, arg AddPathGroupMemberParams) error {
@@ -61,10 +61,10 @@ INSERT INTO path_groups (id,name,description,enabled) VALUES (?1,?2,?3,?4)
 `
 
 type CreatePathGroupParams struct {
-	ID          string `json:"id"`
-	Name        string `json:"name"`
-	Description string `json:"description"`
-	Enabled     int64  `json:"enabled"`
+	ID          string `db:"id" json:"id"`
+	Name        string `db:"name" json:"name"`
+	Description string `db:"description" json:"description"`
+	Enabled     int64  `db:"enabled" json:"enabled"`
 }
 
 func (q *Queries) CreatePathGroup(ctx context.Context, arg CreatePathGroupParams) error {
@@ -82,8 +82,8 @@ DELETE FROM direct_path_grants WHERE proxy_user_id=?1 AND path_id=?2
 `
 
 type DeleteDirectPathGrantParams struct {
-	ProxyUserID string `json:"proxy_user_id"`
-	PathID      string `json:"path_id"`
+	ProxyUserID string `db:"proxy_user_id" json:"proxy_user_id"`
+	PathID      string `db:"path_id" json:"path_id"`
 }
 
 func (q *Queries) DeleteDirectPathGrant(ctx context.Context, arg DeleteDirectPathGrantParams) error {
@@ -146,8 +146,8 @@ AND d.enabled=1 AND p.managed=1)
 `
 
 type HasManagedDirectGrantForProxyUserParams struct {
-	ProxyUserID string `json:"proxy_user_id"`
-	ProxyID     string `json:"proxy_id"`
+	ProxyUserID string `db:"proxy_user_id" json:"proxy_user_id"`
+	ProxyID     string `db:"proxy_id" json:"proxy_id"`
 }
 
 func (q *Queries) HasManagedDirectGrantForProxyUser(ctx context.Context, arg HasManagedDirectGrantForProxyUserParams) (bool, error) {
@@ -298,8 +298,8 @@ GROUP BY g.id
 `
 
 type ListPathGroupSelectionCountsRow struct {
-	GroupID           string `json:"group_id"`
-	SelectedUserCount int64  `json:"selected_user_count"`
+	GroupID           string `db:"group_id" json:"group_id"`
+	SelectedUserCount int64  `db:"selected_user_count" json:"selected_user_count"`
 }
 
 func (q *Queries) ListPathGroupSelectionCounts(ctx context.Context) ([]ListPathGroupSelectionCountsRow, error) {
@@ -485,10 +485,10 @@ INSERT INTO path_group_changes (id,group_id,change_json,impact_json) VALUES (?1,
 `
 
 type RecordPathGroupChangeParams struct {
-	ID         string `json:"id"`
-	GroupID    string `json:"group_id"`
-	ChangeJson string `json:"change_json"`
-	ImpactJson string `json:"impact_json"`
+	ID         string `db:"id" json:"id"`
+	GroupID    string `db:"group_id" json:"group_id"`
+	ChangeJson string `db:"change_json" json:"change_json"`
+	ImpactJson string `db:"impact_json" json:"impact_json"`
 }
 
 func (q *Queries) RecordPathGroupChange(ctx context.Context, arg RecordPathGroupChangeParams) error {
@@ -525,8 +525,8 @@ ON CONFLICT (proxy_user_id,path_id) DO UPDATE SET enabled=1
 `
 
 type SetDirectPathGrantParams struct {
-	ProxyUserID string `json:"proxy_user_id"`
-	PathID      string `json:"path_id"`
+	ProxyUserID string `db:"proxy_user_id" json:"proxy_user_id"`
+	PathID      string `db:"path_id" json:"path_id"`
 }
 
 func (q *Queries) SetDirectPathGrant(ctx context.Context, arg SetDirectPathGrantParams) error {
@@ -541,11 +541,11 @@ WHERE id=?4 AND revision=?5 AND deleted_at IS NULL
 `
 
 type UpdatePathGroupParams struct {
-	Name        string `json:"name"`
-	Description string `json:"description"`
-	Enabled     int64  `json:"enabled"`
-	ID          string `json:"id"`
-	Revision    int64  `json:"revision"`
+	Name        string `db:"name" json:"name"`
+	Description string `db:"description" json:"description"`
+	Enabled     int64  `db:"enabled" json:"enabled"`
+	ID          string `db:"id" json:"id"`
+	Revision    int64  `db:"revision" json:"revision"`
 }
 
 func (q *Queries) UpdatePathGroup(ctx context.Context, arg UpdatePathGroupParams) (int64, error) {

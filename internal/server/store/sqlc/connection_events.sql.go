@@ -47,21 +47,21 @@ INSERT INTO connection_reports (
 `
 
 type CreateConnectionReportParams struct {
-	ID                      string `json:"id"`
-	NodeID                  string `json:"node_id"`
-	Sequence                int64  `json:"sequence"`
-	AgentBootID             string `json:"agent_boot_id"`
-	WindowStart             string `json:"window_start"`
-	WindowEnd               string `json:"window_end"`
-	ConnectionsObserved     int64  `json:"connections_observed"`
-	ConnectionsAttributed   int64  `json:"connections_attributed"`
-	ConnectionsUnattributed int64  `json:"connections_unattributed"`
-	ConnectionsOrphaned     int64  `json:"connections_orphaned"`
-	StreamResets            int64  `json:"stream_resets"`
-	DroppedBuckets          int64  `json:"dropped_buckets"`
-	BytesObserved           int64  `json:"bytes_observed"`
-	BytesAttributed         int64  `json:"bytes_attributed"`
-	ReportedAt              string `json:"reported_at"`
+	ID                      string `db:"id" json:"id"`
+	NodeID                  string `db:"node_id" json:"node_id"`
+	Sequence                int64  `db:"sequence" json:"sequence"`
+	AgentBootID             string `db:"agent_boot_id" json:"agent_boot_id"`
+	WindowStart             string `db:"window_start" json:"window_start"`
+	WindowEnd               string `db:"window_end" json:"window_end"`
+	ConnectionsObserved     int64  `db:"connections_observed" json:"connections_observed"`
+	ConnectionsAttributed   int64  `db:"connections_attributed" json:"connections_attributed"`
+	ConnectionsUnattributed int64  `db:"connections_unattributed" json:"connections_unattributed"`
+	ConnectionsOrphaned     int64  `db:"connections_orphaned" json:"connections_orphaned"`
+	StreamResets            int64  `db:"stream_resets" json:"stream_resets"`
+	DroppedBuckets          int64  `db:"dropped_buckets" json:"dropped_buckets"`
+	BytesObserved           int64  `db:"bytes_observed" json:"bytes_observed"`
+	BytesAttributed         int64  `db:"bytes_attributed" json:"bytes_attributed"`
+	ReportedAt              string `db:"reported_at" json:"reported_at"`
 }
 
 func (q *Queries) CreateConnectionReport(ctx context.Context, arg CreateConnectionReportParams) error {
@@ -134,20 +134,20 @@ WHERE node_id = ?1
 `
 
 type GetConnectionReportBySequenceParams struct {
-	NodeID      string `json:"node_id"`
-	AgentBootID string `json:"agent_boot_id"`
-	Sequence    int64  `json:"sequence"`
+	NodeID      string `db:"node_id" json:"node_id"`
+	AgentBootID string `db:"agent_boot_id" json:"agent_boot_id"`
+	Sequence    int64  `db:"sequence" json:"sequence"`
 }
 
 type GetConnectionReportBySequenceRow struct {
-	ID          string `json:"id"`
-	NodeID      string `json:"node_id"`
-	Sequence    int64  `json:"sequence"`
-	AgentBootID string `json:"agent_boot_id"`
-	WindowStart string `json:"window_start"`
-	WindowEnd   string `json:"window_end"`
-	ReportedAt  string `json:"reported_at"`
-	CreatedAt   string `json:"created_at"`
+	ID          string `db:"id" json:"id"`
+	NodeID      string `db:"node_id" json:"node_id"`
+	Sequence    int64  `db:"sequence" json:"sequence"`
+	AgentBootID string `db:"agent_boot_id" json:"agent_boot_id"`
+	WindowStart string `db:"window_start" json:"window_start"`
+	WindowEnd   string `db:"window_end" json:"window_end"`
+	ReportedAt  string `db:"reported_at" json:"reported_at"`
+	CreatedAt   string `db:"created_at" json:"created_at"`
 }
 
 func (q *Queries) GetConnectionReportBySequence(ctx context.Context, arg GetConnectionReportBySequenceParams) (GetConnectionReportBySequenceRow, error) {
@@ -245,42 +245,42 @@ OFFSET ?5
 `
 
 type ListConnectionEventsPageParams struct {
-	NodeID      interface{} `json:"node_id"`
-	ProxyUserID interface{} `json:"proxy_user_id"`
-	StartTime   interface{} `json:"start_time"`
-	EndTime     interface{} `json:"end_time"`
-	Offset      int64       `json:"offset"`
-	Limit       int64       `json:"limit"`
+	NodeID      interface{} `db:"node_id" json:"node_id"`
+	ProxyUserID interface{} `db:"proxy_user_id" json:"proxy_user_id"`
+	StartTime   interface{} `db:"start_time" json:"start_time"`
+	EndTime     interface{} `db:"end_time" json:"end_time"`
+	Offset      int64       `db:"offset" json:"offset"`
+	Limit       int64       `db:"limit" json:"limit"`
 }
 
 type ListConnectionEventsPageRow struct {
-	ID                string         `json:"id"`
-	NodeID            string         `json:"node_id"`
-	ProxyUserID       sql.NullString `json:"proxy_user_id"`
-	AuthName          string         `json:"auth_name"`
-	SourceIp          string         `json:"source_ip"`
-	TargetHost        string         `json:"target_host"`
-	TargetPort        int64          `json:"target_port"`
-	Domain            string         `json:"domain"`
-	Network           string         `json:"network"`
-	IpVersion         int64          `json:"ip_version"`
-	Protocol          string         `json:"protocol"`
-	Inbound           string         `json:"inbound"`
-	InboundType       string         `json:"inbound_type"`
-	Rule              string         `json:"rule"`
-	Outbound          string         `json:"outbound"`
-	OutboundType      string         `json:"outbound_type"`
-	Chain             string         `json:"chain"`
-	ConnectionsOpened int64          `json:"connections_opened"`
-	ConnectionsClosed int64          `json:"connections_closed"`
-	UplinkBytes       int64          `json:"uplink_bytes"`
-	DownlinkBytes     int64          `json:"downlink_bytes"`
-	DurationMsTotal   int64          `json:"duration_ms_total"`
-	BucketStart       string         `json:"bucket_start"`
-	WindowStart       string         `json:"window_start"`
-	WindowEnd         string         `json:"window_end"`
-	NodeName          string         `json:"node_name"`
-	UserName          string         `json:"user_name"`
+	ID                string         `db:"id" json:"id"`
+	NodeID            string         `db:"node_id" json:"node_id"`
+	ProxyUserID       sql.NullString `db:"proxy_user_id" json:"proxy_user_id"`
+	AuthName          string         `db:"auth_name" json:"auth_name"`
+	SourceIp          string         `db:"source_ip" json:"source_ip"`
+	TargetHost        string         `db:"target_host" json:"target_host"`
+	TargetPort        int64          `db:"target_port" json:"target_port"`
+	Domain            string         `db:"domain" json:"domain"`
+	Network           string         `db:"network" json:"network"`
+	IpVersion         int64          `db:"ip_version" json:"ip_version"`
+	Protocol          string         `db:"protocol" json:"protocol"`
+	Inbound           string         `db:"inbound" json:"inbound"`
+	InboundType       string         `db:"inbound_type" json:"inbound_type"`
+	Rule              string         `db:"rule" json:"rule"`
+	Outbound          string         `db:"outbound" json:"outbound"`
+	OutboundType      string         `db:"outbound_type" json:"outbound_type"`
+	Chain             string         `db:"chain" json:"chain"`
+	ConnectionsOpened int64          `db:"connections_opened" json:"connections_opened"`
+	ConnectionsClosed int64          `db:"connections_closed" json:"connections_closed"`
+	UplinkBytes       int64          `db:"uplink_bytes" json:"uplink_bytes"`
+	DownlinkBytes     int64          `db:"downlink_bytes" json:"downlink_bytes"`
+	DurationMsTotal   int64          `db:"duration_ms_total" json:"duration_ms_total"`
+	BucketStart       string         `db:"bucket_start" json:"bucket_start"`
+	WindowStart       string         `db:"window_start" json:"window_start"`
+	WindowEnd         string         `db:"window_end" json:"window_end"`
+	NodeName          string         `db:"node_name" json:"node_name"`
+	UserName          string         `db:"user_name" json:"user_name"`
 }
 
 func (q *Queries) ListConnectionEventsPage(ctx context.Context, arg ListConnectionEventsPageParams) ([]ListConnectionEventsPageRow, error) {
@@ -355,10 +355,10 @@ ORDER BY n.name
 `
 
 type ListEnabledConnectionTelemetryNodesRow struct {
-	NodeID        string `json:"node_id"`
-	NodeName      string `json:"node_name"`
-	ListenAddress string `json:"listen_address"`
-	ListenPort    int64  `json:"listen_port"`
+	NodeID        string `db:"node_id" json:"node_id"`
+	NodeName      string `db:"node_name" json:"node_name"`
+	ListenAddress string `db:"listen_address" json:"listen_address"`
+	ListenPort    int64  `db:"listen_port" json:"listen_port"`
 }
 
 func (q *Queries) ListEnabledConnectionTelemetryNodes(ctx context.Context) ([]ListEnabledConnectionTelemetryNodesRow, error) {
@@ -407,19 +407,19 @@ LIMIT ?5
 `
 
 type SumConnectionBytesByHostParams struct {
-	StartTime   string      `json:"start_time"`
-	EndTime     string      `json:"end_time"`
-	NodeID      interface{} `json:"node_id"`
-	ProxyUserID interface{} `json:"proxy_user_id"`
-	Limit       int64       `json:"limit"`
+	StartTime   string      `db:"start_time" json:"start_time"`
+	EndTime     string      `db:"end_time" json:"end_time"`
+	NodeID      interface{} `db:"node_id" json:"node_id"`
+	ProxyUserID interface{} `db:"proxy_user_id" json:"proxy_user_id"`
+	Limit       int64       `db:"limit" json:"limit"`
 }
 
 type SumConnectionBytesByHostRow struct {
-	TargetHost        string `json:"target_host"`
-	UplinkBytes       int64  `json:"uplink_bytes"`
-	DownlinkBytes     int64  `json:"downlink_bytes"`
-	TotalBytes        int64  `json:"total_bytes"`
-	ConnectionsOpened int64  `json:"connections_opened"`
+	TargetHost        string `db:"target_host" json:"target_host"`
+	UplinkBytes       int64  `db:"uplink_bytes" json:"uplink_bytes"`
+	DownlinkBytes     int64  `db:"downlink_bytes" json:"downlink_bytes"`
+	TotalBytes        int64  `db:"total_bytes" json:"total_bytes"`
+	ConnectionsOpened int64  `db:"connections_opened" json:"connections_opened"`
 }
 
 // The one read that log_events structurally cannot answer: bytes per
@@ -478,21 +478,21 @@ WHERE (?1 = '' OR r.node_id = ?1)
 `
 
 type SumConnectionCoverageParams struct {
-	NodeID    interface{} `json:"node_id"`
-	StartTime interface{} `json:"start_time"`
-	EndTime   interface{} `json:"end_time"`
+	NodeID    interface{} `db:"node_id" json:"node_id"`
+	StartTime interface{} `db:"start_time" json:"start_time"`
+	EndTime   interface{} `db:"end_time" json:"end_time"`
 }
 
 type SumConnectionCoverageRow struct {
-	ConnectionsObserved     int64 `json:"connections_observed"`
-	ConnectionsAttributed   int64 `json:"connections_attributed"`
-	ConnectionsUnattributed int64 `json:"connections_unattributed"`
-	ConnectionsOrphaned     int64 `json:"connections_orphaned"`
-	StreamResets            int64 `json:"stream_resets"`
-	DroppedBuckets          int64 `json:"dropped_buckets"`
-	BytesObserved           int64 `json:"bytes_observed"`
-	BytesAttributed         int64 `json:"bytes_attributed"`
-	Reports                 int64 `json:"reports"`
+	ConnectionsObserved     int64 `db:"connections_observed" json:"connections_observed"`
+	ConnectionsAttributed   int64 `db:"connections_attributed" json:"connections_attributed"`
+	ConnectionsUnattributed int64 `db:"connections_unattributed" json:"connections_unattributed"`
+	ConnectionsOrphaned     int64 `db:"connections_orphaned" json:"connections_orphaned"`
+	StreamResets            int64 `db:"stream_resets" json:"stream_resets"`
+	DroppedBuckets          int64 `db:"dropped_buckets" json:"dropped_buckets"`
+	BytesObserved           int64 `db:"bytes_observed" json:"bytes_observed"`
+	BytesAttributed         int64 `db:"bytes_attributed" json:"bytes_attributed"`
+	Reports                 int64 `db:"reports" json:"reports"`
 }
 
 // Attribution coverage for a time range. Returned alongside any byte total so
@@ -585,33 +585,33 @@ INSERT INTO connection_events (
 `
 
 type UpsertConnectionEventParams struct {
-	ID                string         `json:"id"`
-	NodeID            string         `json:"node_id"`
-	ProxyUserID       sql.NullString `json:"proxy_user_id"`
-	AuthName          string         `json:"auth_name"`
-	SourceIp          string         `json:"source_ip"`
-	TargetHost        string         `json:"target_host"`
-	TargetPort        int64          `json:"target_port"`
-	Domain            string         `json:"domain"`
-	Network           string         `json:"network"`
-	IpVersion         int64          `json:"ip_version"`
-	Protocol          string         `json:"protocol"`
-	Inbound           string         `json:"inbound"`
-	InboundType       string         `json:"inbound_type"`
-	Rule              string         `json:"rule"`
-	Outbound          string         `json:"outbound"`
-	OutboundType      string         `json:"outbound_type"`
-	Chain             string         `json:"chain"`
-	ConnectionID      string         `json:"connection_id"`
-	ConnectionsOpened int64          `json:"connections_opened"`
-	ConnectionsClosed int64          `json:"connections_closed"`
-	UplinkBytes       int64          `json:"uplink_bytes"`
-	DownlinkBytes     int64          `json:"downlink_bytes"`
-	DurationMsTotal   int64          `json:"duration_ms_total"`
-	AggregateKey      string         `json:"aggregate_key"`
-	BucketStart       string         `json:"bucket_start"`
-	WindowStart       string         `json:"window_start"`
-	WindowEnd         string         `json:"window_end"`
+	ID                string         `db:"id" json:"id"`
+	NodeID            string         `db:"node_id" json:"node_id"`
+	ProxyUserID       sql.NullString `db:"proxy_user_id" json:"proxy_user_id"`
+	AuthName          string         `db:"auth_name" json:"auth_name"`
+	SourceIp          string         `db:"source_ip" json:"source_ip"`
+	TargetHost        string         `db:"target_host" json:"target_host"`
+	TargetPort        int64          `db:"target_port" json:"target_port"`
+	Domain            string         `db:"domain" json:"domain"`
+	Network           string         `db:"network" json:"network"`
+	IpVersion         int64          `db:"ip_version" json:"ip_version"`
+	Protocol          string         `db:"protocol" json:"protocol"`
+	Inbound           string         `db:"inbound" json:"inbound"`
+	InboundType       string         `db:"inbound_type" json:"inbound_type"`
+	Rule              string         `db:"rule" json:"rule"`
+	Outbound          string         `db:"outbound" json:"outbound"`
+	OutboundType      string         `db:"outbound_type" json:"outbound_type"`
+	Chain             string         `db:"chain" json:"chain"`
+	ConnectionID      string         `db:"connection_id" json:"connection_id"`
+	ConnectionsOpened int64          `db:"connections_opened" json:"connections_opened"`
+	ConnectionsClosed int64          `db:"connections_closed" json:"connections_closed"`
+	UplinkBytes       int64          `db:"uplink_bytes" json:"uplink_bytes"`
+	DownlinkBytes     int64          `db:"downlink_bytes" json:"downlink_bytes"`
+	DurationMsTotal   int64          `db:"duration_ms_total" json:"duration_ms_total"`
+	AggregateKey      string         `db:"aggregate_key" json:"aggregate_key"`
+	BucketStart       string         `db:"bucket_start" json:"bucket_start"`
+	WindowStart       string         `db:"window_start" json:"window_start"`
+	WindowEnd         string         `db:"window_end" json:"window_end"`
 }
 
 // Buckets merge across reports: a connection that stays open across two report
@@ -677,12 +677,12 @@ INSERT INTO node_connection_telemetry (
 `
 
 type UpsertNodeConnectionTelemetryParams struct {
-	NodeID        string         `json:"node_id"`
-	Enabled       int64          `json:"enabled"`
-	ListenAddress string         `json:"listen_address"`
-	ListenPort    int64          `json:"listen_port"`
-	Secret        string         `json:"secret"`
-	RotatedAt     sql.NullString `json:"rotated_at"`
+	NodeID        string         `db:"node_id" json:"node_id"`
+	Enabled       int64          `db:"enabled" json:"enabled"`
+	ListenAddress string         `db:"listen_address" json:"listen_address"`
+	ListenPort    int64          `db:"listen_port" json:"listen_port"`
+	Secret        string         `db:"secret" json:"secret"`
+	RotatedAt     sql.NullString `db:"rotated_at" json:"rotated_at"`
 }
 
 func (q *Queries) UpsertNodeConnectionTelemetry(ctx context.Context, arg UpsertNodeConnectionTelemetryParams) error {

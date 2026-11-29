@@ -9,7 +9,8 @@ import (
 	"errors"
 	"fmt"
 	"net/netip"
-	"sort"
+	"cmp"
+	"slices"
 	"strings"
 	"time"
 
@@ -141,15 +142,12 @@ func normalizeNetworkSnapshot(report model.NetworkSnapshot) (model.NetworkSnapsh
 		seen[key] = true
 		clean = append(clean, a)
 	}
-	sort.Slice(clean, func(i, j int) bool {
-		a, b := clean[i], clean[j]
-		if a.InterfaceIndex != b.InterfaceIndex {
-			return a.InterfaceIndex < b.InterfaceIndex
-		}
-		if a.Address != b.Address {
-			return a.Address < b.Address
-		}
-		return a.PrefixLength < b.PrefixLength
+	slices.SortFunc(clean, func(a, b model.NodeAddress) int {
+		return cmp.Or(
+			cmp.Compare(a.InterfaceIndex, b.InterfaceIndex),
+			cmp.Compare(a.Address, b.Address),
+			cmp.Compare(a.PrefixLength, b.PrefixLength),
+		)
 	})
 	report.Addresses = clean
 	return report, nil

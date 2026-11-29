@@ -19,47 +19,47 @@ type LogEventFilter struct {
 }
 
 type LogEventPage struct {
-	Events []LogEventDetail
-	Total  int64
-	Limit  int64
-	Offset int64
+	Events []LogEventDetail `json:"events"`
+	Total  int64            `json:"total"`
+	Limit  int64            `json:"limit"`
+	Offset int64            `json:"offset"`
 }
 
 type LogEventDetail struct {
-	ID                string
-	EventTime         string
-	NodeID            string
-	NodeName          string
-	ProxyUserID       sql.NullString
-	UserName          string
-	AuthName          string
-	SourceIp          string
-	TargetHost        string
-	TargetPort        int64
-	Action            string
-	RawMessage        string
-	Count             int64
-	AggregateKey      string
-	WindowStart       string
-	WindowEnd         string
-	CreatedAt         string
-	Source            string
-	ConnectionID      string
-	StartedAt         *string
-	Domain            string
-	Network           string
-	IPVersion         *int64
-	Protocol          string
-	Inbound           string
-	InboundType       string
-	Rule              string
-	Outbound          string
-	OutboundType      string
-	Chain             string
-	UplinkBytes       *int64
-	DownlinkBytes     *int64
-	DurationMs        *int64
-	ConnectionsClosed *int64
+	ID                string         `db:"id" json:"id"`
+	EventTime         string         `db:"event_time" json:"event_time"`
+	NodeID            string         `db:"node_id" json:"-"`
+	NodeName          string         `db:"node_name" json:"node_name"`
+	ProxyUserID       sql.NullString `db:"proxy_user_id" json:"-"`
+	UserName          string         `db:"user_name" json:"user_name"`
+	AuthName          string         `db:"auth_name" json:"auth_name"`
+	SourceIp          string         `db:"source_ip" json:"source_ip"`
+	TargetHost        string         `db:"target_host" json:"target_host"`
+	TargetPort        int64          `db:"target_port" json:"target_port"`
+	Action            string         `db:"action" json:"action"`
+	RawMessage        string         `db:"raw_message" json:"raw_message"`
+	Count             int64          `db:"count" json:"count"`
+	AggregateKey      string         `db:"aggregate_key" json:"-"`
+	WindowStart       string         `db:"window_start" json:"window_start"`
+	WindowEnd         string         `db:"window_end" json:"window_end"`
+	CreatedAt         string         `db:"created_at" json:"created_at"`
+	Source            string         `db:"source" json:"source"`
+	ConnectionID      string         `db:"connection_id" json:"connection_id"`
+	StartedAt         *string        `db:"started_at" json:"started_at"`
+	Domain            string         `db:"domain" json:"domain"`
+	Network           string         `db:"network" json:"network"`
+	IPVersion         *int64         `db:"ip_version" json:"ip_version"`
+	Protocol          string         `db:"protocol" json:"protocol"`
+	Inbound           string         `db:"inbound" json:"inbound"`
+	InboundType       string         `db:"inbound_type" json:"inbound_type"`
+	Rule              string         `db:"rule" json:"rule"`
+	Outbound          string         `db:"outbound" json:"outbound"`
+	OutboundType      string         `db:"outbound_type" json:"outbound_type"`
+	Chain             string         `db:"chain" json:"chain"`
+	UplinkBytes       *int64         `db:"uplink_bytes" json:"uplink_bytes"`
+	DownlinkBytes     *int64         `db:"downlink_bytes" json:"downlink_bytes"`
+	DurationMs        *int64         `db:"duration_ms_total" json:"duration_ms"`
+	ConnectionsClosed *int64         `db:"connections_closed" json:"connections_closed"`
 }
 
 // logEventScope is LogEventFilter with node and user names already resolved to
@@ -213,7 +213,24 @@ SELECT
   e.created_at,
   n.name AS node_name,
   COALESCE(u.name, '') AS user_name,
-  e.event_time, e.source, COALESCE(e.connection_id,''), e.started_at, COALESCE(e.domain,''), COALESCE(e.network,''), e.ip_version, COALESCE(e.protocol,''), COALESCE(e.inbound,''), COALESCE(e.inbound_type,''), COALESCE(e.rule,''), COALESCE(e.outbound,''), COALESCE(e.outbound_type,''), COALESCE(e.chain,''), e.uplink_bytes, e.downlink_bytes, e.duration_ms_total, e.connections_closed
+  e.event_time,
+  e.source,
+  COALESCE(e.connection_id, '') AS connection_id,
+  e.started_at,
+  COALESCE(e.domain, '') AS domain,
+  COALESCE(e.network, '') AS network,
+  e.ip_version,
+  COALESCE(e.protocol, '') AS protocol,
+  COALESCE(e.inbound, '') AS inbound,
+  COALESCE(e.inbound_type, '') AS inbound_type,
+  COALESCE(e.rule, '') AS rule,
+  COALESCE(e.outbound, '') AS outbound,
+  COALESCE(e.outbound_type, '') AS outbound_type,
+  COALESCE(e.chain, '') AS chain,
+  e.uplink_bytes,
+  e.downlink_bytes,
+  e.duration_ms_total,
+  e.connections_closed
 FROM network_event_records e
 ` + searchJoin + `
 JOIN nodes n ON n.id = e.node_id
@@ -222,38 +239,8 @@ WHERE ` + whereSQL + `
 ORDER BY e.event_time DESC, e.id DESC
 LIMIT ?
 OFFSET ?`
-	sqlRows, err := db.sql.QueryContext(ctx, listQuery, listArgs...)
-	if err != nil {
-		return 0, nil, err
-	}
-	defer sqlRows.Close()
 	rows := make([]LogEventDetail, 0)
-	for sqlRows.Next() {
-		var row LogEventDetail
-		if err := sqlRows.Scan(
-			&row.ID,
-			&row.NodeID,
-			&row.ProxyUserID,
-			&row.AuthName,
-			&row.SourceIp,
-			&row.TargetHost,
-			&row.TargetPort,
-			&row.Action,
-			&row.RawMessage,
-			&row.Count,
-			&row.AggregateKey,
-			&row.WindowStart,
-			&row.WindowEnd,
-			&row.CreatedAt,
-			&row.NodeName,
-			&row.UserName,
-			&row.EventTime, &row.Source, &row.ConnectionID, &row.StartedAt, &row.Domain, &row.Network, &row.IPVersion, &row.Protocol, &row.Inbound, &row.InboundType, &row.Rule, &row.Outbound, &row.OutboundType, &row.Chain, &row.UplinkBytes, &row.DownlinkBytes, &row.DurationMs, &row.ConnectionsClosed,
-		); err != nil {
-			return 0, nil, err
-		}
-		rows = append(rows, row)
-	}
-	if err := sqlRows.Err(); err != nil {
+	if err := db.sqlx.SelectContext(ctx, &rows, listQuery, listArgs...); err != nil {
 		return 0, nil, err
 	}
 	return total, rows, nil

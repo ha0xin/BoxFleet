@@ -10,6 +10,7 @@ sql:
         package: "sqlc"
         out: "internal/server/store/sqlc"
         emit_json_tags: true
+        emit_db_tags: true
         emit_prepared_queries: false
         emit_interface: false
         emit_exact_table_names: false

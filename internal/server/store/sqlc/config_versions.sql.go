@@ -34,12 +34,12 @@ INSERT INTO config_versions (
 `
 
 type CreateConfigVersionParams struct {
-	ID         string `json:"id"`
-	NodeID     string `json:"node_id"`
-	Version    int64  `json:"version"`
-	Status     string `json:"status"`
-	ConfigJson string `json:"config_json"`
-	ConfigHash string `json:"config_hash"`
+	ID         string `db:"id" json:"id"`
+	NodeID     string `db:"node_id" json:"node_id"`
+	Version    int64  `db:"version" json:"version"`
+	Status     string `db:"status" json:"status"`
+	ConfigJson string `db:"config_json" json:"config_json"`
+	ConfigHash string `db:"config_hash" json:"config_hash"`
 }
 
 func (q *Queries) CreateConfigVersion(ctx context.Context, arg CreateConfigVersionParams) error {
@@ -70,8 +70,8 @@ WHERE node_id = ?1
 `
 
 type GetConfigVersionByHashParams struct {
-	NodeID     string `json:"node_id"`
-	ConfigHash string `json:"config_hash"`
+	NodeID     string `db:"node_id" json:"node_id"`
+	ConfigHash string `db:"config_hash" json:"config_hash"`
 }
 
 func (q *Queries) GetConfigVersionByHash(ctx context.Context, arg GetConfigVersionByHashParams) (ConfigVersion, error) {
@@ -141,17 +141,17 @@ WHERE (n.id = ?1 OR (n.name = ?1 AND n.deleted_at IS NULL))
 `
 
 type GetNodeConfigStatusByNodeNameRow struct {
-	NodeID                 string         `json:"node_id"`
-	NodeName               string         `json:"node_name"`
-	TargetConfigVersionID  sql.NullString `json:"target_config_version_id"`
-	TargetVersion          sql.NullInt64  `json:"target_version"`
-	TargetConfigHash       sql.NullString `json:"target_config_hash"`
-	CurrentConfigVersionID sql.NullString `json:"current_config_version_id"`
-	CurrentVersion         sql.NullInt64  `json:"current_version"`
-	CurrentConfigHash      sql.NullString `json:"current_config_hash"`
-	LastApplyStatus        sql.NullString `json:"last_apply_status"`
-	LastApplyError         sql.NullString `json:"last_apply_error"`
-	UpdatedAt              sql.NullString `json:"updated_at"`
+	NodeID                 string         `db:"node_id" json:"node_id"`
+	NodeName               string         `db:"node_name" json:"node_name"`
+	TargetConfigVersionID  sql.NullString `db:"target_config_version_id" json:"target_config_version_id"`
+	TargetVersion          sql.NullInt64  `db:"target_version" json:"target_version"`
+	TargetConfigHash       sql.NullString `db:"target_config_hash" json:"target_config_hash"`
+	CurrentConfigVersionID sql.NullString `db:"current_config_version_id" json:"current_config_version_id"`
+	CurrentVersion         sql.NullInt64  `db:"current_version" json:"current_version"`
+	CurrentConfigHash      sql.NullString `db:"current_config_hash" json:"current_config_hash"`
+	LastApplyStatus        sql.NullString `db:"last_apply_status" json:"last_apply_status"`
+	LastApplyError         sql.NullString `db:"last_apply_error" json:"last_apply_error"`
+	UpdatedAt              sql.NullString `db:"updated_at" json:"updated_at"`
 }
 
 func (q *Queries) GetNodeConfigStatusByNodeName(ctx context.Context, nodeName string) (GetNodeConfigStatusByNodeNameRow, error) {
@@ -280,21 +280,21 @@ ORDER BY n.name
 `
 
 type ListNodeConfigStatusesRow struct {
-	NodeID                 string         `json:"node_id"`
-	NodeName               string         `json:"node_name"`
-	TargetConfigVersionID  sql.NullString `json:"target_config_version_id"`
-	TargetVersion          sql.NullInt64  `json:"target_version"`
-	TargetConfigHash       sql.NullString `json:"target_config_hash"`
-	CurrentConfigVersionID sql.NullString `json:"current_config_version_id"`
-	CurrentVersion         sql.NullInt64  `json:"current_version"`
-	CurrentConfigHash      sql.NullString `json:"current_config_hash"`
-	LastApplyStatus        sql.NullString `json:"last_apply_status"`
-	LastApplyError         sql.NullString `json:"last_apply_error"`
-	UpdatedAt              sql.NullString `json:"updated_at"`
-	LatestHeartbeat        sql.NullString `json:"latest_heartbeat"`
-	AgentVersion           sql.NullString `json:"agent_version"`
-	SingBoxVersion         string         `json:"sing_box_version"`
-	HeartbeatPayloadJson   sql.NullString `json:"heartbeat_payload_json"`
+	NodeID                 string         `db:"node_id" json:"node_id"`
+	NodeName               string         `db:"node_name" json:"node_name"`
+	TargetConfigVersionID  sql.NullString `db:"target_config_version_id" json:"target_config_version_id"`
+	TargetVersion          sql.NullInt64  `db:"target_version" json:"target_version"`
+	TargetConfigHash       sql.NullString `db:"target_config_hash" json:"target_config_hash"`
+	CurrentConfigVersionID sql.NullString `db:"current_config_version_id" json:"current_config_version_id"`
+	CurrentVersion         sql.NullInt64  `db:"current_version" json:"current_version"`
+	CurrentConfigHash      sql.NullString `db:"current_config_hash" json:"current_config_hash"`
+	LastApplyStatus        sql.NullString `db:"last_apply_status" json:"last_apply_status"`
+	LastApplyError         sql.NullString `db:"last_apply_error" json:"last_apply_error"`
+	UpdatedAt              sql.NullString `db:"updated_at" json:"updated_at"`
+	LatestHeartbeat        sql.NullString `db:"latest_heartbeat" json:"latest_heartbeat"`
+	AgentVersion           sql.NullString `db:"agent_version" json:"agent_version"`
+	SingBoxVersion         string         `db:"sing_box_version" json:"sing_box_version"`
+	HeartbeatPayloadJson   sql.NullString `db:"heartbeat_payload_json" json:"heartbeat_payload_json"`
 }
 
 func (q *Queries) ListNodeConfigStatuses(ctx context.Context) ([]ListNodeConfigStatusesRow, error) {
@@ -371,8 +371,8 @@ WHERE node_id = ?1
 `
 
 type SupersedePublishedConfigVersionsParams struct {
-	NodeID string `json:"node_id"`
-	KeepID string `json:"keep_id"`
+	NodeID string `db:"node_id" json:"node_id"`
+	KeepID string `db:"keep_id" json:"keep_id"`
 }
 
 func (q *Queries) SupersedePublishedConfigVersions(ctx context.Context, arg SupersedePublishedConfigVersionsParams) error {
@@ -394,10 +394,10 @@ WHERE node_id = ?4
 `
 
 type UpdateNodeConfigApplyStatusParams struct {
-	LastApplyStatus        string         `json:"last_apply_status"`
-	CurrentConfigVersionID sql.NullString `json:"current_config_version_id"`
-	LastApplyError         string         `json:"last_apply_error"`
-	NodeID                 string         `json:"node_id"`
+	LastApplyStatus        string         `db:"last_apply_status" json:"last_apply_status"`
+	CurrentConfigVersionID sql.NullString `db:"current_config_version_id" json:"current_config_version_id"`
+	LastApplyError         string         `db:"last_apply_error" json:"last_apply_error"`
+	NodeID                 string         `db:"node_id" json:"node_id"`
 }
 
 func (q *Queries) UpdateNodeConfigApplyStatus(ctx context.Context, arg UpdateNodeConfigApplyStatusParams) error {
@@ -432,8 +432,8 @@ ON CONFLICT(node_id) DO UPDATE SET
 `
 
 type UpsertNodeConfigTargetParams struct {
-	NodeID                string         `json:"node_id"`
-	TargetConfigVersionID sql.NullString `json:"target_config_version_id"`
+	NodeID                string         `db:"node_id" json:"node_id"`
+	TargetConfigVersionID sql.NullString `db:"target_config_version_id" json:"target_config_version_id"`
 }
 
 func (q *Queries) UpsertNodeConfigTarget(ctx context.Context, arg UpsertNodeConfigTargetParams) error {

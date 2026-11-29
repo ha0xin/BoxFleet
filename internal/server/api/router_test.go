@@ -374,7 +374,7 @@ func TestAdminNetworkEventsPaginationAndFilters(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
 	}
-	var page adminNetworkEventsResponse
+	var page db.LogEventPage
 	if err := json.NewDecoder(rec.Body).Decode(&page); err != nil {
 		t.Fatal(err)
 	}

@@ -38,8 +38,8 @@ INSERT INTO settings (
 `
 
 type UpsertSettingParams struct {
-	Key       string `json:"key"`
-	ValueJson string `json:"value_json"`
+	Key       string `db:"key" json:"key"`
+	ValueJson string `db:"value_json" json:"value_json"`
 }
 
 func (q *Queries) UpsertSetting(ctx context.Context, arg UpsertSettingParams) error {

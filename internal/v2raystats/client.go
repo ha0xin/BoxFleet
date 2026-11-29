@@ -1,8 +1,9 @@
 package v2raystats
 
 import (
+	"cmp"
 	"context"
-	"sort"
+	"slices"
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
@@ -33,8 +34,8 @@ func Query(ctx context.Context, addr string, patterns []string, reset bool) ([]S
 	for _, stat := range response.GetStat() {
 		stats = append(stats, Stat{Name: stat.GetName(), Value: stat.GetValue()})
 	}
-	sort.Slice(stats, func(i, j int) bool {
-		return stats[i].Name < stats[j].Name
+	slices.SortFunc(stats, func(a, b Stat) int {
+		return cmp.Compare(a.Name, b.Name)
 	})
 	return stats, nil
 }

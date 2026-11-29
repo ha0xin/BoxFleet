@@ -364,10 +364,6 @@ func (*disabledUpdateRunner) Output(_ context.Context, name string, _ ...string)
 	return []byte("sing-box version 1.13.13\nTags: with_v2ray_api\n"), nil
 }
 
-func (*disabledUpdateRunner) StreamLines(context.Context, string, []string, func(string) bool) error {
-	return nil
-}
-
 func (r *updateRunner) Run(_ context.Context, name string, args ...string) error {
 	if name == "systemctl" && len(args) == 2 && args[0] == "restart" {
 		resolved, _ := filepath.EvalSymlinks(r.singBoxPath)
@@ -386,10 +382,6 @@ func (r *updateRunner) Output(_ context.Context, name string, args ...string) ([
 		return []byte("active\n"), nil
 	}
 	return []byte("sing-box version 1.13.13\nTags: with_v2ray_api\n"), nil
-}
-
-func (r *updateRunner) StreamLines(context.Context, string, []string, func(string) bool) error {
-	return nil
 }
 
 func updaterAssetAndEventServer(data []byte, extra func(http.ResponseWriter, *http.Request) bool) *httptest.Server {

@@ -26,10 +26,10 @@ VALUES (?1, ?2, ?3, ?4)
 `
 
 type CreateEndpointParams struct {
-	ID      string `json:"id"`
-	ProxyID string `json:"proxy_id"`
-	HostID  string `json:"host_id"`
-	Enabled int64  `json:"enabled"`
+	ID      string `db:"id" json:"id"`
+	ProxyID string `db:"proxy_id" json:"proxy_id"`
+	HostID  string `db:"host_id" json:"host_id"`
+	Enabled int64  `db:"enabled" json:"enabled"`
 }
 
 func (q *Queries) CreateEndpoint(ctx context.Context, arg CreateEndpointParams) error {
@@ -78,8 +78,8 @@ WHERE proxy_id = ?1 AND host_id = ?2
 `
 
 type GetEndpointByProxyHostParams struct {
-	ProxyID string `json:"proxy_id"`
-	HostID  string `json:"host_id"`
+	ProxyID string `db:"proxy_id" json:"proxy_id"`
+	HostID  string `db:"host_id" json:"host_id"`
 }
 
 func (q *Queries) GetEndpointByProxyHost(ctx context.Context, arg GetEndpointByProxyHostParams) (Endpoint, error) {
@@ -172,8 +172,8 @@ WHERE id = ?2
 `
 
 type SetEndpointEnabledParams struct {
-	Enabled int64  `json:"enabled"`
-	ID      string `json:"id"`
+	Enabled int64  `db:"enabled" json:"enabled"`
+	ID      string `db:"id" json:"id"`
 }
 
 func (q *Queries) SetEndpointEnabled(ctx context.Context, arg SetEndpointEnabledParams) (int64, error) {

@@ -154,39 +154,29 @@ func adminDeletionImpactHandler(store *db.DB) http.HandlerFunc {
 	}
 }
 
-func stringValue(value *string, fallback string) string {
+func ptrOr[T any](value *T, fallback T) T {
 	if value == nil {
 		return fallback
 	}
 	return *value
 }
 
-func stringPointerValue(value *string, fallback string) string {
-	if value == nil {
-		return fallback
+func decodeJSON[T any](w http.ResponseWriter, r *http.Request) (T, bool) {
+	var payload T
+	if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+		http.Error(w, "invalid json", http.StatusBadRequest)
+		return payload, false
 	}
-	return *value
+	return payload, true
 }
 
-func boolPointerValue(value *bool, fallback bool) bool {
-	if value == nil {
-		return fallback
+func decodeAdminJSON[T any](w http.ResponseWriter, r *http.Request) (T, bool) {
+	var payload T
+	if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+		writeAdminError(w, err)
+		return payload, false
 	}
-	return *value
-}
-
-func intPointerValue(value *int, fallback int) int {
-	if value == nil {
-		return fallback
-	}
-	return *value
-}
-
-func intValue(value *int, fallback int) int {
-	if value == nil {
-		return fallback
-	}
-	return *value
+	return payload, true
 }
 
 type errInvalidJSON string

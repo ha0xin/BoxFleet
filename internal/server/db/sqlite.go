@@ -7,11 +7,13 @@ import (
 	"fmt"
 	"io/fs"
 	"net/url"
-	"sort"
+	"cmp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/jmoiron/sqlx"
 	_ "github.com/mattn/go-sqlite3"
 	"github.com/pressly/goose/v3"
 
@@ -23,8 +25,9 @@ const sqliteDriver = "sqlite3"
 const sqliteMaxOpenConnections = 4
 
 type DB struct {
-	sql *sql.DB
-	q   *store.Queries
+	sql  *sql.DB
+	sqlx *sqlx.DB
+	q    *store.Queries
 	// transactional is only set on a private, transaction-scoped facade.
 	transactional bool
 }
@@ -49,7 +52,7 @@ func (db *DB) withTx(ctx context.Context, fn func(*store.Queries) error) error {
 // The scoped facade never escapes the callback; it does not mutate the shared DB.
 func (db *DB) atomic(ctx context.Context, fn func(*DB) error) error {
 	return db.withTx(ctx, func(q *store.Queries) error {
-		return fn(&DB{sql: db.sql, q: q, transactional: true})
+		return fn(&DB{sql: db.sql, sqlx: db.sqlx, q: q, transactional: true})
 	})
 }
 
@@ -78,7 +81,7 @@ func OpenSQLite(path string) (*DB, error) {
 	sqlDB.SetMaxIdleConns(sqliteMaxOpenConnections)
 	sqlDB.SetConnMaxLifetime(0)
 
-	db := &DB{sql: sqlDB, q: store.New(sqlDB)}
+	db := &DB{sql: sqlDB, sqlx: sqlx.NewDb(sqlDB, sqliteDriver), q: store.New(sqlDB)}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	if err := db.configure(ctx); err != nil {
@@ -198,8 +201,8 @@ func LoadMigrations() ([]Migration, error) {
 			SQL:     string(content),
 		})
 	}
-	sort.Slice(out, func(i, j int) bool {
-		return out[i].Version < out[j].Version
+	slices.SortFunc(out, func(a, b Migration) int {
+		return cmp.Compare(a.Version, b.Version)
 	})
 	return out, nil
 }

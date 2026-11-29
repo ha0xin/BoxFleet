@@ -32,25 +32,25 @@ const (
 )
 
 type Proxy struct {
-	ID                string
-	NodeID            string
-	NodeName          string
-	NodePublicHost    string
-	Name              string
-	Protocol          string
-	Listen            string
-	ListenPort        int
-	Transport         string
-	Enabled           bool
-	TrafficMultiplier float64
-	DirectPublish     bool
-	SettingsJSON      string
-	InboundRulesJSON  string
-	OutboundRulesJSON string
-	RouteRulesJSON    string
-	DeletedAt         sql.NullString
-	CreatedAt         string
-	UpdatedAt         string
+	ID                string         `db:"id"`
+	NodeID            string         `db:"node_id"`
+	NodeName          string         `db:"node_name"`
+	NodePublicHost    string         `db:"node_public_host"`
+	Name              string         `db:"name"`
+	Protocol          string         `db:"protocol"`
+	Listen            string         `db:"listen"`
+	ListenPort        int            `db:"listen_port"`
+	Transport         string         `db:"transport"`
+	Enabled           bool           `db:"enabled"`
+	TrafficMultiplier float64        `db:"traffic_multiplier"`
+	DirectPublish     bool           `db:"-"`
+	SettingsJSON      string         `db:"settings_json"`
+	InboundRulesJSON  string         `db:"inbound_rules_json"`
+	OutboundRulesJSON string         `db:"outbound_rules_json"`
+	RouteRulesJSON    string         `db:"route_rules_json"`
+	DeletedAt         sql.NullString `db:"deleted_at"`
+	CreatedAt         string         `db:"created_at"`
+	UpdatedAt         string         `db:"updated_at"`
 }
 
 type CreateProxyParams struct {
@@ -485,41 +485,8 @@ WHERE ` + whereSQL + `
 ORDER BY ` + sortSQL + `
 LIMIT ?
 OFFSET ?`
-	rows, err := db.sql.QueryContext(ctx, listQuery, listArgs...)
-	if err != nil {
-		return ProxyPage{}, err
-	}
-	defer rows.Close()
 	proxies := make([]Proxy, 0)
-	for rows.Next() {
-		var proxy Proxy
-		var enabled int64
-		if err := rows.Scan(
-			&proxy.ID,
-			&proxy.NodeID,
-			&proxy.NodeName,
-			&proxy.NodePublicHost,
-			&proxy.Name,
-			&proxy.Protocol,
-			&proxy.Listen,
-			&proxy.ListenPort,
-			&proxy.Transport,
-			&enabled,
-			&proxy.TrafficMultiplier,
-			&proxy.SettingsJSON,
-			&proxy.InboundRulesJSON,
-			&proxy.OutboundRulesJSON,
-			&proxy.RouteRulesJSON,
-			&proxy.DeletedAt,
-			&proxy.CreatedAt,
-			&proxy.UpdatedAt,
-		); err != nil {
-			return ProxyPage{}, err
-		}
-		proxy.Enabled = int64ToBool(enabled)
-		proxies = append(proxies, proxy)
-	}
-	if err := rows.Err(); err != nil {
+	if err := db.sqlx.SelectContext(ctx, &proxies, listQuery, listArgs...); err != nil {
 		return ProxyPage{}, err
 	}
 	return ProxyPage{

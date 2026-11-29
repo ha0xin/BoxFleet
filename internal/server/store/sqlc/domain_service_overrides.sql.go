@@ -106,10 +106,10 @@ INSERT INTO domain_service_overrides (
 `
 
 type UpsertDomainServiceOverrideParams struct {
-	Suffix   string `json:"suffix"`
-	Service  string `json:"service"`
-	Label    string `json:"label"`
-	Category string `json:"category"`
+	Suffix   string `db:"suffix" json:"suffix"`
+	Service  string `db:"service" json:"service"`
+	Label    string `db:"label" json:"label"`
+	Category string `db:"category" json:"category"`
 }
 
 func (q *Queries) UpsertDomainServiceOverride(ctx context.Context, arg UpsertDomainServiceOverrideParams) error {

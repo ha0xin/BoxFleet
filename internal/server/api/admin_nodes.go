@@ -48,14 +48,7 @@ type adminNode struct {
 	HasActiveToken bool `json:"has_active_token"`
 	// Hosts is the full ordered host list; public_host mirrors Hosts[0]. Each
 	// selected host produces a client connection profile.
-	Hosts []adminNodeHost `json:"hosts,omitempty"`
-}
-
-type adminNodeHost struct {
-	ID       string `json:"id"`
-	Host     string `json:"host"`
-	Tag      string `json:"tag,omitempty"`
-	Selected bool   `json:"selected"`
+	Hosts []db.NodeHost `json:"hosts,omitempty"`
 }
 
 type adminNodePayload struct {
@@ -72,8 +65,8 @@ type adminNodePatchPayload struct {
 	// Hosts, when present, replaces the full host list (the edit dialog sends it
 	// and public_host is then derived from the first entry). Single-host clients
 	// may still send public_host instead.
-	Hosts  *[]adminNodeHost `json:"hosts"`
-	Status *string          `json:"status"`
+	Hosts  *[]db.NodeHost `json:"hosts"`
+	Status *string        `json:"status"`
 }
 
 type adminNodeBootstrapPayload struct {
@@ -129,9 +122,8 @@ func adminNodesHandler(store *db.DB) http.HandlerFunc {
 
 func adminCreateNodeHandler(store *db.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		var payload adminNodePayload
-		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
-			http.Error(w, "invalid json", http.StatusBadRequest)
+		payload, ok := decodeJSON[adminNodePayload](w, r)
+		if !ok {
 			return
 		}
 		node, err := store.CreateNode(r.Context(), payload.Name, payload.PublicHost)
@@ -150,9 +142,8 @@ func adminCreateNodeHandler(store *db.DB) http.HandlerFunc {
 
 func adminCreateNodeBootstrapHandler(store *db.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		var payload adminNodeBootstrapPayload
-		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
-			http.Error(w, "invalid json", http.StatusBadRequest)
+		payload, ok := decodeJSON[adminNodeBootstrapPayload](w, r)
+		if !ok {
 			return
 		}
 		publicHost := strings.TrimSpace(payload.PublicHost)
@@ -280,9 +271,8 @@ func adminUpdateNodeHandler(store *db.DB) http.HandlerFunc {
 			writeAdminError(w, err)
 			return
 		}
-		var payload adminNodePatchPayload
-		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
-			http.Error(w, "invalid json", http.StatusBadRequest)
+		payload, ok := decodeJSON[adminNodePatchPayload](w, r)
+		if !ok {
 			return
 		}
 		params := db.UpdateNodeParams{
@@ -295,11 +285,7 @@ func adminUpdateNodeHandler(store *db.DB) http.HandlerFunc {
 			params.Name = *payload.Name
 		}
 		if payload.Hosts != nil {
-			hosts := make([]db.NodeHost, 0, len(*payload.Hosts))
-			for _, h := range *payload.Hosts {
-				hosts = append(hosts, db.NodeHost{ID: h.ID, Host: h.Host, Tag: h.Tag, Selected: h.Selected})
-			}
-			params.Hosts = hosts
+			params.Hosts = *payload.Hosts
 		} else if payload.PublicHost != nil {
 			// Single-host edit: replace the whole list with just this address.
 			params.Hosts = nil
@@ -441,10 +427,6 @@ func adminNodesFromDB(ctx context.Context, store *db.DB, nodes []db.Node) ([]adm
 }
 
 func adminNodeFromNode(node db.Node) adminNode {
-	hosts := make([]adminNodeHost, 0, len(node.Hosts))
-	for _, h := range node.Hosts {
-		hosts = append(hosts, adminNodeHost{ID: h.ID, Host: h.Host, Tag: h.Tag, Selected: h.Selected})
-	}
 	return adminNode{
 		ID:             node.ID,
 		Name:           node.Name,
@@ -453,7 +435,7 @@ func adminNodeFromNode(node db.Node) adminNode {
 		SingBoxVersion: node.SingBoxVersion,
 		LastSeenAt:     nullString(node.LastSeenAt),
 		DeletedAt:      nullString(node.DeletedAt),
-		Hosts:          hosts,
+		Hosts:          node.Hosts,
 	}
 }
 

@@ -14,6 +14,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/sethvargo/go-retry"
+
 	"github.com/haoxin/boxfleet/internal/model"
 	"github.com/haoxin/boxfleet/internal/singboxapi"
 	"github.com/haoxin/boxfleet/internal/singboxapi/daemonpb"
@@ -270,25 +272,32 @@ func (c *ConnectionCollector) Run(ctx context.Context) {
 	}
 	defer client.Close()
 
-	backoff := c.minBackoff
+	newBackoff := func() retry.Backoff {
+		return retry.WithFullJitter(retry.WithCappedDuration(c.maxBackoff, retry.NewExponential(c.minBackoff)))
+	}
+	backoff := newBackoff()
 	for ctx.Err() == nil {
 		err := c.consume(ctx, client)
 		if ctx.Err() != nil {
 			return
 		}
+		var delay time.Duration
 		if err != nil {
 			c.noteStreamError(err)
-			backoff = min(backoff*2, c.maxBackoff)
+			delay, _ = backoff.Next()
 		} else {
 			// A clean end-of-stream means sing-box shut the subscription down —
 			// a reload or a stop. Reconnect promptly; the replay recovers what
 			// is still in the ring.
-			backoff = c.minBackoff
+			backoff = newBackoff()
+			delay = c.minBackoff
 		}
+		timer := time.NewTimer(delay)
 		select {
 		case <-ctx.Done():
+			timer.Stop()
 			return
-		case <-time.After(backoff):
+		case <-timer.C:
 		}
 	}
 }

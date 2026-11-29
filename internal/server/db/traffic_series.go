@@ -43,18 +43,18 @@ type TrafficSeriesFilter struct {
 // than in the client means a chart never has to stitch two result sets
 // together to draw one stacked bar.
 type TrafficPoint struct {
-	BucketStart           time.Time
-	UplinkRawBytes        int64
-	UplinkBillableBytes   int64
-	DownlinkRawBytes      int64
-	DownlinkBillableBytes int64
+	BucketStart           time.Time `json:"bucket_start,omitzero"`
+	UplinkRawBytes        int64     `json:"uplink_raw_bytes"`
+	UplinkBillableBytes   int64     `json:"uplink_billable_bytes"`
+	DownlinkRawBytes      int64     `json:"downlink_raw_bytes"`
+	DownlinkBillableBytes int64     `json:"downlink_billable_bytes"`
 }
 
 type TrafficSeries struct {
-	Key    string
-	Label  string
-	Points []TrafficPoint
-	Totals TrafficPoint
+	Key    string         `json:"key"`
+	Label  string         `json:"label"`
+	Points []TrafficPoint `json:"points"`
+	Totals TrafficPoint   `json:"totals"`
 }
 
 type TrafficSeriesResult struct {
@@ -74,8 +74,9 @@ type trafficSeriesScope struct {
 // trafficSeriesKey is one ranked series: the ID the bucket query filters and
 // groups on, plus the operator-facing name the client sees.
 type trafficSeriesKey struct {
-	ID   string
-	Name string
+	ID            string `db:"series_key"`
+	Name          string `db:"series_label"`
+	BillableBytes int64  `db:"billable_bytes"`
 }
 
 // TrafficSeries aggregates traffic_usage_deltas on the fly instead of reading a
@@ -255,51 +256,46 @@ func (db *DB) queryTrafficBuckets(
 	keyIDs []string,
 ) (map[string]map[string]TrafficPoint, error) {
 	query, args := buildTrafficBucketQuery(scope, bucket, offsetMinutes, keyColumn, keyIDs)
-	rows, err := db.sql.QueryContext(ctx, query, args...)
-	if err != nil {
+	var scanned []struct {
+		SeriesKey     string         `db:"series_key"`
+		BucketKey     sql.NullString `db:"bucket_key"`
+		Direction     string         `db:"direction"`
+		RawBytes      int64          `db:"raw_bytes"`
+		BillableBytes int64          `db:"billable_bytes"`
+	}
+	if err := db.sqlx.SelectContext(ctx, &scanned, query, args...); err != nil {
 		return nil, err
 	}
-	defer rows.Close()
 	buckets := make(map[string]map[string]TrafficPoint)
-	for rows.Next() {
-		var seriesKey string
-		var bucketKey sql.NullString
-		var direction string
-		var rawBytes, billableBytes int64
-		if err := rows.Scan(&seriesKey, &bucketKey, &direction, &rawBytes, &billableBytes); err != nil {
-			return nil, err
-		}
+	for _, row := range scanned {
 		// observed_at is agent-supplied text with no CHECK constraint, so a
 		// skewed or malformed timestamp can bucket to NULL. Drop that row
 		// rather than failing the whole chart.
-		if !bucketKey.Valid {
+		if !row.BucketKey.Valid {
 			continue
 		}
-		bucketStart, err := ParseBucketKey(bucketKey.String)
+		bucketStart, err := ParseBucketKey(row.BucketKey.String)
 		if err != nil {
 			continue
 		}
-		series, ok := buckets[seriesKey]
+		series, ok := buckets[row.SeriesKey]
 		if !ok {
 			series = make(map[string]TrafficPoint)
-			buckets[seriesKey] = series
+			buckets[row.SeriesKey] = series
 		}
-		point := series[bucketKey.String]
+		point := series[row.BucketKey.String]
 		point.BucketStart = bucketStart
-		switch direction {
+		switch row.Direction {
 		case "uplink":
-			point.UplinkRawBytes += rawBytes
-			point.UplinkBillableBytes += billableBytes
+			point.UplinkRawBytes += row.RawBytes
+			point.UplinkBillableBytes += row.BillableBytes
 		case "downlink":
-			point.DownlinkRawBytes += rawBytes
-			point.DownlinkBillableBytes += billableBytes
+			point.DownlinkRawBytes += row.RawBytes
+			point.DownlinkBillableBytes += row.BillableBytes
 		default:
 			continue
 		}
-		series[bucketKey.String] = point
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
+		series[row.BucketKey.String] = point
 	}
 	return buckets, nil
 }
@@ -338,21 +334,8 @@ GROUP BY series_key, series_label
 ORDER BY billable_bytes DESC, series_label
 LIMIT ?`
 	args = append(args, limit)
-	rows, err := db.sql.QueryContext(ctx, query, args...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
 	keys := make([]trafficSeriesKey, 0, limit)
-	for rows.Next() {
-		var key trafficSeriesKey
-		var billableBytes int64
-		if err := rows.Scan(&key.ID, &key.Name, &billableBytes); err != nil {
-			return nil, err
-		}
-		keys = append(keys, key)
-	}
-	if err := rows.Err(); err != nil {
+	if err := db.sqlx.SelectContext(ctx, &keys, query, args...); err != nil {
 		return nil, err
 	}
 	return keys, nil

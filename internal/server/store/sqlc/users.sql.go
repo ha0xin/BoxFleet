@@ -27,11 +27,11 @@ INSERT INTO proxy_users (
 `
 
 type CreateProxyUserParams struct {
-	ID               string         `json:"id"`
-	Name             string         `json:"name"`
-	DisplayName      string         `json:"display_name"`
-	GlobalQuotaBytes int64          `json:"global_quota_bytes"`
-	ExpireAt         sql.NullString `json:"expire_at"`
+	ID               string         `db:"id" json:"id"`
+	Name             string         `db:"name" json:"name"`
+	DisplayName      string         `db:"display_name" json:"display_name"`
+	GlobalQuotaBytes int64          `db:"global_quota_bytes" json:"global_quota_bytes"`
+	ExpireAt         sql.NullString `db:"expire_at" json:"expire_at"`
 }
 
 func (q *Queries) CreateProxyUser(ctx context.Context, arg CreateProxyUserParams) error {
@@ -152,16 +152,16 @@ ORDER BY u.name
 `
 
 type ListDeletedProxyUsersWithProxyCountsRow struct {
-	ID               string         `json:"id"`
-	Name             string         `json:"name"`
-	DisplayName      string         `json:"display_name"`
-	Status           string         `json:"status"`
-	GlobalQuotaBytes int64          `json:"global_quota_bytes"`
-	ExpireAt         sql.NullString `json:"expire_at"`
-	DeletedAt        sql.NullString `json:"deleted_at"`
-	CreatedAt        string         `json:"created_at"`
-	UpdatedAt        string         `json:"updated_at"`
-	ProxyCount       int64          `json:"proxy_count"`
+	ID               string         `db:"id" json:"id"`
+	Name             string         `db:"name" json:"name"`
+	DisplayName      string         `db:"display_name" json:"display_name"`
+	Status           string         `db:"status" json:"status"`
+	GlobalQuotaBytes int64          `db:"global_quota_bytes" json:"global_quota_bytes"`
+	ExpireAt         sql.NullString `db:"expire_at" json:"expire_at"`
+	DeletedAt        sql.NullString `db:"deleted_at" json:"deleted_at"`
+	CreatedAt        string         `db:"created_at" json:"created_at"`
+	UpdatedAt        string         `db:"updated_at" json:"updated_at"`
+	ProxyCount       int64          `db:"proxy_count" json:"proxy_count"`
 }
 
 func (q *Queries) ListDeletedProxyUsersWithProxyCounts(ctx context.Context) ([]ListDeletedProxyUsersWithProxyCountsRow, error) {
@@ -276,16 +276,16 @@ ORDER BY u.name
 `
 
 type ListProxyUsersWithProxyCountsRow struct {
-	ID               string         `json:"id"`
-	Name             string         `json:"name"`
-	DisplayName      string         `json:"display_name"`
-	Status           string         `json:"status"`
-	GlobalQuotaBytes int64          `json:"global_quota_bytes"`
-	ExpireAt         sql.NullString `json:"expire_at"`
-	DeletedAt        sql.NullString `json:"deleted_at"`
-	CreatedAt        string         `json:"created_at"`
-	UpdatedAt        string         `json:"updated_at"`
-	ProxyCount       int64          `json:"proxy_count"`
+	ID               string         `db:"id" json:"id"`
+	Name             string         `db:"name" json:"name"`
+	DisplayName      string         `db:"display_name" json:"display_name"`
+	Status           string         `db:"status" json:"status"`
+	GlobalQuotaBytes int64          `db:"global_quota_bytes" json:"global_quota_bytes"`
+	ExpireAt         sql.NullString `db:"expire_at" json:"expire_at"`
+	DeletedAt        sql.NullString `db:"deleted_at" json:"deleted_at"`
+	CreatedAt        string         `db:"created_at" json:"created_at"`
+	UpdatedAt        string         `db:"updated_at" json:"updated_at"`
+	ProxyCount       int64          `db:"proxy_count" json:"proxy_count"`
 }
 
 func (q *Queries) ListProxyUsersWithProxyCounts(ctx context.Context) ([]ListProxyUsersWithProxyCountsRow, error) {
@@ -349,8 +349,8 @@ WHERE id = ?2
 `
 
 type SetProxyUserDisplayNameParams struct {
-	DisplayName string `json:"display_name"`
-	ID          string `json:"id"`
+	DisplayName string `db:"display_name" json:"display_name"`
+	ID          string `db:"id" json:"id"`
 }
 
 func (q *Queries) SetProxyUserDisplayName(ctx context.Context, arg SetProxyUserDisplayNameParams) (int64, error) {
@@ -371,8 +371,8 @@ WHERE id = ?2
 `
 
 type SetProxyUserExpireParams struct {
-	ExpireAt sql.NullString `json:"expire_at"`
-	ID       string         `json:"id"`
+	ExpireAt sql.NullString `db:"expire_at" json:"expire_at"`
+	ID       string         `db:"id" json:"id"`
 }
 
 func (q *Queries) SetProxyUserExpire(ctx context.Context, arg SetProxyUserExpireParams) (int64, error) {
@@ -393,8 +393,8 @@ WHERE id = ?2
 `
 
 type SetProxyUserQuotaParams struct {
-	GlobalQuotaBytes int64  `json:"global_quota_bytes"`
-	ID               string `json:"id"`
+	GlobalQuotaBytes int64  `db:"global_quota_bytes" json:"global_quota_bytes"`
+	ID               string `db:"id" json:"id"`
 }
 
 func (q *Queries) SetProxyUserQuota(ctx context.Context, arg SetProxyUserQuotaParams) (int64, error) {
@@ -415,8 +415,8 @@ WHERE id = ?2
 `
 
 type SetProxyUserStatusParams struct {
-	Status string `json:"status"`
-	ID     string `json:"id"`
+	Status string `db:"status" json:"status"`
+	ID     string `db:"id" json:"id"`
 }
 
 func (q *Queries) SetProxyUserStatus(ctx context.Context, arg SetProxyUserStatusParams) (int64, error) {

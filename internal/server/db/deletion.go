@@ -3,7 +3,8 @@ package db
 import (
 	"context"
 	"errors"
-	"sort"
+	"cmp"
+	"slices"
 
 	store "github.com/haoxin/boxfleet/internal/server/store/sqlc"
 )
@@ -190,15 +191,12 @@ func (db *DB) ResourceDeletionImpact(ctx context.Context, kind, resourceID strin
 			add("Path group grant", g.ID+"/"+resourceID, g.Name, "Revoked")
 		}
 	}
-	sort.Slice(result.Items, func(i, j int) bool {
-		a, b := result.Items[i], result.Items[j]
-		if a.Kind != b.Kind {
-			return a.Kind < b.Kind
-		}
-		if a.Name != b.Name {
-			return a.Name < b.Name
-		}
-		return a.ID < b.ID
+	slices.SortFunc(result.Items, func(a, b DeletionImpactItem) int {
+		return cmp.Or(
+			cmp.Compare(a.Kind, b.Kind),
+			cmp.Compare(a.Name, b.Name),
+			cmp.Compare(a.ID, b.ID),
+		)
 	})
 	return result, nil
 }

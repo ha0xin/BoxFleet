@@ -1,7 +1,6 @@
 package api
 
 import (
-	"encoding/json"
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
@@ -67,9 +66,8 @@ func adminListMihomoRewriteTemplatesHandler(store *db.DB) http.HandlerFunc {
 
 func adminCreateMihomoRewriteTemplateHandler(store *db.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		var payload mihomoRewriteTemplateRequest
-		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
-			writeAdminError(w, err)
+		payload, ok := decodeAdminJSON[mihomoRewriteTemplateRequest](w, r)
+		if !ok {
 			return
 		}
 		template, err := store.CreateMihomoRewriteTemplate(r.Context(), db.CreateMihomoRewriteTemplateParams{
@@ -85,9 +83,8 @@ func adminCreateMihomoRewriteTemplateHandler(store *db.DB) http.HandlerFunc {
 
 func adminUpdateMihomoRewriteTemplateHandler(store *db.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		var payload mihomoRewriteTemplateRequest
-		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
-			writeAdminError(w, err)
+		payload, ok := decodeAdminJSON[mihomoRewriteTemplateRequest](w, r)
+		if !ok {
 			return
 		}
 		template, err := store.UpdateMihomoRewriteTemplate(r.Context(), chi.URLParam(r, "template"), db.UpdateMihomoRewriteTemplateParams{
@@ -103,9 +100,8 @@ func adminUpdateMihomoRewriteTemplateHandler(store *db.DB) http.HandlerFunc {
 
 func adminCreateMihomoProfileHandler(store *db.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		var payload createMihomoProfileRequest
-		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
-			writeAdminError(w, err)
+		payload, ok := decodeAdminJSON[createMihomoProfileRequest](w, r)
+		if !ok {
 			return
 		}
 		if err := validateSavedMihomoProfile(r, store, payload.User, payload.Document); err != nil {
@@ -136,9 +132,8 @@ func adminMihomoProfileHandler(store *db.DB) http.HandlerFunc {
 
 func adminUpdateMihomoProfileHandler(store *db.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		var payload updateMihomoProfileRequest
-		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
-			writeAdminError(w, err)
+		payload, ok := decodeAdminJSON[updateMihomoProfileRequest](w, r)
+		if !ok {
 			return
 		}
 		profileID := chi.URLParam(r, "profile")
@@ -162,9 +157,8 @@ func adminUpdateMihomoProfileHandler(store *db.DB) http.HandlerFunc {
 
 func adminPreviewMihomoProfileHandler(store *db.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		var payload mihomoProfilePreviewRequest
-		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
-			writeAdminError(w, err)
+		payload, ok := decodeAdminJSON[mihomoProfilePreviewRequest](w, r)
+		if !ok {
 			return
 		}
 		profile, err := store.GetMihomoProfile(r.Context(), chi.URLParam(r, "profile"))
@@ -172,10 +166,7 @@ func adminPreviewMihomoProfileHandler(store *db.DB) http.HandlerFunc {
 			writeAdminError(w, err)
 			return
 		}
-		document := profile.Document
-		if payload.Document != nil {
-			document = *payload.Document
-		}
+		document := ptrOr(payload.Document, profile.Document)
 		result, err := render.RenderMihomoConfiguration(r.Context(), store, profile.ProxyUserName, document)
 		if err != nil {
 			writeAdminError(w, err)
@@ -211,9 +202,8 @@ func validateSavedMihomoProfile(r *http.Request, store *db.DB, userName string, 
 
 func adminAssignUserMihomoProfileHandler(store *db.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		var payload assignMihomoProfileRequest
-		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
-			writeAdminError(w, err)
+		payload, ok := decodeAdminJSON[assignMihomoProfileRequest](w, r)
+		if !ok {
 			return
 		}
 		userName := chi.URLParam(r, "user")

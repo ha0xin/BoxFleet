@@ -81,7 +81,7 @@ func TestAdminTrafficSeriesReturnsZeroFilledBuckets(t *testing.T) {
 	if len(points) != 3 {
 		t.Fatalf("points = %d, want one per hour in the window", len(points))
 	}
-	if points[0].BucketStart != "2026-07-26T00:00:00Z" {
+	if db.BucketKey(points[0].BucketStart) != "2026-07-26T00:00:00Z" {
 		t.Fatalf("first bucket start = %q", points[0].BucketStart)
 	}
 	if points[0].UplinkRawBytes != 100 || points[0].DownlinkRawBytes != 900 {
@@ -168,7 +168,7 @@ func TestAdminTrafficSeriesEchoesDayBucketOffsets(t *testing.T) {
 	if len(points) != 2 {
 		t.Fatalf("points = %d, want 2 local days", len(points))
 	}
-	if points[0].BucketStart != "2026-07-25T08:00:00Z" {
+	if db.BucketKey(points[0].BucketStart) != "2026-07-25T08:00:00Z" {
 		t.Fatalf("first day bucket = %q, want the UTC instant of local midnight", points[0].BucketStart)
 	}
 	// 00:15Z and 02:30Z on 2026-07-26 are both still 2026-07-25 in UTC-8.
