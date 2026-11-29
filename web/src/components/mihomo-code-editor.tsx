@@ -10,51 +10,57 @@ import YAMLWorker from "./mihomo-yaml.worker?worker";
 
 type RewriteKind = "yaml" | "javascript";
 
-const environment = globalThis as typeof globalThis & {
-  MonacoEnvironment?: { getWorker: (_moduleId: string, label: string) => Worker };
-};
+let monacoConfigured = false;
 
-environment.MonacoEnvironment = {
-  getWorker: (_moduleId, label) => {
-    if (label === "yaml") return new YAMLWorker();
-    if (label === "json") return new JSONWorker();
-    if (label === "javascript" || label === "typescript") return new TSWorker();
-    return new EditorWorker();
-  }
-};
+function ensureMonacoConfigured() {
+  if (monacoConfigured) return;
+  monacoConfigured = true;
 
-const clashPartySchema = {
-  ...mihomoSchema,
-  title: "Mihomo config rewrite (Clash Party semantics)",
-  patternProperties: {
-    "^\\+.+$": { description: "Prepend to an array (Clash Party +key syntax)" },
-    ".+\\+$": { description: "Append to an array (Clash Party key+ syntax)" },
-    ".+!$": { description: "Force-replace a value (Clash Party key! syntax)" }
-  }
-};
+  const environment = globalThis as typeof globalThis & {
+    MonacoEnvironment?: { getWorker: (_moduleId: string, label: string) => Worker };
+  };
 
-configureMonacoYaml(monaco, {
-  enableSchemaRequest: false,
-  validate: true,
-  format: { enable: true },
-  hover: true,
-  completion: true,
-  yamlVersion: "1.2",
-  schemas: [
-    {
-      uri: "boxfleet://schemas/mihomo-rewrite.json",
-      fileMatch: ["**/*.boxfleet-rewrite.yaml"],
-      schema: clashPartySchema as unknown as JSONSchema
+  environment.MonacoEnvironment = {
+    getWorker: (_moduleId, label) => {
+      if (label === "yaml") return new YAMLWorker();
+      if (label === "json") return new JSONWorker();
+      if (label === "javascript" || label === "typescript") return new TSWorker();
+      return new EditorWorker();
     }
-  ]
-});
+  };
 
-const javascriptDefaults = (monaco as unknown as {
-  typescript: { javascriptDefaults: { addExtraLib: (source: string, path: string) => unknown } };
-}).typescript.javascriptDefaults;
+  const clashPartySchema = {
+    ...mihomoSchema,
+    title: "Mihomo config rewrite (Clash Party semantics)",
+    patternProperties: {
+      "^\\+.+$": { description: "Prepend to an array (Clash Party +key syntax)" },
+      ".+\\+$": { description: "Append to an array (Clash Party key+ syntax)" },
+      ".+!$": { description: "Force-replace a value (Clash Party key! syntax)" }
+    }
+  };
 
-javascriptDefaults.addExtraLib(
-  `type MihomoProxy = Record<string, unknown> & { name: string; type: string };
+  configureMonacoYaml(monaco, {
+    enableSchemaRequest: false,
+    validate: true,
+    format: { enable: true },
+    hover: true,
+    completion: true,
+    yamlVersion: "1.2",
+    schemas: [
+      {
+        uri: "boxfleet://schemas/mihomo-rewrite.json",
+        fileMatch: ["**/*.boxfleet-rewrite.yaml"],
+        schema: clashPartySchema as unknown as JSONSchema
+      }
+    ]
+  });
+
+  const javascriptDefaults = (monaco as unknown as {
+    typescript: { javascriptDefaults: { addExtraLib: (source: string, path: string) => unknown } };
+  }).typescript.javascriptDefaults;
+
+  javascriptDefaults.addExtraLib(
+    `type MihomoProxy = Record<string, unknown> & { name: string; type: string };
 interface MihomoConfig {
   proxies?: MihomoProxy[];
   "proxy-groups"?: Array<Record<string, unknown> & { name: string; type: string }>;
@@ -63,8 +69,9 @@ interface MihomoConfig {
 }
 /** Return the rewritten config synchronously. Node APIs and async results are unavailable. */
 declare function main(config: MihomoConfig): MihomoConfig;`,
-  "boxfleet://types/mihomo-rewrite.d.ts"
-);
+    "boxfleet://types/mihomo-rewrite.d.ts"
+  );
+}
 
 const editorOptions: monaco.editor.IStandaloneEditorConstructionOptions = {
   automaticLayout: true,
@@ -104,6 +111,7 @@ export function MihomoCodeEditor({
 
   useEffect(() => {
     if (!hostRef.current) return;
+    ensureMonacoConfigured();
     const uri = monaco.Uri.parse(
       kind === "yaml" ? `file:///rewrite-${crypto.randomUUID()}.boxfleet-rewrite.yaml` : `file:///rewrite-${crypto.randomUUID()}.js`
     );

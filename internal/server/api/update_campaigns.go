@@ -70,65 +70,8 @@ func (c *updateCampaignController) reconcile(ctx context.Context, campaignID str
 		if detail.Campaign.Status == "paused" || detail.Campaign.Status == "succeeded" || detail.Campaign.Status == "cancelled" {
 			return detail, nil
 		}
-		for _, member := range detail.Members {
-			if member.Status == "skipped" || member.Status == "succeeded" {
-				continue
-			}
-			_, nodeErr := c.store.GetNode(ctx, member.NodeID)
-			if errors.Is(nodeErr, sql.ErrNoRows) {
-				if member.OperationID != "" && (member.Status == "queued" || member.Status == "running") {
-					if _, err := c.store.RequestNodeOperationCancel(ctx, member.OperationID); err != nil && !errors.Is(err, sql.ErrNoRows) {
-						return db.NodeUpdateCampaignDetail{}, err
-					}
-				}
-				if err := c.store.UpdateNodeUpdateCampaignMemberState(ctx, campaignID, member.NodeID, "skipped", "node was deleted"); err != nil {
-					return db.NodeUpdateCampaignDetail{}, err
-				}
-				continue
-			}
-			if nodeErr != nil {
-				return db.NodeUpdateCampaignDetail{}, nodeErr
-			}
-			if member.OperationID == "" {
-				continue
-			}
-			operation, err := c.store.GetNodeOperation(ctx, member.OperationID)
-			if err != nil {
-				return db.NodeUpdateCampaignDetail{}, err
-			}
-			status := operation.Status
-			if status == "queued" {
-				requested, parseErr := time.Parse(time.RFC3339Nano, operation.RequestedAt)
-				if parseErr == nil && c.now().Sub(requested) >= updateQueueTimeout {
-					operation, err = c.store.CancelUnclaimedNodeOperation(ctx, operation.ID)
-					if err != nil {
-						return db.NodeUpdateCampaignDetail{}, err
-					}
-					// A claim can race with cancellation; never skip an operation
-					// that has started executing on the node.
-					if operation.Status == "cancelled" {
-						if err := c.store.UpdateNodeUpdateCampaignMemberState(ctx, campaignID, member.NodeID, "skipped", "node did not claim the update within 10 minutes"); err != nil {
-							return db.NodeUpdateCampaignDetail{}, err
-						}
-						continue
-					}
-					status = operation.Status
-				}
-			}
-			if status == "expired" {
-				if operation.Attempt == 0 {
-					if err := c.store.UpdateNodeUpdateCampaignMemberState(ctx, campaignID, member.NodeID, "skipped", operation.Error); err != nil {
-						return db.NodeUpdateCampaignDetail{}, err
-					}
-					continue
-				}
-				status = "failed"
-			}
-			if member.Status != status || member.Error != operation.Error {
-				if err := c.store.UpdateNodeUpdateCampaignMemberState(ctx, campaignID, member.NodeID, status, operation.Error); err != nil {
-					return db.NodeUpdateCampaignDetail{}, err
-				}
-			}
+		if err := c.syncCampaignMembers(ctx, campaignID, detail.Members); err != nil {
+			return db.NodeUpdateCampaignDetail{}, err
 		}
 		detail, err = c.store.GetNodeUpdateCampaign(ctx, campaignID)
 		if err != nil {
@@ -142,91 +85,29 @@ func (c *updateCampaignController) reconcile(ctx context.Context, campaignID str
 		}
 
 		current := detail.Campaign.CurrentBatch
-		var currentMembers []db.NodeUpdateCampaignMember
-		for _, member := range detail.Members {
-			if member.BatchNumber == current {
-				currentMembers = append(currentMembers, member)
-			}
-		}
+		currentMembers := campaignBatchMembers(detail.Members, current)
 		if len(currentMembers) == 0 {
 			return db.NodeUpdateCampaignDetail{}, errors.New("campaign current batch has no members")
 		}
-		for _, member := range currentMembers {
-			if member.Status == "failed" || member.Status == "cancelled" {
-				message := fmt.Sprintf("batch %d paused after %s failed: %s", current, member.NodeName, member.Error)
-				if err := c.store.UpdateNodeUpdateCampaignState(ctx, campaignID, "paused", current, message); err != nil {
-					return db.NodeUpdateCampaignDetail{}, err
-				}
-				return c.store.GetNodeUpdateCampaign(ctx, campaignID)
-			}
-		}
-
-		createdAny := false
-		waiting := false
-		for _, member := range currentMembers {
-			if member.Status != "pending" || member.OperationID != "" {
-				continue
-			}
-			deadline, _ := time.Parse(time.RFC3339Nano, campaignQueueDeadline(detail.Campaign.UpdatedAt))
-			if !c.now().Before(deadline) {
-				if err := c.store.UpdateNodeUpdateCampaignMemberState(ctx, campaignID, member.NodeID, "skipped", "update queue timed out before dispatch"); err != nil {
-					return db.NodeUpdateCampaignDetail{}, err
-				}
-				createdAny = true
-				continue
-			}
-			node, err := c.store.GetNode(ctx, member.NodeID)
-			if errors.Is(err, sql.ErrNoRows) || (err == nil && node.Status == "disabled") {
-				if err := c.store.UpdateNodeUpdateCampaignMemberState(ctx, campaignID, member.NodeID, "skipped", "node is deleted or disabled"); err != nil {
-					return db.NodeUpdateCampaignDetail{}, err
-				}
-				createdAny = true
-				continue
-			}
-			if err != nil {
+		if failed := firstFailedBatchMember(currentMembers); failed != nil {
+			message := fmt.Sprintf("batch %d paused after %s failed: %s", current, failed.NodeName, failed.Error)
+			if err := c.store.UpdateNodeUpdateCampaignState(ctx, campaignID, "paused", current, message); err != nil {
 				return db.NodeUpdateCampaignDetail{}, err
 			}
-			operation, created, err := c.store.CreateNodeOperation(ctx, db.CreateNodeOperationParams{
-				NodeName: member.NodeID, Kind: member.Kind, Payload: member.Payload,
-				IdempotencyKey: "campaign:" + campaignID + ":" + member.NodeID,
-				RequestedBy:    "update-campaign:" + campaignID,
-				ExpiresAt:      campaignQueueDeadline(detail.Campaign.UpdatedAt),
-			})
-			if errors.Is(err, db.ErrActiveNodeOperation) {
-				waiting = true
-				continue
-			}
-			if err != nil {
-				return db.NodeUpdateCampaignDetail{}, err
-			}
-			if err := c.store.AttachNodeUpdateCampaignOperation(ctx, campaignID, member.NodeID, operation.ID, operation.Status); err != nil {
-				return db.NodeUpdateCampaignDetail{}, err
-			}
-			if created {
-				c.notifier.notify(member.NodeName)
-			}
-			createdAny = true
-		}
-		if createdAny || waiting {
 			return c.store.GetNodeUpdateCampaign(ctx, campaignID)
 		}
 
-		allCompleted := true
-		for _, member := range currentMembers {
-			if member.Status != "succeeded" && member.Status != "skipped" {
-				allCompleted = false
-				break
-			}
+		progressed, err := c.dispatchBatchMembers(ctx, detail.Campaign, currentMembers)
+		if err != nil {
+			return db.NodeUpdateCampaignDetail{}, err
 		}
-		if !allCompleted {
+		if progressed {
+			return c.store.GetNodeUpdateCampaign(ctx, campaignID)
+		}
+		if !allBatchMembersCompleted(currentMembers) {
 			return detail, nil
 		}
-		nextBatch := int64(-1)
-		for _, member := range detail.Members {
-			if member.Status == "pending" && member.BatchNumber > current && (nextBatch < 0 || member.BatchNumber < nextBatch) {
-				nextBatch = member.BatchNumber
-			}
-		}
+		nextBatch := nextPendingBatch(detail.Members, current)
 		if nextBatch < 0 {
 			if err := c.store.UpdateNodeUpdateCampaignState(ctx, campaignID, "succeeded", current, ""); err != nil {
 				return db.NodeUpdateCampaignDetail{}, err
@@ -240,18 +121,178 @@ func (c *updateCampaignController) reconcile(ctx context.Context, campaignID str
 	return c.store.GetNodeUpdateCampaign(ctx, campaignID)
 }
 
-func campaignQueueDeadline(batchStartedAt string) string {
+func (c *updateCampaignController) syncCampaignMembers(ctx context.Context, campaignID string, members []db.NodeUpdateCampaignMember) error {
+	for _, member := range members {
+		if member.Status == "skipped" || member.Status == "succeeded" {
+			continue
+		}
+		_, nodeErr := c.store.GetNode(ctx, member.NodeID)
+		if errors.Is(nodeErr, sql.ErrNoRows) {
+			if member.OperationID != "" && (member.Status == "queued" || member.Status == "running") {
+				if _, err := c.store.RequestNodeOperationCancel(ctx, member.OperationID); err != nil && !errors.Is(err, sql.ErrNoRows) {
+					return err
+				}
+			}
+			if err := c.store.UpdateNodeUpdateCampaignMemberState(ctx, campaignID, member.NodeID, "skipped", "node was deleted"); err != nil {
+				return err
+			}
+			continue
+		}
+		if nodeErr != nil {
+			return nodeErr
+		}
+		if member.OperationID == "" {
+			continue
+		}
+		operation, err := c.store.GetNodeOperation(ctx, member.OperationID)
+		if err != nil {
+			return err
+		}
+		status := operation.Status
+		if status == "queued" {
+			requested, parseErr := time.Parse(time.RFC3339Nano, operation.RequestedAt)
+			if parseErr == nil && c.now().Sub(requested) >= updateQueueTimeout {
+				operation, err = c.store.CancelUnclaimedNodeOperation(ctx, operation.ID)
+				if err != nil {
+					return err
+				}
+				// A claim can race with cancellation; never skip an operation
+				// that has started executing on the node.
+				if operation.Status == "cancelled" {
+					if err := c.store.UpdateNodeUpdateCampaignMemberState(ctx, campaignID, member.NodeID, "skipped", "node did not claim the update within 10 minutes"); err != nil {
+						return err
+					}
+					continue
+				}
+				status = operation.Status
+			}
+		}
+		if status == "expired" {
+			if operation.Attempt == 0 {
+				if err := c.store.UpdateNodeUpdateCampaignMemberState(ctx, campaignID, member.NodeID, "skipped", operation.Error); err != nil {
+					return err
+				}
+				continue
+			}
+			status = "failed"
+		}
+		if member.Status != status || member.Error != operation.Error {
+			if err := c.store.UpdateNodeUpdateCampaignMemberState(ctx, campaignID, member.NodeID, status, operation.Error); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func (c *updateCampaignController) dispatchBatchMembers(ctx context.Context, campaign db.NodeUpdateCampaign, currentMembers []db.NodeUpdateCampaignMember) (bool, error) {
+	deadline := c.campaignQueueDeadlineTime(campaign.UpdatedAt)
+	expiresAt := deadline.Format(time.RFC3339Nano)
+	createdAny := false
+	waiting := false
+	for _, member := range currentMembers {
+		if member.Status != "pending" || member.OperationID != "" {
+			continue
+		}
+		if !c.now().Before(deadline) {
+			if err := c.store.UpdateNodeUpdateCampaignMemberState(ctx, campaign.ID, member.NodeID, "skipped", "update queue timed out before dispatch"); err != nil {
+				return false, err
+			}
+			createdAny = true
+			continue
+		}
+		node, err := c.store.GetNode(ctx, member.NodeID)
+		if errors.Is(err, sql.ErrNoRows) || (err == nil && node.Status == "disabled") {
+			if err := c.store.UpdateNodeUpdateCampaignMemberState(ctx, campaign.ID, member.NodeID, "skipped", "node is deleted or disabled"); err != nil {
+				return false, err
+			}
+			createdAny = true
+			continue
+		}
+		if err != nil {
+			return false, err
+		}
+		operation, created, err := c.store.CreateNodeOperation(ctx, db.CreateNodeOperationParams{
+			NodeName: member.NodeID, Kind: member.Kind, Payload: member.Payload,
+			IdempotencyKey: "campaign:" + campaign.ID + ":" + member.NodeID,
+			RequestedBy:    "update-campaign:" + campaign.ID,
+			ExpiresAt:      expiresAt,
+		})
+		if errors.Is(err, db.ErrActiveNodeOperation) {
+			waiting = true
+			continue
+		}
+		if err != nil {
+			return false, err
+		}
+		if err := c.store.AttachNodeUpdateCampaignOperation(ctx, campaign.ID, member.NodeID, operation.ID, operation.Status); err != nil {
+			return false, err
+		}
+		if created {
+			c.notifier.notify(member.NodeName)
+		}
+		createdAny = true
+	}
+	return createdAny || waiting, nil
+}
+
+func campaignBatchMembers(members []db.NodeUpdateCampaignMember, batch int64) []db.NodeUpdateCampaignMember {
+	var out []db.NodeUpdateCampaignMember
+	for _, member := range members {
+		if member.BatchNumber == batch {
+			out = append(out, member)
+		}
+	}
+	return out
+}
+
+func firstFailedBatchMember(members []db.NodeUpdateCampaignMember) *db.NodeUpdateCampaignMember {
+	for i := range members {
+		if members[i].Status == "failed" || members[i].Status == "cancelled" {
+			return &members[i]
+		}
+	}
+	return nil
+}
+
+func allBatchMembersCompleted(members []db.NodeUpdateCampaignMember) bool {
+	for _, member := range members {
+		if member.Status != "succeeded" && member.Status != "skipped" {
+			return false
+		}
+	}
+	return true
+}
+
+func nextPendingBatch(members []db.NodeUpdateCampaignMember, current int64) int64 {
+	nextBatch := int64(-1)
+	for _, member := range members {
+		if member.Status == "pending" && member.BatchNumber > current && (nextBatch < 0 || member.BatchNumber < nextBatch) {
+			nextBatch = member.BatchNumber
+		}
+	}
+	return nextBatch
+}
+
+func (c *updateCampaignController) campaignQueueDeadlineTime(batchStartedAt string) time.Time {
 	started, err := time.Parse(time.RFC3339Nano, batchStartedAt)
 	if err != nil {
-		started = time.Now().UTC()
+		started = c.now().UTC()
 	}
-	return started.Add(updateQueueTimeout).UTC().Format(time.RFC3339Nano)
+	return started.Add(updateQueueTimeout).UTC()
 }
 
 func (c *updateCampaignController) reconcileForOperation(ctx context.Context, operationID string) {
 	campaignID, found, err := c.store.GetNodeUpdateCampaignIDByOperation(ctx, operationID)
-	if err == nil && found {
-		_, _ = c.reconcile(ctx, campaignID)
+	if err != nil {
+		log.Warn().Err(err).Str("operation_id", operationID).Msg("lookup update campaign for operation failed")
+		return
+	}
+	if !found {
+		return
+	}
+	if _, err := c.reconcile(ctx, campaignID); err != nil {
+		log.Warn().Err(err).Str("campaign_id", campaignID).Str("operation_id", operationID).Msg("reconcile update campaign failed")
 	}
 }
 

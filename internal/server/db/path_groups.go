@@ -187,11 +187,11 @@ func (db *DB) ChangePathGroup(ctx context.Context, change PathGroupChange, previ
 			return ErrPathGroupConflict
 		}
 		impact = PathGroupImpact{PreviewToken: token, GroupID: change.GroupID, Users: []PathGroupUserImpact{}, NodeIDs: []string{}}
-		users := map[string]bool{}
 		grants, e := tx.q.ListPathGroupGrants(ctx)
 		if e != nil {
 			return e
 		}
+		users := map[string]bool{}
 		for _, g := range grants {
 			if g.GroupID == change.GroupID {
 				users[g.ProxyUserID] = true
@@ -208,7 +208,7 @@ func (db *DB) ChangePathGroup(ctx context.Context, change PathGroupChange, previ
 		if len(users) > MaxPathGroupUsers {
 			return fmt.Errorf("group changes are limited to %d affected users", MaxPathGroupUsers)
 		}
-		before := map[string][]string{}
+		before := make(map[string][]string, len(users))
 		for u := range users {
 			ids, e := tx.q.ListUserDesiredPathIDs(ctx, u)
 			if e != nil {
@@ -218,115 +218,15 @@ func (db *DB) ChangePathGroup(ctx context.Context, change PathGroupChange, previ
 		}
 		switch change.Operation {
 		case "save":
-			name := strings.TrimSpace(change.Name)
-			if name == "" || len(name) > 100 || len(change.Description) > 2000 {
-				return fmt.Errorf("group name must contain 1–100 bytes; description at most 2000 bytes")
-			}
-			if len(change.PathIDs) > MaxPathGroupMembers {
-				return fmt.Errorf("group may contain at most %d Paths", MaxPathGroupMembers)
-			}
-			if len(change.PathIDs)*len(users) > MaxPathGroupAccesses {
-				return fmt.Errorf("group expansion may contain at most %d user/Path pairs", MaxPathGroupAccesses)
-			}
-			seen := map[string]bool{}
-			for _, pid := range change.PathIDs {
-				if seen[pid] {
-					return fmt.Errorf("duplicate Path %q", pid)
-				}
-				seen[pid] = true
-				p, e := tx.GetPath(ctx, pid)
-				if e != nil {
-					return e
-				}
-				if p.Visibility != PathVisibilitySelectable {
-					return fmt.Errorf("Path %q is dependency-only", p.Name)
-				}
-				ep, e := tx.GetEndpoint(ctx, p.EndpointID)
-				if e != nil {
-					return e
-				}
-				if _, _, e = tx.ResolveEndpoint(ctx, ep); e != nil {
-					return e
-				}
-			}
-			if change.GroupID == "" {
-				gid, e := id.New("pgrp")
-				if e != nil {
-					return e
-				}
-				change.GroupID = gid
-				impact.GroupID = gid
-				e = tx.q.CreatePathGroup(ctx, store.CreatePathGroupParams{ID: gid, Name: name, Description: strings.TrimSpace(change.Description), Enabled: boolToInt64(change.Enabled)})
-				if e != nil {
-					return e
-				}
-			} else {
-				n, e := tx.q.UpdatePathGroup(ctx, store.UpdatePathGroupParams{ID: change.GroupID, Name: name, Description: strings.TrimSpace(change.Description), Enabled: boolToInt64(change.Enabled), Revision: change.Revision})
-				if e != nil {
-					return e
-				}
-				if n != 1 {
-					return ErrPathGroupConflict
-				}
-			}
-			if e = tx.q.DeletePathGroupMembers(ctx, change.GroupID); e != nil {
+			if e := tx.applySavePathGroupTx(ctx, &change, &impact, len(users)); e != nil {
 				return e
-			}
-			for i, p := range change.PathIDs {
-				if e = tx.q.AddPathGroupMember(ctx, store.AddPathGroupMemberParams{GroupID: change.GroupID, PathID: p, SortOrder: int64(i)}); e != nil {
-					return e
-				}
 			}
 		case "delete":
-			g, e := tx.q.GetPathGroup(ctx, change.GroupID)
-			if e != nil {
-				return e
-			}
-			if g.Revision != change.Revision {
-				return ErrPathGroupConflict
-			}
-			if _, e = tx.q.ArchivePathGroup(ctx, change.GroupID); e != nil {
+			if e := tx.applyDeletePathGroupTx(ctx, change); e != nil {
 				return e
 			}
 		case "grant", "revoke":
-			if change.UserID == "" {
-				return fmt.Errorf("user_id is required")
-			}
-			if _, e = tx.q.GetPathGroup(ctx, change.GroupID); e != nil {
-				return e
-			}
-			if change.Operation == "grant" {
-				// Limit fanout before accepting another member of a large group.
-				count := 0
-				for _, g := range grants {
-					if g.GroupID == change.GroupID {
-						count++
-					}
-				}
-				if count >= MaxPathGroupUsers && !groupGranted(grants, change.UserID, change.GroupID) {
-					return fmt.Errorf("group may have at most %d users", MaxPathGroupUsers)
-				}
-				if !groupGranted(grants, change.UserID, change.GroupID) {
-					count++
-				}
-				members, e := tx.q.ListPathGroupMembers(ctx)
-				if e != nil {
-					return e
-				}
-				memberCount := 0
-				for _, m := range members {
-					if m.GroupID == change.GroupID {
-						memberCount++
-					}
-				}
-				if count*memberCount > MaxPathGroupAccesses {
-					return fmt.Errorf("group expansion may contain at most %d user/Path pairs", MaxPathGroupAccesses)
-				}
-				e = tx.q.GrantUserPathGroup(ctx, store.GrantUserPathGroupParams{ProxyUserID: change.UserID, GroupID: change.GroupID})
-			} else {
-				e = tx.q.RevokeUserPathGroup(ctx, store.RevokeUserPathGroupParams{ProxyUserID: change.UserID, GroupID: change.GroupID})
-			}
-			if e != nil {
+			if e := tx.applyPathGroupGrantTx(ctx, change, grants); e != nil {
 				return e
 			}
 			// A user's grant does not change other users' effective permissions.
@@ -334,87 +234,221 @@ func (db *DB) ChangePathGroup(ctx context.Context, change PathGroupChange, previ
 		default:
 			return fmt.Errorf("unsupported group operation %q", change.Operation)
 		}
-		ordered := make([]string, 0, len(users))
-		for u := range users {
-			ordered = append(ordered, u)
+		if e := tx.reconcilePathGroupImpactTx(ctx, users, before, &impact); e != nil {
+			return e
 		}
-		sort.Strings(ordered)
-		nodes := map[string]bool{}
-		for _, uid := range ordered {
-			if e = tx.reconcilePathGrants(ctx, uid); e != nil {
-				return e
-			}
-			user, e := tx.GetProxyUser(ctx, uid)
-			if e != nil {
-				return e
-			}
-			after, e := tx.q.ListUserDesiredPathIDs(ctx, uid)
-			if e != nil {
-				return e
-			}
-			u := PathGroupUserImpact{UserID: uid, UserName: user.Name, Added: []string{}, Removed: []string{}, Retained: []string{}}
-			for _, p := range after {
-				if containsID(before[uid], p) {
-					u.Retained = append(u.Retained, p)
-				} else {
-					u.Added = append(u.Added, p)
-				}
-			}
-			for _, p := range before[uid] {
-				if !containsID(after, p) {
-					u.Removed = append(u.Removed, p)
-				}
-			}
-			for _, pid := range append(append([]string{}, u.Added...), u.Removed...) {
-				visited := map[string]bool{}
-				for pid != "" && !visited[pid] {
-					visited[pid] = true
-					p, e := tx.GetPath(ctx, pid)
-					if e != nil {
-						return e
-					}
-					ep, e := tx.GetEndpoint(ctx, p.EndpointID)
-					if e != nil {
-						return e
-					}
-					proxy, e := tx.GetProxyByID(ctx, ep.ProxyID)
-					if e != nil {
-						return e
-					}
-					nodes[proxy.NodeID] = true
-					pid = p.DialerPathID.String
-				}
-			}
-			impact.Users = append(impact.Users, u)
-		}
-		for n := range nodes {
-			impact.NodeIDs = append(impact.NodeIDs, n)
-		}
-		sort.Strings(impact.NodeIDs)
 		if preview {
 			return errPathGroupPreview
 		}
-		change.PreviewToken = ""
-		changeJSON, e := json.Marshal(change)
-		if e != nil {
-			return e
-		}
-		auditImpact := impact
-		auditImpact.PreviewToken = ""
-		impactJSON, e := json.Marshal(auditImpact)
-		if e != nil {
-			return e
-		}
-		eventID, e := id.New("gchange")
-		if e != nil {
-			return e
-		}
-		return tx.q.RecordPathGroupChange(ctx, store.RecordPathGroupChangeParams{ID: eventID, GroupID: impact.GroupID, ChangeJson: string(changeJSON), ImpactJson: string(impactJSON)})
+		return tx.recordPathGroupChangeTx(ctx, change, impact)
 	})
 	if errors.Is(err, errPathGroupPreview) {
 		err = nil
 	}
 	return
+}
+
+func (tx *DB) applySavePathGroupTx(ctx context.Context, change *PathGroupChange, impact *PathGroupImpact, affectedUserCount int) error {
+	name := strings.TrimSpace(change.Name)
+	if name == "" || len(name) > 100 || len(change.Description) > 2000 {
+		return fmt.Errorf("group name must contain 1–100 bytes; description at most 2000 bytes")
+	}
+	if len(change.PathIDs) > MaxPathGroupMembers {
+		return fmt.Errorf("group may contain at most %d Paths", MaxPathGroupMembers)
+	}
+	if len(change.PathIDs)*affectedUserCount > MaxPathGroupAccesses {
+		return fmt.Errorf("group expansion may contain at most %d user/Path pairs", MaxPathGroupAccesses)
+	}
+	seen := make(map[string]bool, len(change.PathIDs))
+	for _, pid := range change.PathIDs {
+		if seen[pid] {
+			return fmt.Errorf("duplicate Path %q", pid)
+		}
+		seen[pid] = true
+		p, err := tx.GetPath(ctx, pid)
+		if err != nil {
+			return err
+		}
+		if p.Visibility != PathVisibilitySelectable {
+			return fmt.Errorf("Path %q is dependency-only", p.Name)
+		}
+		ep, err := tx.GetEndpoint(ctx, p.EndpointID)
+		if err != nil {
+			return err
+		}
+		if _, _, err = tx.ResolveEndpoint(ctx, ep); err != nil {
+			return err
+		}
+	}
+	if change.GroupID == "" {
+		gid, err := id.New("pgrp")
+		if err != nil {
+			return err
+		}
+		change.GroupID = gid
+		impact.GroupID = gid
+		if err := tx.q.CreatePathGroup(ctx, store.CreatePathGroupParams{
+			ID: gid, Name: name, Description: strings.TrimSpace(change.Description), Enabled: boolToInt64(change.Enabled),
+		}); err != nil {
+			return err
+		}
+	} else {
+		n, err := tx.q.UpdatePathGroup(ctx, store.UpdatePathGroupParams{
+			ID: change.GroupID, Name: name, Description: strings.TrimSpace(change.Description), Enabled: boolToInt64(change.Enabled), Revision: change.Revision,
+		})
+		if err != nil {
+			return err
+		}
+		if n != 1 {
+			return ErrPathGroupConflict
+		}
+	}
+	if err := tx.q.DeletePathGroupMembers(ctx, change.GroupID); err != nil {
+		return err
+	}
+	for i, p := range change.PathIDs {
+		if err := tx.q.AddPathGroupMember(ctx, store.AddPathGroupMemberParams{GroupID: change.GroupID, PathID: p, SortOrder: int64(i)}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (tx *DB) applyDeletePathGroupTx(ctx context.Context, change PathGroupChange) error {
+	g, err := tx.q.GetPathGroup(ctx, change.GroupID)
+	if err != nil {
+		return err
+	}
+	if g.Revision != change.Revision {
+		return ErrPathGroupConflict
+	}
+	_, err = tx.q.ArchivePathGroup(ctx, change.GroupID)
+	return err
+}
+
+func (tx *DB) applyPathGroupGrantTx(ctx context.Context, change PathGroupChange, grants []store.UserPathGroupGrant) error {
+	if change.UserID == "" {
+		return fmt.Errorf("user_id is required")
+	}
+	if _, err := tx.q.GetPathGroup(ctx, change.GroupID); err != nil {
+		return err
+	}
+	if change.Operation == "revoke" {
+		return tx.q.RevokeUserPathGroup(ctx, store.RevokeUserPathGroupParams{ProxyUserID: change.UserID, GroupID: change.GroupID})
+	}
+	// Limit fanout before accepting another member of a large group.
+	count := 0
+	for _, g := range grants {
+		if g.GroupID == change.GroupID {
+			count++
+		}
+	}
+	alreadyGranted := groupGranted(grants, change.UserID, change.GroupID)
+	if count >= MaxPathGroupUsers && !alreadyGranted {
+		return fmt.Errorf("group may have at most %d users", MaxPathGroupUsers)
+	}
+	if !alreadyGranted {
+		count++
+	}
+	members, err := tx.q.ListPathGroupMembers(ctx)
+	if err != nil {
+		return err
+	}
+	memberCount := 0
+	for _, m := range members {
+		if m.GroupID == change.GroupID {
+			memberCount++
+		}
+	}
+	if count*memberCount > MaxPathGroupAccesses {
+		return fmt.Errorf("group expansion may contain at most %d user/Path pairs", MaxPathGroupAccesses)
+	}
+	return tx.q.GrantUserPathGroup(ctx, store.GrantUserPathGroupParams{ProxyUserID: change.UserID, GroupID: change.GroupID})
+}
+
+func (tx *DB) reconcilePathGroupImpactTx(ctx context.Context, users map[string]bool, before map[string][]string, impact *PathGroupImpact) error {
+	ordered := make([]string, 0, len(users))
+	for u := range users {
+		ordered = append(ordered, u)
+	}
+	sort.Strings(ordered)
+	nodes := map[string]bool{}
+	for _, uid := range ordered {
+		if err := tx.reconcilePathGrants(ctx, uid); err != nil {
+			return err
+		}
+		user, err := tx.GetProxyUser(ctx, uid)
+		if err != nil {
+			return err
+		}
+		after, err := tx.q.ListUserDesiredPathIDs(ctx, uid)
+		if err != nil {
+			return err
+		}
+		u := PathGroupUserImpact{UserID: uid, UserName: user.Name, Added: []string{}, Removed: []string{}, Retained: []string{}}
+		for _, p := range after {
+			if containsID(before[uid], p) {
+				u.Retained = append(u.Retained, p)
+			} else {
+				u.Added = append(u.Added, p)
+			}
+		}
+		for _, p := range before[uid] {
+			if !containsID(after, p) {
+				u.Removed = append(u.Removed, p)
+			}
+		}
+		changedPaths := make([]string, 0, len(u.Added)+len(u.Removed))
+		changedPaths = append(changedPaths, u.Added...)
+		changedPaths = append(changedPaths, u.Removed...)
+		for _, pid := range changedPaths {
+			visited := map[string]bool{}
+			for pid != "" && !visited[pid] {
+				visited[pid] = true
+				p, err := tx.GetPath(ctx, pid)
+				if err != nil {
+					return err
+				}
+				ep, err := tx.GetEndpoint(ctx, p.EndpointID)
+				if err != nil {
+					return err
+				}
+				proxy, err := tx.GetProxyByID(ctx, ep.ProxyID)
+				if err != nil {
+					return err
+				}
+				nodes[proxy.NodeID] = true
+				pid = p.DialerPathID.String
+			}
+		}
+		impact.Users = append(impact.Users, u)
+	}
+	for n := range nodes {
+		impact.NodeIDs = append(impact.NodeIDs, n)
+	}
+	sort.Strings(impact.NodeIDs)
+	return nil
+}
+
+func (tx *DB) recordPathGroupChangeTx(ctx context.Context, change PathGroupChange, impact PathGroupImpact) error {
+	change.PreviewToken = ""
+	changeJSON, err := json.Marshal(change)
+	if err != nil {
+		return err
+	}
+	auditImpact := impact
+	auditImpact.PreviewToken = ""
+	impactJSON, err := json.Marshal(auditImpact)
+	if err != nil {
+		return err
+	}
+	eventID, err := id.New("gchange")
+	if err != nil {
+		return err
+	}
+	return tx.q.RecordPathGroupChange(ctx, store.RecordPathGroupChangeParams{
+		ID: eventID, GroupID: impact.GroupID, ChangeJson: string(changeJSON), ImpactJson: string(impactJSON),
+	})
 }
 
 func groupGranted(grants []store.UserPathGroupGrant, user, group string) bool {

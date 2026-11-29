@@ -23,37 +23,13 @@ type DeletionImpact struct {
 // Resolve public names once, then inspect dependencies by immutable identity.
 func (db *DB) ResourceDeletionImpact(ctx context.Context, kind, resourceID string) (DeletionImpact, error) {
 	result := DeletionImpact{Items: []DeletionImpactItem{}}
-	switch kind {
-	case "node":
-		node, err := db.GetNode(ctx, resourceID)
-		if err != nil {
-			return result, err
-		}
-		resourceID = node.ID
-	case "proxy":
-		proxy, err := db.GetProxyByID(ctx, resourceID)
-		if err != nil {
-			return result, err
-		}
-		resourceID = proxy.ID
-	case "user":
-		user, err := db.GetProxyUser(ctx, resourceID)
-		if err != nil {
-			return result, err
-		}
-		resourceID = user.ID
-	case "path":
-		path, err := db.GetPath(ctx, resourceID)
-		if err != nil {
-			return result, err
-		}
-		resourceID = path.ID
-		if path.Managed {
-			result.Blocked = "Managed paths must be removed through their proxy."
-		}
-	default:
-		return result, errors.New("unsupported resource kind")
+	resolvedID, blocked, err := db.resolveDeletionTarget(ctx, kind, resourceID)
+	if err != nil {
+		return result, err
 	}
+	resourceID = resolvedID
+	result.Blocked = blocked
+
 	proxies, err := db.q.ListDeletionProxies(ctx)
 	if err != nil {
 		return result, err
@@ -90,45 +66,14 @@ func (db *DB) ResourceDeletionImpact(ctx context.Context, kind, resourceID strin
 		endpointProxy[e.ID] = e.ProxyID
 		endpointEnabled[e.ID] = e.Enabled == 1
 	}
-	byID := map[string]store.Path{}
-	affected := map[string]bool{}
-	labels := map[string]string{}
-	for _, p := range paths {
-		byID[p.ID] = p
-		labels[p.ID] = p.DisplayName
-		if labels[p.ID] == "" {
-			labels[p.ID] = proxyNames[endpointProxy[p.EndpointID]] + " / " + p.Name
-		}
-		if targets[endpointProxy[p.EndpointID]] || kind == "path" && p.ID == resourceID {
-			affected[p.ID] = true
-		}
-	}
-	for {
-		changed := false
-		for _, p := range paths {
-			if p.DialerPathID.Valid && affected[p.DialerPathID.String] && !affected[p.ID] {
-				affected[p.ID] = true
-				changed = true
-			}
-		}
-		if !changed {
-			break
-		}
-	}
+	byID, labels, affected := collectAffectedPaths(paths, kind, resourceID, targets, endpointProxy, proxyNames)
+
 	add := func(kind, id, name, effect string) {
 		result.Items = append(result.Items, DeletionImpactItem{Kind: kind, ID: id, Name: name, Effect: effect})
 	}
-	hostNames := map[string]string{}
-	for _, p := range proxies {
-		if targets[p.ID] {
-			n, err := db.GetNode(ctx, p.NodeID)
-			if err != nil {
-				return result, err
-			}
-			for _, h := range n.Hosts {
-				hostNames[h.ID] = h.Host
-			}
-		}
+	hostNames, err := db.collectTargetHostNames(ctx, proxies, targets)
+	if err != nil {
+		return result, err
 	}
 	bindings, err := db.q.ListUserNodeBindings(ctx)
 	if err != nil {
@@ -151,8 +96,6 @@ func (db *DB) ResourceDeletionImpact(ctx context.Context, kind, resourceID strin
 		for _, token := range tokens {
 			add("Agent token", token.ID, token.NodeName+" agent", "Revoked")
 		}
-	}
-	if kind == "node" {
 		for _, p := range proxies {
 			if targets[p.ID] {
 				add("Proxy", p.ID, p.Name, "Archived")
@@ -161,9 +104,9 @@ func (db *DB) ResourceDeletionImpact(ctx context.Context, kind, resourceID strin
 	}
 	for _, e := range endpoints {
 		if targets[e.ProxyID] && e.Enabled == 1 {
-			name := proxyNames[e.ProxyID] + " @ " + hostNames[e.HostID]
-			if name == "" {
-				name = proxyNames[e.ProxyID]
+			name := proxyNames[e.ProxyID]
+			if host := hostNames[e.HostID]; host != "" {
+				name += " @ " + host
 			}
 			add("Endpoint", e.ID, name, "Disabled")
 		}
@@ -258,6 +201,95 @@ func (db *DB) ResourceDeletionImpact(ctx context.Context, kind, resourceID strin
 		return a.ID < b.ID
 	})
 	return result, nil
+}
+
+func (db *DB) resolveDeletionTarget(ctx context.Context, kind, resourceID string) (string, string, error) {
+	switch kind {
+	case "node":
+		node, err := db.GetNode(ctx, resourceID)
+		if err != nil {
+			return "", "", err
+		}
+		return node.ID, "", nil
+	case "proxy":
+		proxy, err := db.GetProxyByID(ctx, resourceID)
+		if err != nil {
+			return "", "", err
+		}
+		return proxy.ID, "", nil
+	case "user":
+		user, err := db.GetProxyUser(ctx, resourceID)
+		if err != nil {
+			return "", "", err
+		}
+		return user.ID, "", nil
+	case "path":
+		path, err := db.GetPath(ctx, resourceID)
+		if err != nil {
+			return "", "", err
+		}
+		blocked := ""
+		if path.Managed {
+			blocked = "Managed paths must be removed through their proxy."
+		}
+		return path.ID, blocked, nil
+	default:
+		return "", "", errors.New("unsupported resource kind")
+	}
+}
+
+func collectAffectedPaths(
+	paths []store.Path,
+	kind, resourceID string,
+	targets map[string]bool,
+	endpointProxy, proxyNames map[string]string,
+) (map[string]store.Path, map[string]string, map[string]bool) {
+	byID := make(map[string]store.Path, len(paths))
+	labels := make(map[string]string, len(paths))
+	affected := map[string]bool{}
+	for _, p := range paths {
+		byID[p.ID] = p
+		label := p.DisplayName
+		if label == "" {
+			label = proxyNames[endpointProxy[p.EndpointID]] + " / " + p.Name
+		}
+		labels[p.ID] = label
+		if targets[endpointProxy[p.EndpointID]] || (kind == "path" && p.ID == resourceID) {
+			affected[p.ID] = true
+		}
+	}
+	for {
+		changed := false
+		for _, p := range paths {
+			if p.DialerPathID.Valid && affected[p.DialerPathID.String] && !affected[p.ID] {
+				affected[p.ID] = true
+				changed = true
+			}
+		}
+		if !changed {
+			break
+		}
+	}
+	return byID, labels, affected
+}
+
+func (db *DB) collectTargetHostNames(ctx context.Context, proxies []store.ListDeletionProxiesRow, targets map[string]bool) (map[string]string, error) {
+	hostNames := map[string]string{}
+	seenNodes := map[string]bool{}
+	for _, p := range proxies {
+		if !targets[p.ID] || seenNodes[p.NodeID] {
+			continue
+		}
+		seenNodes[p.NodeID] = true
+		n, err := db.GetNode(ctx, p.NodeID)
+		if err != nil {
+			return nil, err
+		}
+		for _, h := range n.Hosts {
+			hostNames[h.ID] = h.Host
+		}
+	}
+	return hostNames, nil
 }
 
 // Retain historical IDs and ledger rows while removing every live route through

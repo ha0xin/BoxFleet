@@ -124,6 +124,10 @@ export function TableCard({ children, className = "", tableId, caption, widths, 
   const labels = headers.map((head, index) => head.props.label ?? (textOf(head.props.children).trim() || `Column ${index + 1}`));
   const declared = widths ?? findWidths(children) ?? labels.map((label, index) => label === "Actions" ? 52 : index === 0 ? { min: 220 } : 160);
   const schema = JSON.stringify({ labels, declared });
+  const stableSpec = useMemo(
+    () => JSON.parse(schema) as { labels: string[]; declared: TableColumnWidth[] },
+    [schema]
+  );
   const storageKey = `boxfleet.table.v2.${tableId ?? "anonymous"}.${JSON.stringify(labels)}`;
   const legacyKey = `boxfleet.table.v1.${tableId ?? "anonymous"}.${schema}`;
   const [preferences, setPreferences] = useState(() => tableId ? readTablePreferences(storageKey, labels.length, legacyPreferenceKeys(tableId, labels, legacyKey)) : { sizing: {}, visibility: {} });
@@ -154,33 +158,82 @@ export function TableCard({ children, className = "", tableId, caption, widths, 
   }, [storageKey, tableId, preferences]);
 
   const definitions = useMemo(() => {
-    const spec = JSON.parse(schema) as { labels: string[]; declared: TableColumnWidth[] };
-    const sizes = spec.declared.map((width) => typeof width === "number" ? width : width.min);
+    const sizes = stableSpec.declared.map((width) => (typeof width === "number" ? width : width.min));
     // Spare space belongs to the widest flexible content column, rather than
     // making every name column equally wide. Manual widths override this default.
-    const flexible = spec.declared.reduce<number>((best, width, index) => typeof width !== "number" && (best < 0 || sizes[index] > sizes[best]) ? index : best, -1);
-    if (flexible >= 0) sizes[flexible] += Math.max(0, availableWidth - (variant === "resource" ? 44 : 0) - sizes.reduce((sum, size) => sum + size, 0));
-    return spec.labels.map((label, index) => ({ id: String(index), header: label, size: sizes[index], minSize: sizes[index] < 64 ? sizes[index] : 64, maxSize: 1200, enableResizing: label !== "Actions" && label !== "Details", enableHiding: index > 0 && label !== "Actions" && label !== "Details" }));
-  }, [schema, availableWidth, variant]);
+    const flexible = stableSpec.declared.reduce<number>(
+      (best, width, index) => (typeof width !== "number" && (best < 0 || sizes[index] > sizes[best]) ? index : best),
+      -1
+    );
+    if (flexible >= 0) {
+      sizes[flexible] += Math.max(
+        0,
+        availableWidth - (variant === "resource" ? 44 : 0) - sizes.reduce((sum, size) => sum + size, 0)
+      );
+    }
+    return stableSpec.labels.map((label, index) => ({
+      id: String(index),
+      header: label,
+      size: sizes[index],
+      minSize: sizes[index] < 64 ? sizes[index] : 64,
+      maxSize: 1200,
+      enableResizing: label !== "Actions" && label !== "Details",
+      enableHiding: index > 0 && label !== "Actions" && label !== "Details"
+    }));
+  }, [stableSpec, availableWidth, variant]);
   const table = useReactTable({
     data: emptyRows,
     columns: definitions,
     getCoreRowModel: getCoreRowModel(),
     columnResizeMode: "onChange",
-    state: { columnSizing: preferences.sizing, columnVisibility: preferences.visibility, columnOrder: variant === "log" ? columnOrder.filter((id) => Number(id) < definitions.length) : [] },
-    onColumnSizingChange: (update) => setPreferences((previous) => ({ ...previous, sizing: typeof update === "function" ? update(previous.sizing) : update })),
-    onColumnVisibilityChange: (update) => setPreferences((previous) => ({ ...previous, visibility: typeof update === "function" ? update(previous.visibility) : update }))
+    state: {
+      columnSizing: preferences.sizing,
+      columnVisibility: preferences.visibility,
+      columnOrder: variant === "log" ? columnOrder.filter((id) => Number(id) < definitions.length) : []
+    },
+    onColumnSizingChange: (update) =>
+      setPreferences((previous) => ({
+        ...previous,
+        sizing: typeof update === "function" ? update(previous.sizing) : update
+      })),
+    onColumnVisibilityChange: (update) =>
+      setPreferences((previous) => ({
+        ...previous,
+        visibility: typeof update === "function" ? update(previous.visibility) : update
+      }))
   });
   useEffect(() => {
-    if (tableId) { try { localStorage.setItem(`boxfleet.table.order.${tableId}`, JSON.stringify(columnOrder)); } catch { /* Storage may be unavailable. */ } }
+    if (!tableId) return;
+    try {
+      localStorage.setItem(`boxfleet.table.order.${tableId}`, JSON.stringify(columnOrder));
+    } catch {
+      /* Storage may be unavailable. */
+    }
   }, [columnOrder, tableId]);
   const registerFields = logFields?.register;
   useEffect(() => {
     if (variant !== "log" || !registerFields) return;
-    const spec = JSON.parse(schema) as { labels: string[] };
-    registerFields({ fields: table.getAllLeafColumns().filter((column) => column.getCanHide()).map((column) => ({ id: column.id, label: spec.labels[Number(column.id)], visible: preferences.visibility[column.id] !== false, toggle: (visible: boolean) => setPreferences((previous) => ({ ...previous, visibility: { ...previous.visibility, [column.id]: visible } })) })), reset: () => { setPreferences({ sizing: {}, visibility: {} }); setColumnOrder([]); } });
+    registerFields({
+      fields: table
+        .getAllLeafColumns()
+        .filter((column) => column.getCanHide())
+        .map((column) => ({
+          id: column.id,
+          label: stableSpec.labels[Number(column.id)],
+          visible: preferences.visibility[column.id] !== false,
+          toggle: (visible: boolean) =>
+            setPreferences((previous) => ({
+              ...previous,
+              visibility: { ...previous.visibility, [column.id]: visible }
+            }))
+        })),
+      reset: () => {
+        setPreferences({ sizing: {}, visibility: {} });
+        setColumnOrder([]);
+      }
+    });
     return () => registerFields(null);
-  }, [registerFields, variant, schema, preferences, table]);
+  }, [registerFields, variant, stableSpec, preferences, table]);
   const timeColumn = labels.findIndex((label) => /^(Timestamp|Time|Started|Bucket)$/.test(label));
   const settings = (
     <DropdownMenu>

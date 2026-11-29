@@ -25,6 +25,7 @@ import { LogExpandButton, LogRowDetails } from "@/components/log-row-details";
 import { LogWorkspace, LogFieldsToggle, LogActions, LogResults, manualLogQueryOptions } from "@/components/log-workspace";
 import { AppPageHeader } from "@/components/app-page-header";
 import { StatusBadge, type StatusTone } from "@/components/status-badge";
+import { errorMessage } from "../utils";
 
 /**
  * Filtering, sorting and paging all happen in `/api/admin/system-logs`.
@@ -128,10 +129,6 @@ function formatTimestamp(value: string): string {
   const date = new Date(value);
   if (!Number.isFinite(date.getTime())) return value;
   return format(date, "yyyy-MM-dd HH:mm:ss.SSS");
-}
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : "Request failed.";
 }
 
 /**

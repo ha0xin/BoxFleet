@@ -70,6 +70,48 @@ func (db *DB) IssueNodeToken(ctx context.Context, nodeName string) (IssuedNodeTo
 	return IssuedNodeToken{NodeName: node.Name, Token: rawToken}, nil
 }
 
+// ReenrollNode atomically verifies re-enrollment eligibility (pending node, or
+// disabled decommissioned node with no active token), revokes any existing
+// tokens, transitions a disabled node back to pending, and issues one fresh
+// agent token.
+func (db *DB) ReenrollNode(ctx context.Context, name string) (Node, IssuedNodeToken, error) {
+	var updated Node
+	var issued IssuedNodeToken
+	err := db.atomic(ctx, func(tx *DB) error {
+		node, err := tx.GetNode(ctx, name)
+		if err != nil {
+			return err
+		}
+		hasToken, err := tx.NodeHasActiveToken(ctx, node.Name)
+		if err != nil {
+			return err
+		}
+		if !(node.Status == "pending" || (node.Status == "disabled" && !hasToken)) {
+			return fmt.Errorf("node %q cannot be re-enrolled in status %q", node.Name, node.Status)
+		}
+		if err := tx.RevokeNodeTokens(ctx, node.Name); err != nil {
+			return err
+		}
+		if node.Status != "pending" {
+			if err := tx.SetNodeStatus(ctx, node.Name, "pending"); err != nil {
+				return err
+			}
+			node.Status = "pending"
+		}
+		tok, err := tx.IssueNodeToken(ctx, node.Name)
+		if err != nil {
+			return err
+		}
+		updated = node
+		issued = tok
+		return nil
+	})
+	if err != nil {
+		return Node{}, IssuedNodeToken{}, err
+	}
+	return updated, issued, nil
+}
+
 // AuthenticateNodeToken verifies a node token presented with either the
 // canonical node name or one of its aliases. On success it returns the current
 // canonical name.
