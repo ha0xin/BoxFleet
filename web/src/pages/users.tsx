@@ -252,7 +252,6 @@ export function UsersPage() {
     <div className="flex min-h-full min-w-0 flex-col bg-kumo-canvas">
       <AppPageHeader
         title="Users"
-        description="Manage proxy users, quotas, access counts, expiration, and traffic usage."
         actions={
           <Button variant="primary" icon={PlusIcon} onClick={() => setDialog({ mode: "create" })}>
             Create

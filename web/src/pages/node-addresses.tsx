@@ -30,10 +30,7 @@ export function NodeAddressesDialog({ node, onClose }: { node: AdminNode; onClos
   return (
     <Dialog.Root open onOpenChange={(open) => { if (!open) onClose(); }}>
       <Dialog size="xl" className="max-h-[calc(100dvh-2rem)] overflow-y-auto p-6">
-        <Dialog.Title className="text-xl font-semibold">Addresses · {node.name}</Dialog.Title>
-        <Dialog.Description className="mb-4 text-kumo-subtle">
-          Addresses reported by the agent and public sources observed by the server.
-        </Dialog.Description>
+        <Dialog.Title className="mb-4 text-xl font-semibold">Addresses · {node.name}</Dialog.Title>
         <div className="flex flex-col gap-4">
           <div>
             <h3 className="mb-1 font-medium">Published entry</h3>

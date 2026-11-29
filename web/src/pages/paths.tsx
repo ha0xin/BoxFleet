@@ -130,7 +130,6 @@ export function PathsPage() {
     <div className="flex min-h-full min-w-0 flex-col bg-kumo-canvas">
       <AppPageHeader
         title="Paths"
-        description="Publish a Proxy through a specific Host, optionally using another Path as its Mihomo dialer."
         actions={
           <Button variant="primary" icon={PlusIcon} onClick={() => tab === "groups" ? setCreateGroup(true) : setEditor({})}>
             {tab === "groups" ? "Create group" : "Create"}
@@ -175,7 +174,7 @@ export function PathsPage() {
                   ) : pathsQuery.isLoading ? (
                     <TableLoading colSpan={5} />
                   ) : paths.length === 0 ? (
-                    <TableEmpty colSpan={5} description="Create a Path to publish a Proxy to users.">
+                    <TableEmpty colSpan={5}>
                       No Paths yet
                     </TableEmpty>
                   ) : (
@@ -393,12 +392,9 @@ function PathEditor({
   return (
     <Dialog.Root open onOpenChange={(open) => (open || save.isPending ? undefined : onClose())}>
       <Dialog size="base" className="max-h-[calc(100dvh-2rem)] overflow-y-auto p-6">
-        <Dialog.Title className="text-xl font-semibold text-kumo-default">
+        <Dialog.Title className="mb-4 text-xl font-semibold text-kumo-default">
           {existing ? `Edit ${existing.name}` : "Create Path"}
         </Dialog.Title>
-        <Dialog.Description className="mb-4 text-kumo-subtle">
-          An Endpoint is created automatically from the selected Proxy and Host.
-        </Dialog.Description>
 
         {loadError ? (
           <Banner

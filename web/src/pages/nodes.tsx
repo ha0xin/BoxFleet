@@ -265,7 +265,6 @@ export function NodesPage() {
     <div className="flex min-h-full min-w-0 flex-col bg-kumo-canvas">
       <AppPageHeader
         title="Nodes"
-        description="Operate edge nodes, config versions, heartbeats, and proxy placement."
         actions={
           <Fragment>
             <Button
