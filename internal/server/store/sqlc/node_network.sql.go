@@ -37,13 +37,13 @@ FROM node_network_snapshots WHERE node_id IN (/*SLICE:node_ids*/?)
 `
 
 type ListNodeNetworkSummariesRow struct {
-	NodeID       string `json:"node_id"`
-	Revision     int64  `json:"revision"`
-	CollectedAt  string `json:"collected_at"`
-	ReceivedAt   string `json:"received_at"`
-	AttemptedAt  string `json:"attempted_at"`
-	Error        string `json:"error"`
-	AddressCount int64  `json:"address_count"`
+	NodeID       string `db:"node_id" json:"node_id"`
+	Revision     int64  `db:"revision" json:"revision"`
+	CollectedAt  string `db:"collected_at" json:"collected_at"`
+	ReceivedAt   string `db:"received_at" json:"received_at"`
+	AttemptedAt  string `db:"attempted_at" json:"attempted_at"`
+	Error        string `db:"error" json:"error"`
+	AddressCount int64  `db:"address_count" json:"address_count"`
 }
 
 func (q *Queries) ListNodeNetworkSummaries(ctx context.Context, nodeIds []string) ([]ListNodeNetworkSummariesRow, error) {
@@ -139,8 +139,8 @@ AND (node_observed_ips.observed_at < ?2 OR node_observed_ips.rowid IN (
 `
 
 type PruneNodeObservedIPsParams struct {
-	NodeID string `json:"node_id"`
-	Cutoff string `json:"cutoff"`
+	NodeID string `db:"node_id" json:"node_id"`
+	Cutoff string `db:"cutoff" json:"cutoff"`
 }
 
 func (q *Queries) PruneNodeObservedIPs(ctx context.Context, arg PruneNodeObservedIPsParams) error {
@@ -161,14 +161,14 @@ attempted_at = excluded.attempted_at, error = excluded.error
 `
 
 type UpsertNodeNetworkSnapshotParams struct {
-	NodeID        string `json:"node_id"`
-	Revision      int64  `json:"revision"`
-	ContentHash   string `json:"content_hash"`
-	AddressesJson string `json:"addresses_json"`
-	CollectedAt   string `json:"collected_at"`
-	ReceivedAt    string `json:"received_at"`
-	AttemptedAt   string `json:"attempted_at"`
-	Error         string `json:"error"`
+	NodeID        string `db:"node_id" json:"node_id"`
+	Revision      int64  `db:"revision" json:"revision"`
+	ContentHash   string `db:"content_hash" json:"content_hash"`
+	AddressesJson string `db:"addresses_json" json:"addresses_json"`
+	CollectedAt   string `db:"collected_at" json:"collected_at"`
+	ReceivedAt    string `db:"received_at" json:"received_at"`
+	AttemptedAt   string `db:"attempted_at" json:"attempted_at"`
+	Error         string `db:"error" json:"error"`
 }
 
 func (q *Queries) UpsertNodeNetworkSnapshot(ctx context.Context, arg UpsertNodeNetworkSnapshotParams) error {
@@ -193,11 +193,11 @@ address = excluded.address, source = excluded.source, observed_at = excluded.obs
 `
 
 type UpsertNodeObservedIPParams struct {
-	NodeID     string `json:"node_id"`
-	Family     int64  `json:"family"`
-	Address    string `json:"address"`
-	Source     string `json:"source"`
-	ObservedAt string `json:"observed_at"`
+	NodeID     string `db:"node_id" json:"node_id"`
+	Family     int64  `db:"family" json:"family"`
+	Address    string `db:"address" json:"address"`
+	Source     string `db:"source" json:"source"`
+	ObservedAt string `db:"observed_at" json:"observed_at"`
 }
 
 func (q *Queries) UpsertNodeObservedIP(ctx context.Context, arg UpsertNodeObservedIPParams) error {

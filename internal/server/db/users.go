@@ -38,12 +38,12 @@ type UserFilter struct {
 // request per page, which is what server-side pagination exists to avoid.
 type ProxyUserPageRow struct {
 	ProxyUser
-	ProxyCount            int64
-	EffectiveStatus       string
-	UplinkRawBytes        int64
-	UplinkBillableBytes   int64
-	DownlinkRawBytes      int64
-	DownlinkBillableBytes int64
+	ProxyCount            int64  `db:"proxy_count"`
+	EffectiveStatus       string `db:"effective_status"`
+	UplinkRawBytes        int64  `db:"uplink_raw_bytes"`
+	UplinkBillableBytes   int64  `db:"uplink_billable_bytes"`
+	DownlinkRawBytes      int64  `db:"downlink_raw_bytes"`
+	DownlinkBillableBytes int64  `db:"downlink_billable_bytes"`
 }
 
 type UserPage struct {
@@ -208,36 +208,8 @@ WHERE ` + whereSQL + `
 ORDER BY ` + sortSQL + `
 LIMIT ?
 OFFSET ?`
-	rows, err := db.sql.QueryContext(ctx, listQuery, listArgs...)
-	if err != nil {
-		return UserPage{}, err
-	}
-	defer rows.Close()
 	users := make([]ProxyUserPageRow, 0)
-	for rows.Next() {
-		var row ProxyUserPageRow
-		if err := rows.Scan(
-			&row.ID,
-			&row.Name,
-			&row.DisplayName,
-			&row.Status,
-			&row.GlobalQuotaBytes,
-			&row.ExpireAt,
-			&row.DeletedAt,
-			&row.CreatedAt,
-			&row.UpdatedAt,
-			&row.ProxyCount,
-			&row.EffectiveStatus,
-			&row.UplinkRawBytes,
-			&row.UplinkBillableBytes,
-			&row.DownlinkRawBytes,
-			&row.DownlinkBillableBytes,
-		); err != nil {
-			return UserPage{}, err
-		}
-		users = append(users, row)
-	}
-	if err := rows.Err(); err != nil {
+	if err := db.sqlx.SelectContext(ctx, &users, listQuery, listArgs...); err != nil {
 		return UserPage{}, err
 	}
 	return UserPage{

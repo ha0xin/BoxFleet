@@ -58,12 +58,12 @@ SELECT a.id,a.path_id,a.proxy_user_id,a.enabled,a.deleted_at,u.name AS user_name
 `
 
 type ListDeletionAccessesRow struct {
-	ID          string         `json:"id"`
-	PathID      string         `json:"path_id"`
-	ProxyUserID string         `json:"proxy_user_id"`
-	Enabled     int64          `json:"enabled"`
-	DeletedAt   sql.NullString `json:"deleted_at"`
-	UserName    string         `json:"user_name"`
+	ID          string         `db:"id" json:"id"`
+	PathID      string         `db:"path_id" json:"path_id"`
+	ProxyUserID string         `db:"proxy_user_id" json:"proxy_user_id"`
+	Enabled     int64          `db:"enabled" json:"enabled"`
+	DeletedAt   sql.NullString `db:"deleted_at" json:"deleted_at"`
+	UserName    string         `db:"user_name" json:"user_name"`
 }
 
 func (q *Queries) ListDeletionAccesses(ctx context.Context) ([]ListDeletionAccessesRow, error) {
@@ -101,12 +101,12 @@ SELECT a.id,a.proxy_id,a.proxy_user_id,a.enabled,a.deleted_at,u.name AS user_nam
 `
 
 type ListDeletionCredentialsRow struct {
-	ID          string         `json:"id"`
-	ProxyID     string         `json:"proxy_id"`
-	ProxyUserID string         `json:"proxy_user_id"`
-	Enabled     int64          `json:"enabled"`
-	DeletedAt   sql.NullString `json:"deleted_at"`
-	UserName    string         `json:"user_name"`
+	ID          string         `db:"id" json:"id"`
+	ProxyID     string         `db:"proxy_id" json:"proxy_id"`
+	ProxyUserID string         `db:"proxy_user_id" json:"proxy_user_id"`
+	Enabled     int64          `db:"enabled" json:"enabled"`
+	DeletedAt   sql.NullString `db:"deleted_at" json:"deleted_at"`
+	UserName    string         `db:"user_name" json:"user_name"`
 }
 
 func (q *Queries) ListDeletionCredentials(ctx context.Context) ([]ListDeletionCredentialsRow, error) {
@@ -144,11 +144,11 @@ SELECT p.id,p.node_id,p.name,p.deleted_at,n.deleted_at AS node_deleted_at FROM p
 `
 
 type ListDeletionProxiesRow struct {
-	ID            string         `json:"id"`
-	NodeID        string         `json:"node_id"`
-	Name          string         `json:"name"`
-	DeletedAt     sql.NullString `json:"deleted_at"`
-	NodeDeletedAt sql.NullString `json:"node_deleted_at"`
+	ID            string         `db:"id" json:"id"`
+	NodeID        string         `db:"node_id" json:"node_id"`
+	Name          string         `db:"name" json:"name"`
+	DeletedAt     sql.NullString `db:"deleted_at" json:"deleted_at"`
+	NodeDeletedAt sql.NullString `db:"node_deleted_at" json:"node_deleted_at"`
 }
 
 func (q *Queries) ListDeletionProxies(ctx context.Context) ([]ListDeletionProxiesRow, error) {

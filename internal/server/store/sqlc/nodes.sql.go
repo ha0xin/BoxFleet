@@ -26,10 +26,10 @@ INSERT INTO nodes (
 `
 
 type CreateNodeParams struct {
-	ID         string `json:"id"`
-	Name       string `json:"name"`
-	PublicHost string `json:"public_host"`
-	HostsJson  string `json:"hosts_json"`
+	ID         string `db:"id" json:"id"`
+	Name       string `db:"name" json:"name"`
+	PublicHost string `db:"public_host" json:"public_host"`
+	HostsJson  string `db:"hosts_json" json:"hosts_json"`
 }
 
 func (q *Queries) CreateNode(ctx context.Context, arg CreateNodeParams) error {
@@ -48,8 +48,8 @@ VALUES (?1, ?2)
 `
 
 type CreateNodeNameAliasParams struct {
-	Alias  string `json:"alias"`
-	NodeID string `json:"node_id"`
+	Alias  string `db:"alias" json:"alias"`
+	NodeID string `db:"node_id" json:"node_id"`
 }
 
 func (q *Queries) CreateNodeNameAlias(ctx context.Context, arg CreateNodeNameAliasParams) error {
@@ -72,8 +72,8 @@ WHERE alias = ?1 AND node_id = ?2
 `
 
 type DeleteNodeNameAliasParams struct {
-	Alias  string `json:"alias"`
-	NodeID string `json:"node_id"`
+	Alias  string `db:"alias" json:"alias"`
+	NodeID string `db:"node_id" json:"node_id"`
 }
 
 func (q *Queries) DeleteNodeNameAlias(ctx context.Context, arg DeleteNodeNameAliasParams) error {
@@ -269,8 +269,8 @@ WHERE id = ?2
 `
 
 type RenameNodeByIDParams struct {
-	Name string `json:"name"`
-	ID   string `json:"id"`
+	Name string `db:"name" json:"name"`
+	ID   string `db:"id" json:"id"`
 }
 
 func (q *Queries) RenameNodeByID(ctx context.Context, arg RenameNodeByIDParams) (int64, error) {
@@ -308,8 +308,8 @@ WHERE id = ?2
 `
 
 type SetNodeStatusParams struct {
-	Status string `json:"status"`
-	Name   string `json:"name"`
+	Status string `db:"status" json:"status"`
+	Name   string `db:"name" json:"name"`
 }
 
 func (q *Queries) SetNodeStatus(ctx context.Context, arg SetNodeStatusParams) (int64, error) {
@@ -350,10 +350,10 @@ WHERE id = ?4
 `
 
 type UpdateNodeParams struct {
-	PublicHost string `json:"public_host"`
-	HostsJson  string `json:"hosts_json"`
-	Status     string `json:"status"`
-	ID         string `json:"id"`
+	PublicHost string `db:"public_host" json:"public_host"`
+	HostsJson  string `db:"hosts_json" json:"hosts_json"`
+	Status     string `db:"status" json:"status"`
+	ID         string `db:"id" json:"id"`
 }
 
 func (q *Queries) UpdateNode(ctx context.Context, arg UpdateNodeParams) (int64, error) {

@@ -37,16 +37,16 @@ INSERT INTO node_heartbeats (
 `
 
 type CreateNodeHeartbeatParams struct {
-	ID             string `json:"id"`
-	NodeID         string `json:"node_id"`
-	AgentVersion   string `json:"agent_version"`
-	SingBoxVersion string `json:"sing_box_version"`
-	Status         string `json:"status"`
-	MemoryBytes    int64  `json:"memory_bytes"`
-	RxBytes        int64  `json:"rx_bytes"`
-	TxBytes        int64  `json:"tx_bytes"`
-	PayloadJson    string `json:"payload_json"`
-	ReportedAt     string `json:"reported_at"`
+	ID             string `db:"id" json:"id"`
+	NodeID         string `db:"node_id" json:"node_id"`
+	AgentVersion   string `db:"agent_version" json:"agent_version"`
+	SingBoxVersion string `db:"sing_box_version" json:"sing_box_version"`
+	Status         string `db:"status" json:"status"`
+	MemoryBytes    int64  `db:"memory_bytes" json:"memory_bytes"`
+	RxBytes        int64  `db:"rx_bytes" json:"rx_bytes"`
+	TxBytes        int64  `db:"tx_bytes" json:"tx_bytes"`
+	PayloadJson    string `db:"payload_json" json:"payload_json"`
+	ReportedAt     string `db:"reported_at" json:"reported_at"`
 }
 
 func (q *Queries) CreateNodeHeartbeat(ctx context.Context, arg CreateNodeHeartbeatParams) error {
@@ -128,9 +128,9 @@ WHERE id = ?3
 `
 
 type TouchNodeSeenParams struct {
-	LastSeenAt     sql.NullString `json:"last_seen_at"`
-	SingBoxVersion string         `json:"sing_box_version"`
-	NodeID         string         `json:"node_id"`
+	LastSeenAt     sql.NullString `db:"last_seen_at" json:"last_seen_at"`
+	SingBoxVersion string         `db:"sing_box_version" json:"sing_box_version"`
+	NodeID         string         `db:"node_id" json:"node_id"`
 }
 
 func (q *Queries) TouchNodeSeen(ctx context.Context, arg TouchNodeSeenParams) error {
@@ -147,8 +147,8 @@ ON CONFLICT(node_id) DO UPDATE SET
 `
 
 type UpsertNodeLatestHeartbeatParams struct {
-	NodeID      string `json:"node_id"`
-	HeartbeatID string `json:"heartbeat_id"`
+	NodeID      string `db:"node_id" json:"node_id"`
+	HeartbeatID string `db:"heartbeat_id" json:"heartbeat_id"`
 }
 
 func (q *Queries) UpsertNodeLatestHeartbeat(ctx context.Context, arg UpsertNodeLatestHeartbeatParams) error {

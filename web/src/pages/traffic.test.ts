@@ -2,11 +2,11 @@ import { describe, expect, it } from "vitest";
 
 import type { TrafficSeries } from "../types";
 import { queryString } from "@/admin/query";
+import { formatShare } from "@/utils";
 import {
   dayBucketOffsetMinutes,
   directedBytes,
   filtersFromSearchParams,
-  formatShare,
   peakBucket,
   resolveBucket,
   resolveTimeRange,
@@ -263,6 +263,6 @@ describe("formatShare", () => {
     expect(formatShare(50, 1000)).toBe("5.0%");
     expect(formatShare(1, 100_000)).toBe("<0.1%");
     expect(formatShare(0, 1000)).toBe("0.0%");
-    expect(formatShare(5, 0)).toBe("0%");
+    expect(formatShare(5, 0, "0%")).toBe("0%");
   });
 });

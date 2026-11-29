@@ -18,7 +18,7 @@ import {
 import { Badge, Button, DropdownMenu, Input, Meter, Table } from "@cloudflare/kumo";
 
 import type { AdminUser, AdminUserEffectiveStatus, AdminUsersResponse, TrafficVolume } from "../types";
-import { errorMessage, formatBytes } from "../utils";
+import { errorMessage, formatBytes, formatRelativeDistance } from "../utils";
 import { useAdminMutation } from "@/admin/use-admin-mutation";
 import { useAdminApi } from "@/admin/api";
 import { adminKeys, queryString, refreshIntervals } from "@/admin/query";
@@ -138,20 +138,7 @@ const userColumns: TableColumnWidth[] = [
 ];
 
 export function formatExpiry(value: string): string {
-  if (!value) return "never";
-  const time = new Date(value).getTime();
-  if (!Number.isFinite(time)) return value;
-  const seconds = Math.round((time - Date.now()) / 1000);
-  const abs = Math.abs(seconds);
-  const suffix = seconds >= 0 ? "" : " ago";
-  const prefix = seconds >= 0 ? "in " : "";
-  if (abs < 60) return seconds >= 0 ? "soon" : "expired";
-  const minutes = Math.floor(abs / 60);
-  if (minutes < 60) return `${prefix}${minutes}m${suffix}`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${prefix}${hours}h${suffix}`;
-  const days = Math.floor(hours / 24);
-  return `${prefix}${days}d${suffix}`;
+  return formatRelativeDistance(value, { pastUnderMinute: "expired", futureUnderMinute: "soon" });
 }
 
 function QuotaMeter({ quota, traffic }: { quota: number; traffic: TrafficVolume }) {

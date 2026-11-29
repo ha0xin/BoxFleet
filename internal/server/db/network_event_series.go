@@ -42,15 +42,15 @@ type NetworkEventSeriesFilter struct {
 // log_events has no byte columns and traffic_usage_deltas has no host column,
 // so bytes cannot be attributed to a destination at all.
 type NetworkEventPoint struct {
-	BucketStart time.Time
-	Count       int64
+	BucketStart time.Time `json:"bucket_start"`
+	Count       int64     `json:"count"`
 }
 
 type NetworkEventSeries struct {
-	Key    string
-	Label  string
-	Points []NetworkEventPoint
-	Total  int64
+	Key    string              `json:"key"`
+	Label  string              `json:"label"`
+	Points []NetworkEventPoint `json:"points"`
+	Total  int64               `json:"total"`
 }
 
 // ActionCount is one row of the unbucketed action histogram. In practice this
@@ -58,8 +58,8 @@ type NetworkEventSeries struct {
 // and outbound_connect, but neither carries an auth name, so RecordLogEvents
 // drops both before they reach the table.
 type ActionCount struct {
-	Action string
-	Count  int64
+	Action string `db:"action" json:"action"`
+	Count  int64  `db:"connections" json:"count"`
 }
 
 type NetworkEventSeriesResult struct {
@@ -157,28 +157,22 @@ SELECT ` + bucketExpr("e.event_time", bucket, offsetMinutes) + ` AS bucket_key, 
 FROM network_event_records e` + searchJoin + `
 WHERE ` + strings.Join(where, " AND ") + `
 GROUP BY bucket_key`
-	rows, err := db.sql.QueryContext(ctx, query, args...)
-	if err != nil {
+	var scanned []struct {
+		BucketKey   string `db:"bucket_key"`
+		Connections int64  `db:"connections"`
+	}
+	if err := db.sqlx.SelectContext(ctx, &scanned, query, args...); err != nil {
 		return NetworkEventSeries{}, err
 	}
-	defer rows.Close()
-	present := make(map[string]NetworkEventPoint)
+	present := make(map[string]NetworkEventPoint, len(scanned))
 	var total int64
-	for rows.Next() {
-		var key string
-		var count int64
-		if err := rows.Scan(&key, &count); err != nil {
-			return NetworkEventSeries{}, err
-		}
-		bucketStart, err := ParseBucketKey(key)
+	for _, row := range scanned {
+		bucketStart, err := ParseBucketKey(row.BucketKey)
 		if err != nil {
 			return NetworkEventSeries{}, err
 		}
-		present[key] = NetworkEventPoint{BucketStart: bucketStart, Count: count}
-		total += count
-	}
-	if err := rows.Err(); err != nil {
-		return NetworkEventSeries{}, err
+		present[row.BucketKey] = NetworkEventPoint{BucketStart: bucketStart, Count: row.Connections}
+		total += row.Connections
 	}
 	return NetworkEventSeries{
 		Key:    networkEventSeriesTotalKey,
@@ -215,24 +209,18 @@ GROUP BY series_key
 ORDER BY connections DESC, series_key ASC
 LIMIT ?`
 	topArgs := append(append([]any{}, args...), limit+1)
-	topRows, err := db.sql.QueryContext(ctx, topQuery, topArgs...)
-	if err != nil {
+	var topScanned []struct {
+		SeriesKey   string `db:"series_key"`
+		Connections int64  `db:"connections"`
+	}
+	if err := db.sqlx.SelectContext(ctx, &topScanned, topQuery, topArgs...); err != nil {
 		return nil, false, err
 	}
-	defer topRows.Close()
-	keys := make([]string, 0, limit)
-	totals := make(map[string]int64)
-	for topRows.Next() {
-		var key string
-		var count int64
-		if err := topRows.Scan(&key, &count); err != nil {
-			return nil, false, err
-		}
-		keys = append(keys, key)
-		totals[key] = count
-	}
-	if err := topRows.Err(); err != nil {
-		return nil, false, err
+	keys := make([]string, 0, len(topScanned))
+	totals := make(map[string]int64, len(topScanned))
+	for _, row := range topScanned {
+		keys = append(keys, row.SeriesKey)
+		totals[row.SeriesKey] = row.Connections
 	}
 	truncated := int64(len(keys)) > limit
 	if truncated {
@@ -247,31 +235,26 @@ LIMIT ?`
 SELECT ` + keyExpr + ` AS series_key, ` + bucketExpr("e.event_time", bucket, offsetMinutes) + ` AS bucket_key, SUM(e.count) AS connections` + from + `
 WHERE ` + whereSQL + ` AND ` + keyExpr + ` IN (` + logEventKeyPlaceholders(len(keys)) + `)
 GROUP BY series_key, bucket_key`
-	seriesRows, err := db.sql.QueryContext(ctx, seriesQuery, seriesArgs...)
-	if err != nil {
+	var seriesScanned []struct {
+		SeriesKey   string `db:"series_key"`
+		BucketKey   string `db:"bucket_key"`
+		Connections int64  `db:"connections"`
+	}
+	if err := db.sqlx.SelectContext(ctx, &seriesScanned, seriesQuery, seriesArgs...); err != nil {
 		return nil, false, err
 	}
-	defer seriesRows.Close()
 	present := make(map[string]map[string]NetworkEventPoint, len(keys))
-	for seriesRows.Next() {
-		var seriesKey, bucketKey string
-		var count int64
-		if err := seriesRows.Scan(&seriesKey, &bucketKey, &count); err != nil {
-			return nil, false, err
-		}
-		bucketStart, err := ParseBucketKey(bucketKey)
+	for _, row := range seriesScanned {
+		bucketStart, err := ParseBucketKey(row.BucketKey)
 		if err != nil {
 			return nil, false, err
 		}
-		buckets, ok := present[seriesKey]
+		buckets, ok := present[row.SeriesKey]
 		if !ok {
 			buckets = make(map[string]NetworkEventPoint)
-			present[seriesKey] = buckets
+			present[row.SeriesKey] = buckets
 		}
-		buckets[bucketKey] = NetworkEventPoint{BucketStart: bucketStart, Count: count}
-	}
-	if err := seriesRows.Err(); err != nil {
-		return nil, false, err
+		buckets[row.BucketKey] = NetworkEventPoint{BucketStart: bucketStart, Count: row.Connections}
 	}
 
 	series := make([]NetworkEventSeries, 0, len(keys))
@@ -311,20 +294,8 @@ FROM network_event_records e` + searchJoin + `
 WHERE ` + strings.Join(where, " AND ") + `
 GROUP BY e.action
 ORDER BY connections DESC, e.action ASC`
-	rows, err := db.sql.QueryContext(ctx, query, args...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
 	counts := make([]ActionCount, 0, 4)
-	for rows.Next() {
-		var row ActionCount
-		if err := rows.Scan(&row.Action, &row.Count); err != nil {
-			return nil, err
-		}
-		counts = append(counts, row)
-	}
-	if err := rows.Err(); err != nil {
+	if err := db.sqlx.SelectContext(ctx, &counts, query, args...); err != nil {
 		return nil, err
 	}
 	return counts, nil

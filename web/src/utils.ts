@@ -1,3 +1,41 @@
+import { formatDistanceToNowStrict } from "date-fns";
+
+const COMPACT_DISTANCE_UNITS: Record<string, string> = {
+  xSeconds: "s",
+  xMinutes: "m",
+  xHours: "h",
+  xDays: "d",
+  xMonths: "mo",
+  xYears: "y"
+};
+
+const COMPACT_DISTANCE_LOCALE = {
+  formatDistance: (token: string, count: number, options?: { addSuffix?: boolean; comparison?: number }) => {
+    const label = `${count}${COMPACT_DISTANCE_UNITS[token] ?? ""}`;
+    if (!options?.addSuffix) return label;
+    return (options.comparison ?? 0) > 0 ? `in ${label}` : `${label} ago`;
+  }
+};
+
+export function formatRelativeDistance(
+  value: string,
+  options: { pastUnderMinute: string; futureUnderMinute?: string; empty?: string }
+): string {
+  const { pastUnderMinute, futureUnderMinute = pastUnderMinute, empty = "never" } = options;
+  if (!value) return empty;
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return value;
+  const diffMs = date.getTime() - Date.now();
+  if (Math.abs(diffMs) < 60_000) return diffMs >= 0 ? futureUnderMinute : pastUnderMinute;
+  const unit = Math.abs(diffMs) >= 86_400_000 ? "day" : undefined;
+  return formatDistanceToNowStrict(date, {
+    addSuffix: true,
+    roundingMethod: "floor",
+    unit,
+    locale: COMPACT_DISTANCE_LOCALE
+  });
+}
+
 export function formatBytes(value: number): string {
   if (!Number.isFinite(value) || value <= 0) {
     return "0 B";

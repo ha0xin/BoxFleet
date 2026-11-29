@@ -6,7 +6,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"sort"
+	"cmp"
+	"slices"
 	"strings"
 	"time"
 
@@ -125,7 +126,7 @@ func (db *DB) CreateNodeUpdateCampaign(ctx context.Context, params CreateNodeUpd
 	if canaries != 1 {
 		return NodeUpdateCampaignDetail{}, false, errors.New("campaign must have exactly one canary in batch 0")
 	}
-	sort.Slice(prepared, func(i, j int) bool { return prepared[i].Position < prepared[j].Position })
+	slices.SortFunc(prepared, func(a, b preparedMember) int { return cmp.Compare(a.Position, b.Position) })
 	spec := struct {
 		Release    string           `json:"release"`
 		Components []string         `json:"components"`
@@ -288,7 +289,7 @@ func normalizeCampaignComponents(components []string) []string {
 			out = append(out, component)
 		}
 	}
-	sort.Strings(out)
+	slices.Sort(out)
 	return out
 }
 

@@ -51,7 +51,7 @@ import { TimeBarChart } from "@/components/chart/time-bar-chart";
 import type { TimeSeries } from "@/components/chart/time-bar-chart";
 import { useIsDarkMode } from "@/components/chart/use-color-mode";
 import { Sparkline } from "@/components/sparkline";
-import { formatBytes, formatShare as formatShareValue } from "../utils";
+import { formatBytes, formatShare } from "../utils";
 
 export { dayBucketOffsetMinutes };
 
@@ -227,10 +227,6 @@ export function trafficUserRows(series: TrafficSeries[], metric: Metric): UserTr
 
 function metricLabel(metric: Metric): string {
   return metric === "raw" ? "metered" : "billable";
-}
-
-export function formatShare(value: number, total: number): string {
-  return formatShareValue(value, total, "0%");
 }
 
 function formatBucketStart(value: string, bucket: SeriesBucket): string {
@@ -467,7 +463,7 @@ export function TrafficPage() {
         cell: (info) => (
           <div className="whitespace-nowrap tabular-nums">
             <div className="text-kumo-default">{formatBytes(info.getValue())}</div>
-            <div className="text-xs text-kumo-subtle">{formatShare(info.getValue(), shareTotal)} of window</div>
+            <div className="text-xs text-kumo-subtle">{formatShare(info.getValue(), shareTotal, "0%")} of window</div>
           </div>
         )
       })
@@ -683,12 +679,12 @@ export function TrafficPage() {
             <StatTile
               label="Downlink"
               value={formatBytes(windowTotals.downlink)}
-              detail={formatShare(windowTotals.downlink, windowTotals.total)}
+              detail={formatShare(windowTotals.downlink, windowTotals.total, "0%")}
             />
             <StatTile
               label="Uplink"
               value={formatBytes(windowTotals.uplink)}
-              detail={formatShare(windowTotals.uplink, windowTotals.total)}
+              detail={formatShare(windowTotals.uplink, windowTotals.total, "0%")}
             />
             <StatTile
               label={bucket === "hour" ? "Busiest hour" : "Busiest day"}

@@ -179,21 +179,6 @@ func (db *DB) AssignMihomoProfileToUser(ctx context.Context, userName, profileID
 	})
 }
 
-func (db *DB) GetMihomoProfileDocumentForUser(ctx context.Context, userName string) (MihomoProfileDocument, error) {
-	profileID, err := db.q.GetMihomoProfileIDForUser(ctx, normalizeName(userName))
-	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return MihomoProfileDocument{}, fmt.Errorf("proxy user %q not found", userName)
-		}
-		return MihomoProfileDocument{}, err
-	}
-	profile, err := db.GetMihomoProfile(ctx, profileID)
-	if err != nil {
-		return MihomoProfileDocument{}, err
-	}
-	return profile.Document, nil
-}
-
 func mihomoProfileFromRow(
 	id, name, description, proxyUserID, proxyUserName, documentJSON, createdAt, updatedAt string,
 ) (MihomoProfile, error) {

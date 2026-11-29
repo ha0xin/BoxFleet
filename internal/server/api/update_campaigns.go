@@ -7,7 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"sort"
+	"cmp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -483,7 +484,7 @@ func normalizeRequestedUpdateComponents(values []string) ([]string, error) {
 			out = append(out, value)
 		}
 	}
-	sort.Strings(out)
+	slices.Sort(out)
 	return out, nil
 }
 
@@ -584,7 +585,7 @@ func buildUpdateCampaignMembers(
 	if len(eligible) == 0 {
 		return nil, errors.New("no eligible nodes require the selected update")
 	}
-	sort.Slice(eligible, func(i, j int) bool { return eligible[i].member.NodeName < eligible[j].member.NodeName })
+	slices.SortFunc(eligible, func(a, b eligibleMember) int { return cmp.Compare(a.member.NodeName, b.member.NodeName) })
 	canary := -1
 	for i, member := range eligible {
 		if member.online && member.active {

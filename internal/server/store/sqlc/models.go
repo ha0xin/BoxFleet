@@ -9,632 +9,632 @@ import (
 )
 
 type AuditEvent struct {
-	ID           string `json:"id"`
-	Actor        string `json:"actor"`
-	Action       string `json:"action"`
-	ResourceType string `json:"resource_type"`
-	ResourceID   string `json:"resource_id"`
-	BeforeJson   string `json:"before_json"`
-	AfterJson    string `json:"after_json"`
-	CreatedAt    string `json:"created_at"`
+	ID           string `db:"id" json:"id"`
+	Actor        string `db:"actor" json:"actor"`
+	Action       string `db:"action" json:"action"`
+	ResourceType string `db:"resource_type" json:"resource_type"`
+	ResourceID   string `db:"resource_id" json:"resource_id"`
+	BeforeJson   string `db:"before_json" json:"before_json"`
+	AfterJson    string `db:"after_json" json:"after_json"`
+	CreatedAt    string `db:"created_at" json:"created_at"`
 }
 
 type ConfigVersion struct {
-	ID          string         `json:"id"`
-	NodeID      string         `json:"node_id"`
-	Version     int64          `json:"version"`
-	Status      string         `json:"status"`
-	ConfigJson  string         `json:"config_json"`
-	ConfigHash  string         `json:"config_hash"`
-	CreatedAt   string         `json:"created_at"`
-	PublishedAt sql.NullString `json:"published_at"`
+	ID          string         `db:"id" json:"id"`
+	NodeID      string         `db:"node_id" json:"node_id"`
+	Version     int64          `db:"version" json:"version"`
+	Status      string         `db:"status" json:"status"`
+	ConfigJson  string         `db:"config_json" json:"config_json"`
+	ConfigHash  string         `db:"config_hash" json:"config_hash"`
+	CreatedAt   string         `db:"created_at" json:"created_at"`
+	PublishedAt sql.NullString `db:"published_at" json:"published_at"`
 }
 
 type ConnectionEvent struct {
-	ID                string         `json:"id"`
-	NodeID            string         `json:"node_id"`
-	ProxyUserID       sql.NullString `json:"proxy_user_id"`
-	AuthName          string         `json:"auth_name"`
-	SourceIp          string         `json:"source_ip"`
-	TargetHost        string         `json:"target_host"`
-	TargetPort        int64          `json:"target_port"`
-	Domain            string         `json:"domain"`
-	Network           string         `json:"network"`
-	IpVersion         int64          `json:"ip_version"`
-	Protocol          string         `json:"protocol"`
-	Inbound           string         `json:"inbound"`
-	InboundType       string         `json:"inbound_type"`
-	Rule              string         `json:"rule"`
-	Outbound          string         `json:"outbound"`
-	OutboundType      string         `json:"outbound_type"`
-	Chain             string         `json:"chain"`
-	ConnectionsOpened int64          `json:"connections_opened"`
-	ConnectionsClosed int64          `json:"connections_closed"`
-	UplinkBytes       int64          `json:"uplink_bytes"`
-	DownlinkBytes     int64          `json:"downlink_bytes"`
-	DurationMsTotal   int64          `json:"duration_ms_total"`
-	AggregateKey      string         `json:"aggregate_key"`
-	BucketStart       string         `json:"bucket_start"`
-	WindowStart       string         `json:"window_start"`
-	WindowEnd         string         `json:"window_end"`
-	CreatedAt         string         `json:"created_at"`
-	UpdatedAt         string         `json:"updated_at"`
-	ConnectionID      string         `json:"connection_id"`
+	ID                string         `db:"id" json:"id"`
+	NodeID            string         `db:"node_id" json:"node_id"`
+	ProxyUserID       sql.NullString `db:"proxy_user_id" json:"proxy_user_id"`
+	AuthName          string         `db:"auth_name" json:"auth_name"`
+	SourceIp          string         `db:"source_ip" json:"source_ip"`
+	TargetHost        string         `db:"target_host" json:"target_host"`
+	TargetPort        int64          `db:"target_port" json:"target_port"`
+	Domain            string         `db:"domain" json:"domain"`
+	Network           string         `db:"network" json:"network"`
+	IpVersion         int64          `db:"ip_version" json:"ip_version"`
+	Protocol          string         `db:"protocol" json:"protocol"`
+	Inbound           string         `db:"inbound" json:"inbound"`
+	InboundType       string         `db:"inbound_type" json:"inbound_type"`
+	Rule              string         `db:"rule" json:"rule"`
+	Outbound          string         `db:"outbound" json:"outbound"`
+	OutboundType      string         `db:"outbound_type" json:"outbound_type"`
+	Chain             string         `db:"chain" json:"chain"`
+	ConnectionsOpened int64          `db:"connections_opened" json:"connections_opened"`
+	ConnectionsClosed int64          `db:"connections_closed" json:"connections_closed"`
+	UplinkBytes       int64          `db:"uplink_bytes" json:"uplink_bytes"`
+	DownlinkBytes     int64          `db:"downlink_bytes" json:"downlink_bytes"`
+	DurationMsTotal   int64          `db:"duration_ms_total" json:"duration_ms_total"`
+	AggregateKey      string         `db:"aggregate_key" json:"aggregate_key"`
+	BucketStart       string         `db:"bucket_start" json:"bucket_start"`
+	WindowStart       string         `db:"window_start" json:"window_start"`
+	WindowEnd         string         `db:"window_end" json:"window_end"`
+	CreatedAt         string         `db:"created_at" json:"created_at"`
+	UpdatedAt         string         `db:"updated_at" json:"updated_at"`
+	ConnectionID      string         `db:"connection_id" json:"connection_id"`
 }
 
 type ConnectionReport struct {
-	ID                      string `json:"id"`
-	NodeID                  string `json:"node_id"`
-	Sequence                int64  `json:"sequence"`
-	AgentBootID             string `json:"agent_boot_id"`
-	WindowStart             string `json:"window_start"`
-	WindowEnd               string `json:"window_end"`
-	ConnectionsObserved     int64  `json:"connections_observed"`
-	ConnectionsAttributed   int64  `json:"connections_attributed"`
-	ConnectionsUnattributed int64  `json:"connections_unattributed"`
-	ConnectionsOrphaned     int64  `json:"connections_orphaned"`
-	StreamResets            int64  `json:"stream_resets"`
-	DroppedBuckets          int64  `json:"dropped_buckets"`
-	BytesObserved           int64  `json:"bytes_observed"`
-	BytesAttributed         int64  `json:"bytes_attributed"`
-	ReportedAt              string `json:"reported_at"`
-	CreatedAt               string `json:"created_at"`
+	ID                      string `db:"id" json:"id"`
+	NodeID                  string `db:"node_id" json:"node_id"`
+	Sequence                int64  `db:"sequence" json:"sequence"`
+	AgentBootID             string `db:"agent_boot_id" json:"agent_boot_id"`
+	WindowStart             string `db:"window_start" json:"window_start"`
+	WindowEnd               string `db:"window_end" json:"window_end"`
+	ConnectionsObserved     int64  `db:"connections_observed" json:"connections_observed"`
+	ConnectionsAttributed   int64  `db:"connections_attributed" json:"connections_attributed"`
+	ConnectionsUnattributed int64  `db:"connections_unattributed" json:"connections_unattributed"`
+	ConnectionsOrphaned     int64  `db:"connections_orphaned" json:"connections_orphaned"`
+	StreamResets            int64  `db:"stream_resets" json:"stream_resets"`
+	DroppedBuckets          int64  `db:"dropped_buckets" json:"dropped_buckets"`
+	BytesObserved           int64  `db:"bytes_observed" json:"bytes_observed"`
+	BytesAttributed         int64  `db:"bytes_attributed" json:"bytes_attributed"`
+	ReportedAt              string `db:"reported_at" json:"reported_at"`
+	CreatedAt               string `db:"created_at" json:"created_at"`
 }
 
 type DirectPathGrant struct {
-	ProxyUserID string `json:"proxy_user_id"`
-	PathID      string `json:"path_id"`
-	Enabled     int64  `json:"enabled"`
+	ProxyUserID string `db:"proxy_user_id" json:"proxy_user_id"`
+	PathID      string `db:"path_id" json:"path_id"`
+	Enabled     int64  `db:"enabled" json:"enabled"`
 }
 
 type DomainServiceOverride struct {
-	Suffix    string `json:"suffix"`
-	Service   string `json:"service"`
-	Label     string `json:"label"`
-	Category  string `json:"category"`
-	CreatedAt string `json:"created_at"`
-	UpdatedAt string `json:"updated_at"`
+	Suffix    string `db:"suffix" json:"suffix"`
+	Service   string `db:"service" json:"service"`
+	Label     string `db:"label" json:"label"`
+	Category  string `db:"category" json:"category"`
+	CreatedAt string `db:"created_at" json:"created_at"`
+	UpdatedAt string `db:"updated_at" json:"updated_at"`
 }
 
 type Endpoint struct {
-	ID        string `json:"id"`
-	ProxyID   string `json:"proxy_id"`
-	HostID    string `json:"host_id"`
-	Enabled   int64  `json:"enabled"`
-	CreatedAt string `json:"created_at"`
-	UpdatedAt string `json:"updated_at"`
+	ID        string `db:"id" json:"id"`
+	ProxyID   string `db:"proxy_id" json:"proxy_id"`
+	HostID    string `db:"host_id" json:"host_id"`
+	Enabled   int64  `db:"enabled" json:"enabled"`
+	CreatedAt string `db:"created_at" json:"created_at"`
+	UpdatedAt string `db:"updated_at" json:"updated_at"`
 }
 
 type LogEvent struct {
-	ID           string         `json:"id"`
-	NodeID       string         `json:"node_id"`
-	ProxyUserID  sql.NullString `json:"proxy_user_id"`
-	AuthName     string         `json:"auth_name"`
-	SourceIp     string         `json:"source_ip"`
-	TargetHost   string         `json:"target_host"`
-	TargetPort   int64          `json:"target_port"`
-	Action       string         `json:"action"`
-	RawMessage   string         `json:"raw_message"`
-	Count        int64          `json:"count"`
-	AggregateKey string         `json:"aggregate_key"`
-	WindowStart  string         `json:"window_start"`
-	WindowEnd    string         `json:"window_end"`
-	CreatedAt    string         `json:"created_at"`
+	ID           string         `db:"id" json:"id"`
+	NodeID       string         `db:"node_id" json:"node_id"`
+	ProxyUserID  sql.NullString `db:"proxy_user_id" json:"proxy_user_id"`
+	AuthName     string         `db:"auth_name" json:"auth_name"`
+	SourceIp     string         `db:"source_ip" json:"source_ip"`
+	TargetHost   string         `db:"target_host" json:"target_host"`
+	TargetPort   int64          `db:"target_port" json:"target_port"`
+	Action       string         `db:"action" json:"action"`
+	RawMessage   string         `db:"raw_message" json:"raw_message"`
+	Count        int64          `db:"count" json:"count"`
+	AggregateKey string         `db:"aggregate_key" json:"aggregate_key"`
+	WindowStart  string         `db:"window_start" json:"window_start"`
+	WindowEnd    string         `db:"window_end" json:"window_end"`
+	CreatedAt    string         `db:"created_at" json:"created_at"`
 }
 
 type LogEventSearchDocument struct {
-	ID      int64  `json:"id"`
-	EventID string `json:"event_id"`
+	ID      int64  `db:"id" json:"id"`
+	EventID string `db:"event_id" json:"event_id"`
 }
 
 type MihomoProfile struct {
-	ID                string         `json:"id"`
-	Name              string         `json:"name"`
-	Description       string         `json:"description"`
-	DraftDocumentJson string         `json:"draft_document_json"`
-	ProxyUserID       sql.NullString `json:"proxy_user_id"`
-	CreatedAt         string         `json:"created_at"`
-	UpdatedAt         string         `json:"updated_at"`
+	ID                string         `db:"id" json:"id"`
+	Name              string         `db:"name" json:"name"`
+	Description       string         `db:"description" json:"description"`
+	DraftDocumentJson string         `db:"draft_document_json" json:"draft_document_json"`
+	ProxyUserID       sql.NullString `db:"proxy_user_id" json:"proxy_user_id"`
+	CreatedAt         string         `db:"created_at" json:"created_at"`
+	UpdatedAt         string         `db:"updated_at" json:"updated_at"`
 }
 
 type MihomoProfilePublication struct {
-	ProfileID   string `json:"profile_id"`
-	RevisionID  string `json:"revision_id"`
-	PublishedAt string `json:"published_at"`
+	ProfileID   string `db:"profile_id" json:"profile_id"`
+	RevisionID  string `db:"revision_id" json:"revision_id"`
+	PublishedAt string `db:"published_at" json:"published_at"`
 }
 
 type MihomoProfileRevision struct {
-	ID           string `json:"id"`
-	ProfileID    string `json:"profile_id"`
-	Version      int64  `json:"version"`
-	DocumentJson string `json:"document_json"`
-	CreatedAt    string `json:"created_at"`
+	ID           string `db:"id" json:"id"`
+	ProfileID    string `db:"profile_id" json:"profile_id"`
+	Version      int64  `db:"version" json:"version"`
+	DocumentJson string `db:"document_json" json:"document_json"`
+	CreatedAt    string `db:"created_at" json:"created_at"`
 }
 
 type MihomoProfileSubscriptionToken struct {
-	ID         string         `json:"id"`
-	ProfileID  string         `json:"profile_id"`
-	Token      string         `json:"token"`
-	CreatedAt  string         `json:"created_at"`
-	LastUsedAt sql.NullString `json:"last_used_at"`
-	RevokedAt  sql.NullString `json:"revoked_at"`
+	ID         string         `db:"id" json:"id"`
+	ProfileID  string         `db:"profile_id" json:"profile_id"`
+	Token      string         `db:"token" json:"token"`
+	CreatedAt  string         `db:"created_at" json:"created_at"`
+	LastUsedAt sql.NullString `db:"last_used_at" json:"last_used_at"`
+	RevokedAt  sql.NullString `db:"revoked_at" json:"revoked_at"`
 }
 
 type MihomoRewriteTemplate struct {
-	ID          string `json:"id"`
-	Name        string `json:"name"`
-	Description string `json:"description"`
-	Kind        string `json:"kind"`
-	Content     string `json:"content"`
-	BuiltIn     int64  `json:"built_in"`
-	CreatedAt   string `json:"created_at"`
-	UpdatedAt   string `json:"updated_at"`
+	ID          string `db:"id" json:"id"`
+	Name        string `db:"name" json:"name"`
+	Description string `db:"description" json:"description"`
+	Kind        string `db:"kind" json:"kind"`
+	Content     string `db:"content" json:"content"`
+	BuiltIn     int64  `db:"built_in" json:"built_in"`
+	CreatedAt   string `db:"created_at" json:"created_at"`
+	UpdatedAt   string `db:"updated_at" json:"updated_at"`
 }
 
 type NetworkEventRecord struct {
-	ID                string         `json:"id"`
-	NodeID            string         `json:"node_id"`
-	ProxyUserID       sql.NullString `json:"proxy_user_id"`
-	AuthName          string         `json:"auth_name"`
-	SourceIp          string         `json:"source_ip"`
-	TargetHost        string         `json:"target_host"`
-	TargetPort        int64          `json:"target_port"`
-	Action            string         `json:"action"`
-	RawMessage        string         `json:"raw_message"`
-	Count             int64          `json:"count"`
-	AggregateKey      string         `json:"aggregate_key"`
-	WindowStart       string         `json:"window_start"`
-	WindowEnd         string         `json:"window_end"`
-	CreatedAt         string         `json:"created_at"`
-	Source            string         `json:"source"`
-	Domain            string         `json:"domain"`
-	Network           string         `json:"network"`
-	IpVersion         int64          `json:"ip_version"`
-	Protocol          string         `json:"protocol"`
-	Inbound           string         `json:"inbound"`
-	InboundType       string         `json:"inbound_type"`
-	Rule              string         `json:"rule"`
-	Outbound          string         `json:"outbound"`
-	OutboundType      string         `json:"outbound_type"`
-	Chain             string         `json:"chain"`
-	UplinkBytes       int64          `json:"uplink_bytes"`
-	DownlinkBytes     int64          `json:"downlink_bytes"`
-	DurationMsTotal   int64          `json:"duration_ms_total"`
-	ConnectionsClosed int64          `json:"connections_closed"`
-	ConnectionID      string         `json:"connection_id"`
-	StartedAt         interface{}    `json:"started_at"`
-	EventTime         interface{}    `json:"event_time"`
+	ID                string         `db:"id" json:"id"`
+	NodeID            string         `db:"node_id" json:"node_id"`
+	ProxyUserID       sql.NullString `db:"proxy_user_id" json:"proxy_user_id"`
+	AuthName          string         `db:"auth_name" json:"auth_name"`
+	SourceIp          string         `db:"source_ip" json:"source_ip"`
+	TargetHost        string         `db:"target_host" json:"target_host"`
+	TargetPort        int64          `db:"target_port" json:"target_port"`
+	Action            string         `db:"action" json:"action"`
+	RawMessage        string         `db:"raw_message" json:"raw_message"`
+	Count             int64          `db:"count" json:"count"`
+	AggregateKey      string         `db:"aggregate_key" json:"aggregate_key"`
+	WindowStart       string         `db:"window_start" json:"window_start"`
+	WindowEnd         string         `db:"window_end" json:"window_end"`
+	CreatedAt         string         `db:"created_at" json:"created_at"`
+	Source            string         `db:"source" json:"source"`
+	Domain            string         `db:"domain" json:"domain"`
+	Network           string         `db:"network" json:"network"`
+	IpVersion         int64          `db:"ip_version" json:"ip_version"`
+	Protocol          string         `db:"protocol" json:"protocol"`
+	Inbound           string         `db:"inbound" json:"inbound"`
+	InboundType       string         `db:"inbound_type" json:"inbound_type"`
+	Rule              string         `db:"rule" json:"rule"`
+	Outbound          string         `db:"outbound" json:"outbound"`
+	OutboundType      string         `db:"outbound_type" json:"outbound_type"`
+	Chain             string         `db:"chain" json:"chain"`
+	UplinkBytes       int64          `db:"uplink_bytes" json:"uplink_bytes"`
+	DownlinkBytes     int64          `db:"downlink_bytes" json:"downlink_bytes"`
+	DurationMsTotal   int64          `db:"duration_ms_total" json:"duration_ms_total"`
+	ConnectionsClosed int64          `db:"connections_closed" json:"connections_closed"`
+	ConnectionID      string         `db:"connection_id" json:"connection_id"`
+	StartedAt         interface{}    `db:"started_at" json:"started_at"`
+	EventTime         interface{}    `db:"event_time" json:"event_time"`
 }
 
 type NetworkEventSourceInterval struct {
-	NodeID    string         `json:"node_id"`
-	StartedAt string         `json:"started_at"`
-	EndedAt   sql.NullString `json:"ended_at"`
+	NodeID    string         `db:"node_id" json:"node_id"`
+	StartedAt string         `db:"started_at" json:"started_at"`
+	EndedAt   sql.NullString `db:"ended_at" json:"ended_at"`
 }
 
 type Node struct {
-	ID             string         `json:"id"`
-	Name           string         `json:"name"`
-	PublicHost     string         `json:"public_host"`
-	HostsJson      string         `json:"hosts_json"`
-	Status         string         `json:"status"`
-	SingBoxVersion string         `json:"sing_box_version"`
-	LastSeenAt     sql.NullString `json:"last_seen_at"`
-	DeletedAt      sql.NullString `json:"deleted_at"`
-	CreatedAt      string         `json:"created_at"`
-	UpdatedAt      string         `json:"updated_at"`
+	ID             string         `db:"id" json:"id"`
+	Name           string         `db:"name" json:"name"`
+	PublicHost     string         `db:"public_host" json:"public_host"`
+	HostsJson      string         `db:"hosts_json" json:"hosts_json"`
+	Status         string         `db:"status" json:"status"`
+	SingBoxVersion string         `db:"sing_box_version" json:"sing_box_version"`
+	LastSeenAt     sql.NullString `db:"last_seen_at" json:"last_seen_at"`
+	DeletedAt      sql.NullString `db:"deleted_at" json:"deleted_at"`
+	CreatedAt      string         `db:"created_at" json:"created_at"`
+	UpdatedAt      string         `db:"updated_at" json:"updated_at"`
 }
 
 type NodeConfigStatus struct {
-	NodeID                 string         `json:"node_id"`
-	TargetConfigVersionID  sql.NullString `json:"target_config_version_id"`
-	CurrentConfigVersionID sql.NullString `json:"current_config_version_id"`
-	LastApplyStatus        string         `json:"last_apply_status"`
-	LastApplyError         string         `json:"last_apply_error"`
-	UpdatedAt              string         `json:"updated_at"`
+	NodeID                 string         `db:"node_id" json:"node_id"`
+	TargetConfigVersionID  sql.NullString `db:"target_config_version_id" json:"target_config_version_id"`
+	CurrentConfigVersionID sql.NullString `db:"current_config_version_id" json:"current_config_version_id"`
+	LastApplyStatus        string         `db:"last_apply_status" json:"last_apply_status"`
+	LastApplyError         string         `db:"last_apply_error" json:"last_apply_error"`
+	UpdatedAt              string         `db:"updated_at" json:"updated_at"`
 }
 
 type NodeConnectionTelemetry struct {
-	NodeID        string         `json:"node_id"`
-	Enabled       int64          `json:"enabled"`
-	ListenAddress string         `json:"listen_address"`
-	ListenPort    int64          `json:"listen_port"`
-	Secret        string         `json:"secret"`
-	RotatedAt     sql.NullString `json:"rotated_at"`
-	CreatedAt     string         `json:"created_at"`
-	UpdatedAt     string         `json:"updated_at"`
+	NodeID        string         `db:"node_id" json:"node_id"`
+	Enabled       int64          `db:"enabled" json:"enabled"`
+	ListenAddress string         `db:"listen_address" json:"listen_address"`
+	ListenPort    int64          `db:"listen_port" json:"listen_port"`
+	Secret        string         `db:"secret" json:"secret"`
+	RotatedAt     sql.NullString `db:"rotated_at" json:"rotated_at"`
+	CreatedAt     string         `db:"created_at" json:"created_at"`
+	UpdatedAt     string         `db:"updated_at" json:"updated_at"`
 }
 
 type NodeHeartbeat struct {
-	ID             string `json:"id"`
-	NodeID         string `json:"node_id"`
-	AgentVersion   string `json:"agent_version"`
-	SingBoxVersion string `json:"sing_box_version"`
-	Status         string `json:"status"`
-	MemoryBytes    int64  `json:"memory_bytes"`
-	RxBytes        int64  `json:"rx_bytes"`
-	TxBytes        int64  `json:"tx_bytes"`
-	PayloadJson    string `json:"payload_json"`
-	ReportedAt     string `json:"reported_at"`
-	CreatedAt      string `json:"created_at"`
+	ID             string `db:"id" json:"id"`
+	NodeID         string `db:"node_id" json:"node_id"`
+	AgentVersion   string `db:"agent_version" json:"agent_version"`
+	SingBoxVersion string `db:"sing_box_version" json:"sing_box_version"`
+	Status         string `db:"status" json:"status"`
+	MemoryBytes    int64  `db:"memory_bytes" json:"memory_bytes"`
+	RxBytes        int64  `db:"rx_bytes" json:"rx_bytes"`
+	TxBytes        int64  `db:"tx_bytes" json:"tx_bytes"`
+	PayloadJson    string `db:"payload_json" json:"payload_json"`
+	ReportedAt     string `db:"reported_at" json:"reported_at"`
+	CreatedAt      string `db:"created_at" json:"created_at"`
 }
 
 type NodeLatestHeartbeat struct {
-	NodeID      string `json:"node_id"`
-	HeartbeatID string `json:"heartbeat_id"`
-	UpdatedAt   string `json:"updated_at"`
+	NodeID      string `db:"node_id" json:"node_id"`
+	HeartbeatID string `db:"heartbeat_id" json:"heartbeat_id"`
+	UpdatedAt   string `db:"updated_at" json:"updated_at"`
 }
 
 type NodeNameAlias struct {
-	Alias     string `json:"alias"`
-	NodeID    string `json:"node_id"`
-	CreatedAt string `json:"created_at"`
+	Alias     string `db:"alias" json:"alias"`
+	NodeID    string `db:"node_id" json:"node_id"`
+	CreatedAt string `db:"created_at" json:"created_at"`
 }
 
 type NodeNetworkSnapshot struct {
-	NodeID        string `json:"node_id"`
-	Revision      int64  `json:"revision"`
-	ContentHash   string `json:"content_hash"`
-	AddressesJson string `json:"addresses_json"`
-	CollectedAt   string `json:"collected_at"`
-	ReceivedAt    string `json:"received_at"`
-	AttemptedAt   string `json:"attempted_at"`
-	Error         string `json:"error"`
+	NodeID        string `db:"node_id" json:"node_id"`
+	Revision      int64  `db:"revision" json:"revision"`
+	ContentHash   string `db:"content_hash" json:"content_hash"`
+	AddressesJson string `db:"addresses_json" json:"addresses_json"`
+	CollectedAt   string `db:"collected_at" json:"collected_at"`
+	ReceivedAt    string `db:"received_at" json:"received_at"`
+	AttemptedAt   string `db:"attempted_at" json:"attempted_at"`
+	Error         string `db:"error" json:"error"`
 }
 
 type NodeObservedIp struct {
-	NodeID     string `json:"node_id"`
-	Family     int64  `json:"family"`
-	Address    string `json:"address"`
-	Source     string `json:"source"`
-	ObservedAt string `json:"observed_at"`
+	NodeID     string `db:"node_id" json:"node_id"`
+	Family     int64  `db:"family" json:"family"`
+	Address    string `db:"address" json:"address"`
+	Source     string `db:"source" json:"source"`
+	ObservedAt string `db:"observed_at" json:"observed_at"`
 }
 
 type NodeOperation struct {
-	ID                       string         `json:"id"`
-	NodeID                   string         `json:"node_id"`
-	Kind                     string         `json:"kind"`
-	Status                   string         `json:"status"`
-	Phase                    string         `json:"phase"`
-	PayloadJson              string         `json:"payload_json"`
-	ResultJson               string         `json:"result_json"`
-	IdempotencyKey           string         `json:"idempotency_key"`
-	RequiredCapabilitiesJson string         `json:"required_capabilities_json"`
-	Attempt                  int64          `json:"attempt"`
-	LeaseTokenHash           sql.NullString `json:"lease_token_hash"`
-	LeaseExpiresAt           sql.NullString `json:"lease_expires_at"`
-	CancelRequested          int64          `json:"cancel_requested"`
-	NotBefore                sql.NullString `json:"not_before"`
-	ExpiresAt                sql.NullString `json:"expires_at"`
-	RequestedBy              string         `json:"requested_by"`
-	RequestedAt              string         `json:"requested_at"`
-	ClaimedAt                sql.NullString `json:"claimed_at"`
-	StartedAt                sql.NullString `json:"started_at"`
-	FinishedAt               sql.NullString `json:"finished_at"`
-	UpdatedAt                string         `json:"updated_at"`
-	Error                    string         `json:"error"`
-	RetryOf                  sql.NullString `json:"retry_of"`
+	ID                       string         `db:"id" json:"id"`
+	NodeID                   string         `db:"node_id" json:"node_id"`
+	Kind                     string         `db:"kind" json:"kind"`
+	Status                   string         `db:"status" json:"status"`
+	Phase                    string         `db:"phase" json:"phase"`
+	PayloadJson              string         `db:"payload_json" json:"payload_json"`
+	ResultJson               string         `db:"result_json" json:"result_json"`
+	IdempotencyKey           string         `db:"idempotency_key" json:"idempotency_key"`
+	RequiredCapabilitiesJson string         `db:"required_capabilities_json" json:"required_capabilities_json"`
+	Attempt                  int64          `db:"attempt" json:"attempt"`
+	LeaseTokenHash           sql.NullString `db:"lease_token_hash" json:"lease_token_hash"`
+	LeaseExpiresAt           sql.NullString `db:"lease_expires_at" json:"lease_expires_at"`
+	CancelRequested          int64          `db:"cancel_requested" json:"cancel_requested"`
+	NotBefore                sql.NullString `db:"not_before" json:"not_before"`
+	ExpiresAt                sql.NullString `db:"expires_at" json:"expires_at"`
+	RequestedBy              string         `db:"requested_by" json:"requested_by"`
+	RequestedAt              string         `db:"requested_at" json:"requested_at"`
+	ClaimedAt                sql.NullString `db:"claimed_at" json:"claimed_at"`
+	StartedAt                sql.NullString `db:"started_at" json:"started_at"`
+	FinishedAt               sql.NullString `db:"finished_at" json:"finished_at"`
+	UpdatedAt                string         `db:"updated_at" json:"updated_at"`
+	Error                    string         `db:"error" json:"error"`
+	RetryOf                  sql.NullString `db:"retry_of" json:"retry_of"`
 }
 
 type NodeOperationEvent struct {
-	ID          string `json:"id"`
-	OperationID string `json:"operation_id"`
-	Attempt     int64  `json:"attempt"`
-	Sequence    int64  `json:"sequence"`
-	Status      string `json:"status"`
-	Phase       string `json:"phase"`
-	Message     string `json:"message"`
-	DetailsJson string `json:"details_json"`
-	ResultJson  string `json:"result_json"`
-	Error       string `json:"error"`
-	ReportedAt  string `json:"reported_at"`
-	CreatedAt   string `json:"created_at"`
+	ID          string `db:"id" json:"id"`
+	OperationID string `db:"operation_id" json:"operation_id"`
+	Attempt     int64  `db:"attempt" json:"attempt"`
+	Sequence    int64  `db:"sequence" json:"sequence"`
+	Status      string `db:"status" json:"status"`
+	Phase       string `db:"phase" json:"phase"`
+	Message     string `db:"message" json:"message"`
+	DetailsJson string `db:"details_json" json:"details_json"`
+	ResultJson  string `db:"result_json" json:"result_json"`
+	Error       string `db:"error" json:"error"`
+	ReportedAt  string `db:"reported_at" json:"reported_at"`
+	CreatedAt   string `db:"created_at" json:"created_at"`
 }
 
 type NodeOutbound struct {
-	ID           string `json:"id"`
-	NodeID       string `json:"node_id"`
-	Tag          string `json:"tag"`
-	Type         string `json:"type"`
-	SettingsJson string `json:"settings_json"`
-	CreatedAt    string `json:"created_at"`
-	UpdatedAt    string `json:"updated_at"`
+	ID           string `db:"id" json:"id"`
+	NodeID       string `db:"node_id" json:"node_id"`
+	Tag          string `db:"tag" json:"tag"`
+	Type         string `db:"type" json:"type"`
+	SettingsJson string `db:"settings_json" json:"settings_json"`
+	CreatedAt    string `db:"created_at" json:"created_at"`
+	UpdatedAt    string `db:"updated_at" json:"updated_at"`
 }
 
 type NodeToken struct {
-	ID          string         `json:"id"`
-	NodeID      string         `json:"node_id"`
-	TokenHash   string         `json:"token_hash"`
-	TokenDigest sql.NullString `json:"token_digest"`
-	CreatedAt   string         `json:"created_at"`
-	LastUsedAt  sql.NullString `json:"last_used_at"`
-	RevokedAt   sql.NullString `json:"revoked_at"`
+	ID          string         `db:"id" json:"id"`
+	NodeID      string         `db:"node_id" json:"node_id"`
+	TokenHash   string         `db:"token_hash" json:"token_hash"`
+	TokenDigest sql.NullString `db:"token_digest" json:"token_digest"`
+	CreatedAt   string         `db:"created_at" json:"created_at"`
+	LastUsedAt  sql.NullString `db:"last_used_at" json:"last_used_at"`
+	RevokedAt   sql.NullString `db:"revoked_at" json:"revoked_at"`
 }
 
 type NodeUpdateCampaign struct {
-	ID             string         `json:"id"`
-	Release        string         `json:"release"`
-	ComponentsJson string         `json:"components_json"`
-	Status         string         `json:"status"`
-	IdempotencyKey string         `json:"idempotency_key"`
-	SpecHash       string         `json:"spec_hash"`
-	BatchSize      int64          `json:"batch_size"`
-	CurrentBatch   int64          `json:"current_batch"`
-	RequestedBy    string         `json:"requested_by"`
-	RequestedAt    string         `json:"requested_at"`
-	StartedAt      sql.NullString `json:"started_at"`
-	FinishedAt     sql.NullString `json:"finished_at"`
-	UpdatedAt      string         `json:"updated_at"`
-	Error          string         `json:"error"`
+	ID             string         `db:"id" json:"id"`
+	Release        string         `db:"release" json:"release"`
+	ComponentsJson string         `db:"components_json" json:"components_json"`
+	Status         string         `db:"status" json:"status"`
+	IdempotencyKey string         `db:"idempotency_key" json:"idempotency_key"`
+	SpecHash       string         `db:"spec_hash" json:"spec_hash"`
+	BatchSize      int64          `db:"batch_size" json:"batch_size"`
+	CurrentBatch   int64          `db:"current_batch" json:"current_batch"`
+	RequestedBy    string         `db:"requested_by" json:"requested_by"`
+	RequestedAt    string         `db:"requested_at" json:"requested_at"`
+	StartedAt      sql.NullString `db:"started_at" json:"started_at"`
+	FinishedAt     sql.NullString `db:"finished_at" json:"finished_at"`
+	UpdatedAt      string         `db:"updated_at" json:"updated_at"`
+	Error          string         `db:"error" json:"error"`
 }
 
 type NodeUpdateCampaignMember struct {
-	CampaignID  string         `json:"campaign_id"`
-	NodeID      string         `json:"node_id"`
-	Position    int64          `json:"position"`
-	BatchNumber int64          `json:"batch_number"`
-	Kind        string         `json:"kind"`
-	PayloadJson string         `json:"payload_json"`
-	OperationID sql.NullString `json:"operation_id"`
-	Status      string         `json:"status"`
-	Error       string         `json:"error"`
-	StartedAt   sql.NullString `json:"started_at"`
-	FinishedAt  sql.NullString `json:"finished_at"`
-	UpdatedAt   string         `json:"updated_at"`
+	CampaignID  string         `db:"campaign_id" json:"campaign_id"`
+	NodeID      string         `db:"node_id" json:"node_id"`
+	Position    int64          `db:"position" json:"position"`
+	BatchNumber int64          `db:"batch_number" json:"batch_number"`
+	Kind        string         `db:"kind" json:"kind"`
+	PayloadJson string         `db:"payload_json" json:"payload_json"`
+	OperationID sql.NullString `db:"operation_id" json:"operation_id"`
+	Status      string         `db:"status" json:"status"`
+	Error       string         `db:"error" json:"error"`
+	StartedAt   sql.NullString `db:"started_at" json:"started_at"`
+	FinishedAt  sql.NullString `db:"finished_at" json:"finished_at"`
+	UpdatedAt   string         `db:"updated_at" json:"updated_at"`
 }
 
 type Path struct {
-	ID           string         `json:"id"`
-	Name         string         `json:"name"`
-	DisplayName  string         `json:"display_name"`
-	EndpointID   string         `json:"endpoint_id"`
-	DialerPathID sql.NullString `json:"dialer_path_id"`
-	Enabled      int64          `json:"enabled"`
-	Visibility   string         `json:"visibility"`
-	Managed      int64          `json:"managed"`
-	SortOrder    int64          `json:"sort_order"`
-	CreatedAt    string         `json:"created_at"`
-	UpdatedAt    string         `json:"updated_at"`
+	ID           string         `db:"id" json:"id"`
+	Name         string         `db:"name" json:"name"`
+	DisplayName  string         `db:"display_name" json:"display_name"`
+	EndpointID   string         `db:"endpoint_id" json:"endpoint_id"`
+	DialerPathID sql.NullString `db:"dialer_path_id" json:"dialer_path_id"`
+	Enabled      int64          `db:"enabled" json:"enabled"`
+	Visibility   string         `db:"visibility" json:"visibility"`
+	Managed      int64          `db:"managed" json:"managed"`
+	SortOrder    int64          `db:"sort_order" json:"sort_order"`
+	CreatedAt    string         `db:"created_at" json:"created_at"`
+	UpdatedAt    string         `db:"updated_at" json:"updated_at"`
 }
 
 type PathAccess struct {
-	ID          string         `json:"id"`
-	PathID      string         `json:"path_id"`
-	ProxyUserID string         `json:"proxy_user_id"`
-	Enabled     int64          `json:"enabled"`
-	DeletedAt   sql.NullString `json:"deleted_at"`
-	CreatedAt   string         `json:"created_at"`
-	UpdatedAt   string         `json:"updated_at"`
+	ID          string         `db:"id" json:"id"`
+	PathID      string         `db:"path_id" json:"path_id"`
+	ProxyUserID string         `db:"proxy_user_id" json:"proxy_user_id"`
+	Enabled     int64          `db:"enabled" json:"enabled"`
+	DeletedAt   sql.NullString `db:"deleted_at" json:"deleted_at"`
+	CreatedAt   string         `db:"created_at" json:"created_at"`
+	UpdatedAt   string         `db:"updated_at" json:"updated_at"`
 }
 
 type PathGroup struct {
-	ID          string         `json:"id"`
-	Name        string         `json:"name"`
-	Description string         `json:"description"`
-	Enabled     int64          `json:"enabled"`
-	Revision    int64          `json:"revision"`
-	DeletedAt   sql.NullString `json:"deleted_at"`
-	CreatedAt   string         `json:"created_at"`
-	UpdatedAt   string         `json:"updated_at"`
+	ID          string         `db:"id" json:"id"`
+	Name        string         `db:"name" json:"name"`
+	Description string         `db:"description" json:"description"`
+	Enabled     int64          `db:"enabled" json:"enabled"`
+	Revision    int64          `db:"revision" json:"revision"`
+	DeletedAt   sql.NullString `db:"deleted_at" json:"deleted_at"`
+	CreatedAt   string         `db:"created_at" json:"created_at"`
+	UpdatedAt   string         `db:"updated_at" json:"updated_at"`
 }
 
 type PathGroupChange struct {
-	ID         string `json:"id"`
-	GroupID    string `json:"group_id"`
-	ChangeJson string `json:"change_json"`
-	ImpactJson string `json:"impact_json"`
-	CreatedAt  string `json:"created_at"`
+	ID         string `db:"id" json:"id"`
+	GroupID    string `db:"group_id" json:"group_id"`
+	ChangeJson string `db:"change_json" json:"change_json"`
+	ImpactJson string `db:"impact_json" json:"impact_json"`
+	CreatedAt  string `db:"created_at" json:"created_at"`
 }
 
 type PathGroupMember struct {
-	GroupID   string `json:"group_id"`
-	PathID    string `json:"path_id"`
-	SortOrder int64  `json:"sort_order"`
+	GroupID   string `db:"group_id" json:"group_id"`
+	PathID    string `db:"path_id" json:"path_id"`
+	SortOrder int64  `db:"sort_order" json:"sort_order"`
 }
 
 type Proxy struct {
-	ID                string         `json:"id"`
-	NodeID            string         `json:"node_id"`
-	Name              string         `json:"name"`
-	Protocol          string         `json:"protocol"`
-	Listen            string         `json:"listen"`
-	ListenPort        int64          `json:"listen_port"`
-	Transport         string         `json:"transport"`
-	Enabled           int64          `json:"enabled"`
-	TrafficMultiplier float64        `json:"traffic_multiplier"`
-	SettingsJson      string         `json:"settings_json"`
-	InboundRulesJson  string         `json:"inbound_rules_json"`
-	OutboundRulesJson string         `json:"outbound_rules_json"`
-	RouteRulesJson    string         `json:"route_rules_json"`
-	DeletedAt         sql.NullString `json:"deleted_at"`
-	CreatedAt         string         `json:"created_at"`
-	UpdatedAt         string         `json:"updated_at"`
+	ID                string         `db:"id" json:"id"`
+	NodeID            string         `db:"node_id" json:"node_id"`
+	Name              string         `db:"name" json:"name"`
+	Protocol          string         `db:"protocol" json:"protocol"`
+	Listen            string         `db:"listen" json:"listen"`
+	ListenPort        int64          `db:"listen_port" json:"listen_port"`
+	Transport         string         `db:"transport" json:"transport"`
+	Enabled           int64          `db:"enabled" json:"enabled"`
+	TrafficMultiplier float64        `db:"traffic_multiplier" json:"traffic_multiplier"`
+	SettingsJson      string         `db:"settings_json" json:"settings_json"`
+	InboundRulesJson  string         `db:"inbound_rules_json" json:"inbound_rules_json"`
+	OutboundRulesJson string         `db:"outbound_rules_json" json:"outbound_rules_json"`
+	RouteRulesJson    string         `db:"route_rules_json" json:"route_rules_json"`
+	DeletedAt         sql.NullString `db:"deleted_at" json:"deleted_at"`
+	CreatedAt         string         `db:"created_at" json:"created_at"`
+	UpdatedAt         string         `db:"updated_at" json:"updated_at"`
 }
 
 type ProxyAccess struct {
-	ID                string          `json:"id"`
-	ProxyID           string          `json:"proxy_id"`
-	ProxyUserID       string          `json:"proxy_user_id"`
-	AuthName          string          `json:"auth_name"`
-	Enabled           int64           `json:"enabled"`
-	QuotaBytes        int64           `json:"quota_bytes"`
-	TrafficMultiplier sql.NullFloat64 `json:"traffic_multiplier"`
-	CredentialJson    string          `json:"credential_json"`
-	DeletedAt         sql.NullString  `json:"deleted_at"`
-	CreatedAt         string          `json:"created_at"`
-	UpdatedAt         string          `json:"updated_at"`
+	ID                string          `db:"id" json:"id"`
+	ProxyID           string          `db:"proxy_id" json:"proxy_id"`
+	ProxyUserID       string          `db:"proxy_user_id" json:"proxy_user_id"`
+	AuthName          string          `db:"auth_name" json:"auth_name"`
+	Enabled           int64           `db:"enabled" json:"enabled"`
+	QuotaBytes        int64           `db:"quota_bytes" json:"quota_bytes"`
+	TrafficMultiplier sql.NullFloat64 `db:"traffic_multiplier" json:"traffic_multiplier"`
+	CredentialJson    string          `db:"credential_json" json:"credential_json"`
+	DeletedAt         sql.NullString  `db:"deleted_at" json:"deleted_at"`
+	CreatedAt         string          `db:"created_at" json:"created_at"`
+	UpdatedAt         string          `db:"updated_at" json:"updated_at"`
 }
 
 type ProxyAccessDetail struct {
-	ID                     string          `json:"id"`
-	ProxyID                string          `json:"proxy_id"`
-	ProxyUserID            string          `json:"proxy_user_id"`
-	ProxyUserName          string          `json:"proxy_user_name"`
-	NodeID                 string          `json:"node_id"`
-	NodeName               string          `json:"node_name"`
-	NodePublicHost         string          `json:"node_public_host"`
-	ProxyName              string          `json:"proxy_name"`
-	Protocol               string          `json:"protocol"`
-	Listen                 string          `json:"listen"`
-	ListenPort             int64           `json:"listen_port"`
-	Transport              string          `json:"transport"`
-	ProxyTrafficMultiplier float64         `json:"proxy_traffic_multiplier"`
-	ProxyEnabled           int64           `json:"proxy_enabled"`
-	SettingsJson           string          `json:"settings_json"`
-	AuthName               string          `json:"auth_name"`
-	Enabled                int64           `json:"enabled"`
-	QuotaBytes             int64           `json:"quota_bytes"`
-	TrafficMultiplier      sql.NullFloat64 `json:"traffic_multiplier"`
-	CredentialJson         string          `json:"credential_json"`
-	ProxyUserStatus        string          `json:"proxy_user_status"`
-	NodeStatus             string          `json:"node_status"`
-	DeletedAt              sql.NullString  `json:"deleted_at"`
-	ProxyDeletedAt         sql.NullString  `json:"proxy_deleted_at"`
-	ProxyUserDeletedAt     sql.NullString  `json:"proxy_user_deleted_at"`
-	NodeDeletedAt          sql.NullString  `json:"node_deleted_at"`
-	CreatedAt              string          `json:"created_at"`
-	UpdatedAt              string          `json:"updated_at"`
+	ID                     string          `db:"id" json:"id"`
+	ProxyID                string          `db:"proxy_id" json:"proxy_id"`
+	ProxyUserID            string          `db:"proxy_user_id" json:"proxy_user_id"`
+	ProxyUserName          string          `db:"proxy_user_name" json:"proxy_user_name"`
+	NodeID                 string          `db:"node_id" json:"node_id"`
+	NodeName               string          `db:"node_name" json:"node_name"`
+	NodePublicHost         string          `db:"node_public_host" json:"node_public_host"`
+	ProxyName              string          `db:"proxy_name" json:"proxy_name"`
+	Protocol               string          `db:"protocol" json:"protocol"`
+	Listen                 string          `db:"listen" json:"listen"`
+	ListenPort             int64           `db:"listen_port" json:"listen_port"`
+	Transport              string          `db:"transport" json:"transport"`
+	ProxyTrafficMultiplier float64         `db:"proxy_traffic_multiplier" json:"proxy_traffic_multiplier"`
+	ProxyEnabled           int64           `db:"proxy_enabled" json:"proxy_enabled"`
+	SettingsJson           string          `db:"settings_json" json:"settings_json"`
+	AuthName               string          `db:"auth_name" json:"auth_name"`
+	Enabled                int64           `db:"enabled" json:"enabled"`
+	QuotaBytes             int64           `db:"quota_bytes" json:"quota_bytes"`
+	TrafficMultiplier      sql.NullFloat64 `db:"traffic_multiplier" json:"traffic_multiplier"`
+	CredentialJson         string          `db:"credential_json" json:"credential_json"`
+	ProxyUserStatus        string          `db:"proxy_user_status" json:"proxy_user_status"`
+	NodeStatus             string          `db:"node_status" json:"node_status"`
+	DeletedAt              sql.NullString  `db:"deleted_at" json:"deleted_at"`
+	ProxyDeletedAt         sql.NullString  `db:"proxy_deleted_at" json:"proxy_deleted_at"`
+	ProxyUserDeletedAt     sql.NullString  `db:"proxy_user_deleted_at" json:"proxy_user_deleted_at"`
+	NodeDeletedAt          sql.NullString  `db:"node_deleted_at" json:"node_deleted_at"`
+	CreatedAt              string          `db:"created_at" json:"created_at"`
+	UpdatedAt              string          `db:"updated_at" json:"updated_at"`
 }
 
 type ProxyDetail struct {
-	ID                string         `json:"id"`
-	NodeID            string         `json:"node_id"`
-	NodeName          string         `json:"node_name"`
-	NodePublicHost    string         `json:"node_public_host"`
-	Name              string         `json:"name"`
-	Protocol          string         `json:"protocol"`
-	Listen            string         `json:"listen"`
-	ListenPort        int64          `json:"listen_port"`
-	Transport         string         `json:"transport"`
-	Enabled           int64          `json:"enabled"`
-	TrafficMultiplier float64        `json:"traffic_multiplier"`
-	DirectPublish     int64          `json:"direct_publish"`
-	SettingsJson      string         `json:"settings_json"`
-	InboundRulesJson  string         `json:"inbound_rules_json"`
-	OutboundRulesJson string         `json:"outbound_rules_json"`
-	RouteRulesJson    string         `json:"route_rules_json"`
-	DeletedAt         sql.NullString `json:"deleted_at"`
-	NodeDeletedAt     sql.NullString `json:"node_deleted_at"`
-	CreatedAt         string         `json:"created_at"`
-	UpdatedAt         string         `json:"updated_at"`
+	ID                string         `db:"id" json:"id"`
+	NodeID            string         `db:"node_id" json:"node_id"`
+	NodeName          string         `db:"node_name" json:"node_name"`
+	NodePublicHost    string         `db:"node_public_host" json:"node_public_host"`
+	Name              string         `db:"name" json:"name"`
+	Protocol          string         `db:"protocol" json:"protocol"`
+	Listen            string         `db:"listen" json:"listen"`
+	ListenPort        int64          `db:"listen_port" json:"listen_port"`
+	Transport         string         `db:"transport" json:"transport"`
+	Enabled           int64          `db:"enabled" json:"enabled"`
+	TrafficMultiplier float64        `db:"traffic_multiplier" json:"traffic_multiplier"`
+	DirectPublish     int64          `db:"direct_publish" json:"direct_publish"`
+	SettingsJson      string         `db:"settings_json" json:"settings_json"`
+	InboundRulesJson  string         `db:"inbound_rules_json" json:"inbound_rules_json"`
+	OutboundRulesJson string         `db:"outbound_rules_json" json:"outbound_rules_json"`
+	RouteRulesJson    string         `db:"route_rules_json" json:"route_rules_json"`
+	DeletedAt         sql.NullString `db:"deleted_at" json:"deleted_at"`
+	NodeDeletedAt     sql.NullString `db:"node_deleted_at" json:"node_deleted_at"`
+	CreatedAt         string         `db:"created_at" json:"created_at"`
+	UpdatedAt         string         `db:"updated_at" json:"updated_at"`
 }
 
 type ProxyNameAlias struct {
-	Alias     string `json:"alias"`
-	ProxyID   string `json:"proxy_id"`
-	CreatedAt string `json:"created_at"`
+	Alias     string `db:"alias" json:"alias"`
+	ProxyID   string `db:"proxy_id" json:"proxy_id"`
+	CreatedAt string `db:"created_at" json:"created_at"`
 }
 
 type ProxyPublicationSetting struct {
-	ProxyID       string `json:"proxy_id"`
-	DirectEnabled int64  `json:"direct_enabled"`
-	UpdatedAt     string `json:"updated_at"`
+	ProxyID       string `db:"proxy_id" json:"proxy_id"`
+	DirectEnabled int64  `db:"direct_enabled" json:"direct_enabled"`
+	UpdatedAt     string `db:"updated_at" json:"updated_at"`
 }
 
 type ProxyUser struct {
-	ID               string         `json:"id"`
-	Name             string         `json:"name"`
-	DisplayName      string         `json:"display_name"`
-	Status           string         `json:"status"`
-	GlobalQuotaBytes int64          `json:"global_quota_bytes"`
-	ExpireAt         sql.NullString `json:"expire_at"`
-	DeletedAt        sql.NullString `json:"deleted_at"`
-	CreatedAt        string         `json:"created_at"`
-	UpdatedAt        string         `json:"updated_at"`
+	ID               string         `db:"id" json:"id"`
+	Name             string         `db:"name" json:"name"`
+	DisplayName      string         `db:"display_name" json:"display_name"`
+	Status           string         `db:"status" json:"status"`
+	GlobalQuotaBytes int64          `db:"global_quota_bytes" json:"global_quota_bytes"`
+	ExpireAt         sql.NullString `db:"expire_at" json:"expire_at"`
+	DeletedAt        sql.NullString `db:"deleted_at" json:"deleted_at"`
+	CreatedAt        string         `db:"created_at" json:"created_at"`
+	UpdatedAt        string         `db:"updated_at" json:"updated_at"`
 }
 
 type ProxyUserMihomoProfile struct {
-	ProxyUserID string `json:"proxy_user_id"`
-	ProfileID   string `json:"profile_id"`
-	AssignedAt  string `json:"assigned_at"`
+	ProxyUserID string `db:"proxy_user_id" json:"proxy_user_id"`
+	ProfileID   string `db:"profile_id" json:"profile_id"`
+	AssignedAt  string `db:"assigned_at" json:"assigned_at"`
 }
 
 type RawLogEntry struct {
-	ID            string         `json:"id"`
-	NodeID        string         `json:"node_id"`
-	JournalCursor sql.NullString `json:"journal_cursor"`
-	MessageHash   string         `json:"message_hash"`
-	RawMessage    string         `json:"raw_message"`
-	ObservedAt    string         `json:"observed_at"`
-	IngestedAt    string         `json:"ingested_at"`
+	ID            string         `db:"id" json:"id"`
+	NodeID        string         `db:"node_id" json:"node_id"`
+	JournalCursor sql.NullString `db:"journal_cursor" json:"journal_cursor"`
+	MessageHash   string         `db:"message_hash" json:"message_hash"`
+	RawMessage    string         `db:"raw_message" json:"raw_message"`
+	ObservedAt    string         `db:"observed_at" json:"observed_at"`
+	IngestedAt    string         `db:"ingested_at" json:"ingested_at"`
 }
 
 type RouteProfile struct {
-	ID               string         `json:"id"`
-	Name             string         `json:"name"`
-	NodeID           sql.NullString `json:"node_id"`
-	RulesJson        string         `json:"rules_json"`
-	FinalOutboundTag string         `json:"final_outbound_tag"`
-	CreatedAt        string         `json:"created_at"`
-	UpdatedAt        string         `json:"updated_at"`
+	ID               string         `db:"id" json:"id"`
+	Name             string         `db:"name" json:"name"`
+	NodeID           sql.NullString `db:"node_id" json:"node_id"`
+	RulesJson        string         `db:"rules_json" json:"rules_json"`
+	FinalOutboundTag string         `db:"final_outbound_tag" json:"final_outbound_tag"`
+	CreatedAt        string         `db:"created_at" json:"created_at"`
+	UpdatedAt        string         `db:"updated_at" json:"updated_at"`
 }
 
 type Setting struct {
-	Key       string `json:"key"`
-	ValueJson string `json:"value_json"`
-	UpdatedAt string `json:"updated_at"`
+	Key       string `db:"key" json:"key"`
+	ValueJson string `db:"value_json" json:"value_json"`
+	UpdatedAt string `db:"updated_at" json:"updated_at"`
 }
 
 type SystemLog struct {
-	ID            string         `json:"id"`
-	NodeID        string         `json:"node_id"`
-	Service       string         `json:"service"`
-	JournalCursor sql.NullString `json:"journal_cursor"`
-	MessageHash   string         `json:"message_hash"`
-	Level         string         `json:"level"`
-	RawMessage    string         `json:"raw_message"`
-	ObservedAt    string         `json:"observed_at"`
-	IngestedAt    string         `json:"ingested_at"`
+	ID            string         `db:"id" json:"id"`
+	NodeID        string         `db:"node_id" json:"node_id"`
+	Service       string         `db:"service" json:"service"`
+	JournalCursor sql.NullString `db:"journal_cursor" json:"journal_cursor"`
+	MessageHash   string         `db:"message_hash" json:"message_hash"`
+	Level         string         `db:"level" json:"level"`
+	RawMessage    string         `db:"raw_message" json:"raw_message"`
+	ObservedAt    string         `db:"observed_at" json:"observed_at"`
+	IngestedAt    string         `db:"ingested_at" json:"ingested_at"`
 }
 
 type TrafficReport struct {
-	ID          string `json:"id"`
-	NodeID      string `json:"node_id"`
-	Sequence    int64  `json:"sequence"`
-	AgentBootID string `json:"agent_boot_id"`
-	ReportedAt  string `json:"reported_at"`
-	CreatedAt   string `json:"created_at"`
+	ID          string `db:"id" json:"id"`
+	NodeID      string `db:"node_id" json:"node_id"`
+	Sequence    int64  `db:"sequence" json:"sequence"`
+	AgentBootID string `db:"agent_boot_id" json:"agent_boot_id"`
+	ReportedAt  string `db:"reported_at" json:"reported_at"`
+	CreatedAt   string `db:"created_at" json:"created_at"`
 }
 
 type TrafficUsageDelta struct {
-	ID                  string         `json:"id"`
-	ReportID            string         `json:"report_id"`
-	NodeID              string         `json:"node_id"`
-	ProxyUserID         string         `json:"proxy_user_id"`
-	ProxyID             sql.NullString `json:"proxy_id"`
-	AuthName            string         `json:"auth_name"`
-	Direction           string         `json:"direction"`
-	RawBytesDelta       int64          `json:"raw_bytes_delta"`
-	EffectiveMultiplier float64        `json:"effective_multiplier"`
-	BillableBytesDelta  int64          `json:"billable_bytes_delta"`
-	CounterValue        int64          `json:"counter_value"`
-	CounterEpoch        int64          `json:"counter_epoch"`
-	ObservedAt          string         `json:"observed_at"`
-	CreatedAt           string         `json:"created_at"`
+	ID                  string         `db:"id" json:"id"`
+	ReportID            string         `db:"report_id" json:"report_id"`
+	NodeID              string         `db:"node_id" json:"node_id"`
+	ProxyUserID         string         `db:"proxy_user_id" json:"proxy_user_id"`
+	ProxyID             sql.NullString `db:"proxy_id" json:"proxy_id"`
+	AuthName            string         `db:"auth_name" json:"auth_name"`
+	Direction           string         `db:"direction" json:"direction"`
+	RawBytesDelta       int64          `db:"raw_bytes_delta" json:"raw_bytes_delta"`
+	EffectiveMultiplier float64        `db:"effective_multiplier" json:"effective_multiplier"`
+	BillableBytesDelta  int64          `db:"billable_bytes_delta" json:"billable_bytes_delta"`
+	CounterValue        int64          `db:"counter_value" json:"counter_value"`
+	CounterEpoch        int64          `db:"counter_epoch" json:"counter_epoch"`
+	ObservedAt          string         `db:"observed_at" json:"observed_at"`
+	CreatedAt           string         `db:"created_at" json:"created_at"`
 }
 
 type TrafficUsageTotal struct {
-	ProxyUserID   string `json:"proxy_user_id"`
-	Direction     string `json:"direction"`
-	RawBytes      int64  `json:"raw_bytes"`
-	BillableBytes int64  `json:"billable_bytes"`
-	UpdatedAt     string `json:"updated_at"`
+	ProxyUserID   string `db:"proxy_user_id" json:"proxy_user_id"`
+	Direction     string `db:"direction" json:"direction"`
+	RawBytes      int64  `db:"raw_bytes" json:"raw_bytes"`
+	BillableBytes int64  `db:"billable_bytes" json:"billable_bytes"`
+	UpdatedAt     string `db:"updated_at" json:"updated_at"`
 }
 
 type UserNodeBinding struct {
-	ID                string          `json:"id"`
-	ProxyUserID       string          `json:"proxy_user_id"`
-	NodeID            string          `json:"node_id"`
-	Enabled           int64           `json:"enabled"`
-	NodeQuotaBytes    int64           `json:"node_quota_bytes"`
-	TrafficMultiplier sql.NullFloat64 `json:"traffic_multiplier"`
-	RouteProfileID    sql.NullString  `json:"route_profile_id"`
-	DisabledReason    string          `json:"disabled_reason"`
-	CreatedAt         string          `json:"created_at"`
-	UpdatedAt         string          `json:"updated_at"`
+	ID                string          `db:"id" json:"id"`
+	ProxyUserID       string          `db:"proxy_user_id" json:"proxy_user_id"`
+	NodeID            string          `db:"node_id" json:"node_id"`
+	Enabled           int64           `db:"enabled" json:"enabled"`
+	NodeQuotaBytes    int64           `db:"node_quota_bytes" json:"node_quota_bytes"`
+	TrafficMultiplier sql.NullFloat64 `db:"traffic_multiplier" json:"traffic_multiplier"`
+	RouteProfileID    sql.NullString  `db:"route_profile_id" json:"route_profile_id"`
+	DisabledReason    string          `db:"disabled_reason" json:"disabled_reason"`
+	CreatedAt         string          `db:"created_at" json:"created_at"`
+	UpdatedAt         string          `db:"updated_at" json:"updated_at"`
 }
 
 type UserPathGroupGrant struct {
-	ProxyUserID string `json:"proxy_user_id"`
-	GroupID     string `json:"group_id"`
+	ProxyUserID string `db:"proxy_user_id" json:"proxy_user_id"`
+	GroupID     string `db:"group_id" json:"group_id"`
 }

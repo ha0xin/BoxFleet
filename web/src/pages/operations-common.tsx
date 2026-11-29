@@ -11,6 +11,7 @@ import type { Icon } from "@phosphor-icons/react";
 import { Badge, LayerCard, Link, LinkButton } from "@cloudflare/kumo";
 
 import { adminBasename } from "@/navigation";
+import { formatRelativeDistance } from "@/utils";
 import type { AdminNode } from "../types";
 
 export type Tone = "default" | "subtle" | "success" | "warning" | "danger";
@@ -23,24 +24,17 @@ export function adminPath(path: string): string {
   return `${adminBasename()}${path}`;
 }
 
+const compactNumberFormatter = new Intl.NumberFormat("en", {
+  notation: "compact",
+  maximumFractionDigits: 1
+});
+
 export function formatCompactNumber(value: number): string {
-  if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1)}M`;
-  if (value >= 1_000) return `${(value / 1_000).toFixed(1)}K`;
-  return `${value}`;
+  return compactNumberFormatter.format(value);
 }
 
 export function formatRelativeTime(value: string): string {
-  if (!value) return "never";
-  const time = new Date(value).getTime();
-  if (!Number.isFinite(time)) return value;
-  const seconds = Math.max(0, Math.floor((Date.now() - time) / 1000));
-  if (seconds < 60) return "just now";
-  const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return `${minutes}m ago`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours}h ago`;
-  const days = Math.floor(hours / 24);
-  return `${days}d ago`;
+  return formatRelativeDistance(value, { pastUnderMinute: "just now" });
 }
 
 export function rowDelay(index: number, step = 50): CSSProperties {

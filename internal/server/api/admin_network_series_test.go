@@ -99,7 +99,7 @@ func TestAdminNetworkEventSeriesEndpoint(t *testing.T) {
 	if len(points) != 4 {
 		t.Fatalf("points = %#v", points)
 	}
-	if points[0].BucketStart != start || points[0].Count != 3 {
+	if db.BucketKey(points[0].BucketStart) != start || points[0].Count != 3 {
 		t.Fatalf("first bucket = %#v", points[0])
 	}
 	// Empty buckets are present because the server, not the client, zero-fills.
@@ -158,7 +158,7 @@ func TestAdminNetworkEventServicesEndpoint(t *testing.T) {
 	if response.CatalogVersion == "" {
 		t.Fatal("catalog version is required so the UI can date the classification")
 	}
-	byKey := make(map[string]adminServiceUsageRow, len(response.Rows))
+	byKey := make(map[string]db.ServiceUsageRow, len(response.Rows))
 	for _, row := range response.Rows {
 		byKey[row.Key] = row
 	}
@@ -192,7 +192,7 @@ func TestAdminNetworkEventHostsEndpoint(t *testing.T) {
 	router := NewRouter(Options{DB: store, AdminToken: "secret"})
 	base := seedNetworkSeriesEvents(t, ctx, store)
 
-	var response adminNetworkEventHostsResponse
+	var response db.HostUsagePage
 	adminGetJSON(t, router, "/api/admin/network-events/hosts?service=youtube", &response)
 	if response.Total != 2 || len(response.Hosts) != 2 {
 		t.Fatalf("response = %#v", response)

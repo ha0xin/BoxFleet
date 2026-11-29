@@ -30,22 +30,22 @@ WHERE u.id = ?1 AND n.id = ?2
 `
 
 type GetUserNodeBindingParams struct {
-	ProxyUserID string `json:"proxy_user_id"`
-	NodeID      string `json:"node_id"`
+	ProxyUserID string `db:"proxy_user_id" json:"proxy_user_id"`
+	NodeID      string `db:"node_id" json:"node_id"`
 }
 
 type GetUserNodeBindingRow struct {
-	ID                string          `json:"id"`
-	ProxyUserID       string          `json:"proxy_user_id"`
-	ProxyUserName     string          `json:"proxy_user_name"`
-	NodeID            string          `json:"node_id"`
-	NodeName          string          `json:"node_name"`
-	Enabled           int64           `json:"enabled"`
-	NodeQuotaBytes    int64           `json:"node_quota_bytes"`
-	TrafficMultiplier sql.NullFloat64 `json:"traffic_multiplier"`
-	DisabledReason    string          `json:"disabled_reason"`
-	CreatedAt         string          `json:"created_at"`
-	UpdatedAt         string          `json:"updated_at"`
+	ID                string          `db:"id" json:"id"`
+	ProxyUserID       string          `db:"proxy_user_id" json:"proxy_user_id"`
+	ProxyUserName     string          `db:"proxy_user_name" json:"proxy_user_name"`
+	NodeID            string          `db:"node_id" json:"node_id"`
+	NodeName          string          `db:"node_name" json:"node_name"`
+	Enabled           int64           `db:"enabled" json:"enabled"`
+	NodeQuotaBytes    int64           `db:"node_quota_bytes" json:"node_quota_bytes"`
+	TrafficMultiplier sql.NullFloat64 `db:"traffic_multiplier" json:"traffic_multiplier"`
+	DisabledReason    string          `db:"disabled_reason" json:"disabled_reason"`
+	CreatedAt         string          `db:"created_at" json:"created_at"`
+	UpdatedAt         string          `db:"updated_at" json:"updated_at"`
 }
 
 func (q *Queries) GetUserNodeBinding(ctx context.Context, arg GetUserNodeBindingParams) (GetUserNodeBindingRow, error) {
@@ -87,17 +87,17 @@ ORDER BY u.name, n.name
 `
 
 type ListUserNodeBindingsRow struct {
-	ID                string          `json:"id"`
-	ProxyUserID       string          `json:"proxy_user_id"`
-	ProxyUserName     string          `json:"proxy_user_name"`
-	NodeID            string          `json:"node_id"`
-	NodeName          string          `json:"node_name"`
-	Enabled           int64           `json:"enabled"`
-	NodeQuotaBytes    int64           `json:"node_quota_bytes"`
-	TrafficMultiplier sql.NullFloat64 `json:"traffic_multiplier"`
-	DisabledReason    string          `json:"disabled_reason"`
-	CreatedAt         string          `json:"created_at"`
-	UpdatedAt         string          `json:"updated_at"`
+	ID                string          `db:"id" json:"id"`
+	ProxyUserID       string          `db:"proxy_user_id" json:"proxy_user_id"`
+	ProxyUserName     string          `db:"proxy_user_name" json:"proxy_user_name"`
+	NodeID            string          `db:"node_id" json:"node_id"`
+	NodeName          string          `db:"node_name" json:"node_name"`
+	Enabled           int64           `db:"enabled" json:"enabled"`
+	NodeQuotaBytes    int64           `db:"node_quota_bytes" json:"node_quota_bytes"`
+	TrafficMultiplier sql.NullFloat64 `db:"traffic_multiplier" json:"traffic_multiplier"`
+	DisabledReason    string          `db:"disabled_reason" json:"disabled_reason"`
+	CreatedAt         string          `db:"created_at" json:"created_at"`
+	UpdatedAt         string          `db:"updated_at" json:"updated_at"`
 }
 
 func (q *Queries) ListUserNodeBindings(ctx context.Context) ([]ListUserNodeBindingsRow, error) {
@@ -156,17 +156,17 @@ ORDER BY u.name, n.name
 `
 
 type ListUserNodeBindingsByUserIDRow struct {
-	ID                string          `json:"id"`
-	ProxyUserID       string          `json:"proxy_user_id"`
-	ProxyUserName     string          `json:"proxy_user_name"`
-	NodeID            string          `json:"node_id"`
-	NodeName          string          `json:"node_name"`
-	Enabled           int64           `json:"enabled"`
-	NodeQuotaBytes    int64           `json:"node_quota_bytes"`
-	TrafficMultiplier sql.NullFloat64 `json:"traffic_multiplier"`
-	DisabledReason    string          `json:"disabled_reason"`
-	CreatedAt         string          `json:"created_at"`
-	UpdatedAt         string          `json:"updated_at"`
+	ID                string          `db:"id" json:"id"`
+	ProxyUserID       string          `db:"proxy_user_id" json:"proxy_user_id"`
+	ProxyUserName     string          `db:"proxy_user_name" json:"proxy_user_name"`
+	NodeID            string          `db:"node_id" json:"node_id"`
+	NodeName          string          `db:"node_name" json:"node_name"`
+	Enabled           int64           `db:"enabled" json:"enabled"`
+	NodeQuotaBytes    int64           `db:"node_quota_bytes" json:"node_quota_bytes"`
+	TrafficMultiplier sql.NullFloat64 `db:"traffic_multiplier" json:"traffic_multiplier"`
+	DisabledReason    string          `db:"disabled_reason" json:"disabled_reason"`
+	CreatedAt         string          `db:"created_at" json:"created_at"`
+	UpdatedAt         string          `db:"updated_at" json:"updated_at"`
 }
 
 func (q *Queries) ListUserNodeBindingsByUserID(ctx context.Context, proxyUserID string) ([]ListUserNodeBindingsByUserIDRow, error) {
@@ -214,10 +214,10 @@ WHERE proxy_user_id = ?3 AND node_id = ?4
 `
 
 type SetUserNodeBindingEnabledParams struct {
-	Enabled        int64  `json:"enabled"`
-	DisabledReason string `json:"disabled_reason"`
-	ProxyUserID    string `json:"proxy_user_id"`
-	NodeID         string `json:"node_id"`
+	Enabled        int64  `db:"enabled" json:"enabled"`
+	DisabledReason string `db:"disabled_reason" json:"disabled_reason"`
+	ProxyUserID    string `db:"proxy_user_id" json:"proxy_user_id"`
+	NodeID         string `db:"node_id" json:"node_id"`
 }
 
 func (q *Queries) SetUserNodeBindingEnabled(ctx context.Context, arg SetUserNodeBindingEnabledParams) (int64, error) {
@@ -242,9 +242,9 @@ WHERE proxy_user_id = ?2 AND node_id = ?3
 `
 
 type SetUserNodeMultiplierParams struct {
-	TrafficMultiplier sql.NullFloat64 `json:"traffic_multiplier"`
-	ProxyUserID       string          `json:"proxy_user_id"`
-	NodeID            string          `json:"node_id"`
+	TrafficMultiplier sql.NullFloat64 `db:"traffic_multiplier" json:"traffic_multiplier"`
+	ProxyUserID       string          `db:"proxy_user_id" json:"proxy_user_id"`
+	NodeID            string          `db:"node_id" json:"node_id"`
 }
 
 func (q *Queries) SetUserNodeMultiplier(ctx context.Context, arg SetUserNodeMultiplierParams) (int64, error) {
@@ -264,9 +264,9 @@ WHERE proxy_user_id = ?2 AND node_id = ?3
 `
 
 type SetUserNodeQuotaParams struct {
-	NodeQuotaBytes int64  `json:"node_quota_bytes"`
-	ProxyUserID    string `json:"proxy_user_id"`
-	NodeID         string `json:"node_id"`
+	NodeQuotaBytes int64  `db:"node_quota_bytes" json:"node_quota_bytes"`
+	ProxyUserID    string `db:"proxy_user_id" json:"proxy_user_id"`
+	NodeID         string `db:"node_id" json:"node_id"`
 }
 
 func (q *Queries) SetUserNodeQuota(ctx context.Context, arg SetUserNodeQuotaParams) (int64, error) {
@@ -298,9 +298,9 @@ ON CONFLICT(proxy_user_id, node_id) DO UPDATE SET
 `
 
 type UpsertUserNodeBindingParams struct {
-	ID          string `json:"id"`
-	ProxyUserID string `json:"proxy_user_id"`
-	NodeID      string `json:"node_id"`
+	ID          string `db:"id" json:"id"`
+	ProxyUserID string `db:"proxy_user_id" json:"proxy_user_id"`
+	NodeID      string `db:"node_id" json:"node_id"`
 }
 
 func (q *Queries) UpsertUserNodeBinding(ctx context.Context, arg UpsertUserNodeBindingParams) error {

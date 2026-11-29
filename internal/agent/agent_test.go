@@ -5,8 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
-	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -137,25 +135,6 @@ func TestParseUserTrafficStat(t *testing.T) {
 	}
 	if _, _, ok := parseUserTrafficStat("user>>>vless-39090@alice>>>traffic"); ok {
 		t.Fatal("malformed stat name parsed as valid")
-	}
-}
-
-func TestExecRunnerStreamLinesDrainsLargeStderr(t *testing.T) {
-	t.Parallel()
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	var lines int
-	err := (ExecRunner{}).StreamLines(ctx, os.Args[0], []string{"-test.run=TestHelperProcess", "--", "stream-lines-large-stderr"}, func(line string) bool {
-		if line == "stdout-ok" {
-			lines++
-		}
-		return true
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if lines != 1 {
-		t.Fatalf("lines = %d, want 1", lines)
 	}
 }
 
@@ -309,10 +288,6 @@ func (r *recordingRunner) Output(_ context.Context, name string, args ...string)
 	return []byte("sing-box test"), nil
 }
 
-func (r *recordingRunner) StreamLines(context.Context, string, []string, func(string) bool) error {
-	return nil
-}
-
 func TestOnceDisabledStopsUnlessActiveStateConfirmsDown(t *testing.T) {
 	t.Parallel()
 	// Only a settled "inactive"/"failed" is proof the unit is down. A unit that is
@@ -383,10 +358,6 @@ func (r *fixedStateRunner) Output(_ context.Context, name string, args ...string
 	return []byte("sing-box test"), nil
 }
 
-func (r *fixedStateRunner) StreamLines(context.Context, string, []string, func(string) bool) error {
-	return nil
-}
-
 func TestOnceRestartsWhenServiceNotConfirmedActive(t *testing.T) {
 	t.Parallel()
 	config := []byte(`{"inbounds":[]}`)
@@ -452,10 +423,6 @@ func (r *probeErrorRunner) Output(_ context.Context, name string, args ...string
 		return nil, errors.New("dbus unavailable")
 	}
 	return []byte("sing-box test"), nil
-}
-
-func (r *probeErrorRunner) StreamLines(context.Context, string, []string, func(string) bool) error {
-	return nil
 }
 
 func TestOnceReportsFailureWhenMatchingConfigStaysDown(t *testing.T) {
@@ -539,10 +506,6 @@ func (r *deadServiceRunner) Output(_ context.Context, name string, args ...strin
 		return []byte("failed\n"), nil
 	}
 	return []byte("sing-box test"), nil
-}
-
-func (r *deadServiceRunner) StreamLines(context.Context, string, []string, func(string) bool) error {
-	return nil
 }
 
 func TestOnceRollsBackConfigThatFailsAtRuntime(t *testing.T) {
@@ -649,10 +612,6 @@ func (r *configStateRunner) Output(_ context.Context, name string, args ...strin
 	return []byte("sing-box test"), nil
 }
 
-func (r *configStateRunner) StreamLines(context.Context, string, []string, func(string) bool) error {
-	return nil
-}
-
 func TestPollRetriesAgentUpdateGuardConfirmation(t *testing.T) {
 	previousVersion := Version
 	Version = "v2.0.0"
@@ -750,57 +709,6 @@ func TestPollRetriesAgentUpdateGuardConfirmation(t *testing.T) {
 	}
 }
 
-func TestReadLinesSkipsOversizedLines(t *testing.T) {
-	t.Parallel()
-	input := "first\n" + strings.Repeat("x", journalMaxLineBytes+1) + "\nlast\n"
-	var lines []string
-	stopped, err := readLines(strings.NewReader(input), func(line string) bool {
-		lines = append(lines, line)
-		return true
-	})
-	if err != nil || stopped {
-		t.Fatalf("readLines stopped=%v err=%v", stopped, err)
-	}
-	if got := strings.Join(lines, ","); got != "first,last" {
-		t.Fatalf("lines = %q, want the oversized entry skipped", got)
-	}
-}
-
-func TestHelperProcess(t *testing.T) {
-	if len(os.Args) < 3 || os.Args[len(os.Args)-2] != "--" {
-		return
-	}
-	switch os.Args[len(os.Args)-1] {
-	case "stream-lines-large-stderr":
-		_, _ = io.WriteString(os.Stderr, strings.Repeat("x", 256*1024))
-		_, _ = fmt.Fprintln(os.Stdout, "stdout-ok")
-		os.Exit(0)
-	default:
-		return
-	}
-}
-
-type streamLinesRunner struct {
-	lines []string
-}
-
-func (r streamLinesRunner) Run(context.Context, string, ...string) error {
-	return nil
-}
-
-func (r streamLinesRunner) Output(context.Context, string, ...string) ([]byte, error) {
-	return nil, nil
-}
-
-func (r streamLinesRunner) StreamLines(_ context.Context, _ string, _ []string, handle func(line string) bool) error {
-	for _, line := range r.lines {
-		if !handle(line) {
-			return nil
-		}
-	}
-	return nil
-}
-
 type restartFailRunner struct {
 	restarts int
 }
@@ -815,8 +723,4 @@ func (r *restartFailRunner) Run(_ context.Context, name string, args ...string) 
 
 func (r *restartFailRunner) Output(context.Context, string, ...string) ([]byte, error) {
 	return []byte("sing-box test"), nil
-}
-
-func (r *restartFailRunner) StreamLines(context.Context, string, []string, func(string) bool) error {
-	return nil
 }

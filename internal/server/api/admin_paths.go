@@ -2,7 +2,6 @@ package api
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"net/http"
 
@@ -87,9 +86,8 @@ func adminPathsHandler(store *db.DB) http.HandlerFunc {
 
 func adminCreatePathHandler(store *db.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		var payload adminPathPayload
-		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
-			http.Error(w, "invalid json", http.StatusBadRequest)
+		payload, ok := decodeJSON[adminPathPayload](w, r)
+		if !ok {
 			return
 		}
 		endpoint, err := store.EnsureEndpoint(r.Context(), payload.ProxyID, payload.HostID)
@@ -97,13 +95,9 @@ func adminCreatePathHandler(store *db.DB) http.HandlerFunc {
 			writeAdminError(w, err)
 			return
 		}
-		enabled := true
-		if payload.Enabled != nil {
-			enabled = *payload.Enabled
-		}
 		path, err := store.CreatePath(r.Context(), db.CreatePathParams{
 			Name: payload.Name, DisplayName: payload.DisplayName, EndpointID: endpoint.ID,
-			DialerPathID: payload.DialerPathID, Enabled: enabled,
+			DialerPathID: payload.DialerPathID, Enabled: ptrOr(payload.Enabled, true),
 			Visibility: payload.Visibility, SortOrder: payload.SortOrder,
 		})
 		if err != nil {
@@ -127,9 +121,8 @@ func adminUpdatePathHandler(store *db.DB) http.HandlerFunc {
 			writeAdminError(w, err)
 			return
 		}
-		var payload adminPathPatchPayload
-		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
-			http.Error(w, "invalid json", http.StatusBadRequest)
+		payload, ok := decodeJSON[adminPathPatchPayload](w, r)
+		if !ok {
 			return
 		}
 		endpointID := existing.EndpointID
@@ -147,14 +140,14 @@ func adminUpdatePathHandler(store *db.DB) http.HandlerFunc {
 		}
 		path, err := store.UpdatePath(r.Context(), db.UpdatePathParams{
 			ID:           pathID,
-			Name:         stringPointerValue(payload.Name, existing.Name),
-			DisplayName:  stringPointerValue(payload.DisplayName, existing.DisplayName),
+			Name:         ptrOr(payload.Name, existing.Name),
+			DisplayName:  ptrOr(payload.DisplayName, existing.DisplayName),
 			EndpointID:   endpointID,
-			DialerPathID: stringPointerValue(payload.DialerPathID, existing.DialerPathID.String),
-			Enabled:      boolPointerValue(payload.Enabled, existing.Enabled),
-			Visibility:   stringPointerValue(payload.Visibility, existing.Visibility),
+			DialerPathID: ptrOr(payload.DialerPathID, existing.DialerPathID.String),
+			Enabled:      ptrOr(payload.Enabled, existing.Enabled),
+			Visibility:   ptrOr(payload.Visibility, existing.Visibility),
 			Managed:      existing.Managed,
-			SortOrder:    intPointerValue(payload.SortOrder, existing.SortOrder),
+			SortOrder:    ptrOr(payload.SortOrder, existing.SortOrder),
 		})
 		if err != nil {
 			writeAdminError(w, err)
@@ -205,11 +198,10 @@ func adminUserPathsHandler(store *db.DB) http.HandlerFunc {
 
 func adminGrantUserPathHandler(store *db.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		var payload struct {
+		payload, ok := decodeJSON[struct {
 			PathID string `json:"path_id"`
-		}
-		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
-			http.Error(w, "invalid json", http.StatusBadRequest)
+		}](w, r)
+		if !ok {
 			return
 		}
 		access, err := store.GrantPathToUser(r.Context(), chi.URLParam(r, "user"), payload.PathID)

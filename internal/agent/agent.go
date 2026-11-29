@@ -1,7 +1,6 @@
 package agent
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"crypto/sha256"
@@ -41,9 +40,6 @@ const (
 	defaultConfigFilePerm  = 0o600
 	defaultBinaryFilePerm  = 0o755
 	defaultRuntimeFilePerm = 0o644
-	journalReadBufferBytes = 64 * 1024
-	journalMaxLineBytes    = 1024 * 1024
-	stderrCaptureLimit     = 4096
 )
 
 type Config struct {
@@ -131,7 +127,6 @@ type State struct {
 type Runner interface {
 	Run(ctx context.Context, name string, args ...string) error
 	Output(ctx context.Context, name string, args ...string) ([]byte, error)
-	StreamLines(ctx context.Context, name string, args []string, handle func(line string) bool) error
 }
 
 type ExecRunner struct{}
@@ -152,87 +147,6 @@ func (ExecRunner) Output(ctx context.Context, name string, args ...string) ([]by
 		return nil, fmt.Errorf("%s %s: %w: %s", name, strings.Join(args, " "), err, strings.TrimSpace(string(output)))
 	}
 	return output, nil
-}
-
-func (ExecRunner) StreamLines(ctx context.Context, name string, args []string, handle func(line string) bool) error {
-	cmd := exec.CommandContext(ctx, name, args...)
-	stdout, err := cmd.StdoutPipe()
-	if err != nil {
-		return err
-	}
-	stderr, err := cmd.StderrPipe()
-	if err != nil {
-		return err
-	}
-	if err := cmd.Start(); err != nil {
-		return err
-	}
-	stderrDone := make(chan string, 1)
-	go func() {
-		var buf bytes.Buffer
-		tmp := make([]byte, 1024)
-		for {
-			n, err := stderr.Read(tmp)
-			if n > 0 && buf.Len() < stderrCaptureLimit {
-				remaining := stderrCaptureLimit - buf.Len()
-				if n > remaining {
-					n = remaining
-				}
-				_, _ = buf.Write(tmp[:n])
-			}
-			if err != nil {
-				break
-			}
-		}
-		stderrDone <- strings.TrimSpace(buf.String())
-	}()
-	stopped, readErr := readLines(stdout, handle)
-	if (stopped || readErr != nil) && cmd.Process != nil {
-		_ = cmd.Process.Kill()
-	}
-	waitErr := cmd.Wait()
-	stderrText := <-stderrDone
-	if readErr != nil {
-		return fmt.Errorf("%s %s: read stdout: %w", name, strings.Join(args, " "), readErr)
-	}
-	if waitErr != nil && !stopped {
-		return fmt.Errorf("%s %s: %w: %s", name, strings.Join(args, " "), waitErr, stderrText)
-	}
-	return nil
-}
-
-// readLines feeds newline-delimited output to handle without buffering unbounded
-// input. A line longer than journalMaxLineBytes is discarded instead of aborting
-// the stream: a single oversized journal entry would otherwise fail every cycle
-// forever, because the log cursor only advances past entries that were read.
-func readLines(input io.Reader, handle func(line string) bool) (bool, error) {
-	reader := bufio.NewReaderSize(input, journalReadBufferBytes)
-	var line []byte
-	oversized := false
-	for {
-		chunk, err := reader.ReadSlice('\n')
-		if errors.Is(err, bufio.ErrBufferFull) {
-			if oversized || len(line)+len(chunk) > journalMaxLineBytes {
-				oversized, line = true, line[:0]
-			} else {
-				line = append(line, chunk...)
-			}
-			continue
-		}
-		if err != nil && !errors.Is(err, io.EOF) {
-			return false, err
-		}
-		if !oversized && len(line)+len(chunk) <= journalMaxLineBytes {
-			line = append(line, chunk...)
-			if text := strings.TrimRight(string(line), "\r\n"); text != "" && !handle(text) {
-				return true, nil
-			}
-		}
-		if errors.Is(err, io.EOF) {
-			return false, nil
-		}
-		line, oversized = line[:0], false
-	}
 }
 
 func LoadConfig(path string) (Config, error) {

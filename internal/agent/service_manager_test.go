@@ -16,9 +16,6 @@ func (r *commandRunner) Run(_ context.Context, name string, args ...string) erro
 func (r *commandRunner) Output(context.Context, string, ...string) ([]byte, error) {
 	return nil, fmt.Errorf("unexpected output")
 }
-func (r *commandRunner) StreamLines(context.Context, string, []string, func(string) bool) error {
-	return nil
-}
 
 func TestOpenRCServiceCommandsStripSystemdSuffix(t *testing.T) {
 	runner := &commandRunner{}

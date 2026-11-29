@@ -6,7 +6,6 @@ import { BrowserRouter } from "react-router-dom";
 import App from "./App";
 import { adminBasename } from "./navigation";
 import { initializeColorMode } from "./components/color-mode";
-import "@fontsource-variable/inter";
 import "./styles/globals.css";
 
 initializeColorMode();

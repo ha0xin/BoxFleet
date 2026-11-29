@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/go-chi/chi/v5/middleware"
 
 	"github.com/haoxin/boxfleet/internal/model"
 	"github.com/haoxin/boxfleet/internal/server/db"
@@ -52,6 +53,8 @@ type Options struct {
 
 func NewRouter(options Options) http.Handler {
 	router := chi.NewRouter()
+	router.Use(middleware.Recoverer)
+	router.Use(middleware.Compress(5))
 	operationNotifier := newNodeOperationNotifier()
 	updateCatalog := newUpdateCatalog(options)
 	updateCampaigns := newUpdateCampaignController(options.DB, operationNotifier)
@@ -152,8 +155,6 @@ func NewRouter(options Options) http.Handler {
 		r.Get("/users/{user}/traffic", adminUserTrafficHandler(options.DB))
 		r.Get("/traffic/users", adminTrafficUsersHandler(options.DB))
 		r.Get("/network-events", adminNetworkEventsHandler(options.DB))
-		r.Get("/nodes/{node}/network-events", adminNodeNetworkEventsHandler(options.DB))
-		r.Get("/users/{user}/network-events", adminUserNetworkEventsHandler(options.DB))
 		r.Post("/nodes/{node}/config/publish", adminPublishConfigHandler(options.DB))
 		registerTelemetryRoutes(r, options.DB)
 	})

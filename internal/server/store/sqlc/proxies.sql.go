@@ -52,19 +52,19 @@ INSERT INTO proxies (
 `
 
 type CreateProxyParams struct {
-	ID                string  `json:"id"`
-	NodeID            string  `json:"node_id"`
-	Name              string  `json:"name"`
-	Protocol          string  `json:"protocol"`
-	Listen            string  `json:"listen"`
-	ListenPort        int64   `json:"listen_port"`
-	Transport         string  `json:"transport"`
-	Enabled           int64   `json:"enabled"`
-	TrafficMultiplier float64 `json:"traffic_multiplier"`
-	SettingsJson      string  `json:"settings_json"`
-	InboundRulesJson  string  `json:"inbound_rules_json"`
-	OutboundRulesJson string  `json:"outbound_rules_json"`
-	RouteRulesJson    string  `json:"route_rules_json"`
+	ID                string  `db:"id" json:"id"`
+	NodeID            string  `db:"node_id" json:"node_id"`
+	Name              string  `db:"name" json:"name"`
+	Protocol          string  `db:"protocol" json:"protocol"`
+	Listen            string  `db:"listen" json:"listen"`
+	ListenPort        int64   `db:"listen_port" json:"listen_port"`
+	Transport         string  `db:"transport" json:"transport"`
+	Enabled           int64   `db:"enabled" json:"enabled"`
+	TrafficMultiplier float64 `db:"traffic_multiplier" json:"traffic_multiplier"`
+	SettingsJson      string  `db:"settings_json" json:"settings_json"`
+	InboundRulesJson  string  `db:"inbound_rules_json" json:"inbound_rules_json"`
+	OutboundRulesJson string  `db:"outbound_rules_json" json:"outbound_rules_json"`
+	RouteRulesJson    string  `db:"route_rules_json" json:"route_rules_json"`
 }
 
 func (q *Queries) CreateProxy(ctx context.Context, arg CreateProxyParams) error {
@@ -92,8 +92,8 @@ VALUES (?1, ?2)
 `
 
 type CreateProxyNameAliasParams struct {
-	Alias   string `json:"alias"`
-	ProxyID string `json:"proxy_id"`
+	Alias   string `db:"alias" json:"alias"`
+	ProxyID string `db:"proxy_id" json:"proxy_id"`
 }
 
 func (q *Queries) CreateProxyNameAlias(ctx context.Context, arg CreateProxyNameAliasParams) error {
@@ -125,8 +125,8 @@ WHERE alias = ?1 AND proxy_id = ?2
 `
 
 type DeleteProxyNameAliasParams struct {
-	Alias   string `json:"alias"`
-	ProxyID string `json:"proxy_id"`
+	Alias   string `db:"alias" json:"alias"`
+	ProxyID string `db:"proxy_id" json:"proxy_id"`
 }
 
 func (q *Queries) DeleteProxyNameAlias(ctx context.Context, arg DeleteProxyNameAliasParams) error {
@@ -210,8 +210,8 @@ WHERE node_id = ?1
 `
 
 type GetProxyByNodeAndNameParams struct {
-	NodeName string `json:"node_name"`
-	Name     string `json:"name"`
+	NodeName string `db:"node_name" json:"node_name"`
+	Name     string `db:"name" json:"name"`
 }
 
 func (q *Queries) GetProxyByNodeAndName(ctx context.Context, arg GetProxyByNodeAndNameParams) (ProxyDetail, error) {
@@ -250,8 +250,8 @@ ORDER BY deleted_at IS NULL DESC, created_at DESC LIMIT 1
 `
 
 type GetProxyByNodeAndNameIncludingDeletedParams struct {
-	NodeName string `json:"node_name"`
-	Name     string `json:"name"`
+	NodeName string `db:"node_name" json:"node_name"`
+	Name     string `db:"name" json:"name"`
 }
 
 func (q *Queries) GetProxyByNodeAndNameIncludingDeleted(ctx context.Context, arg GetProxyByNodeAndNameIncludingDeletedParams) (ProxyDetail, error) {
@@ -414,8 +414,8 @@ WHERE id = ?2
 `
 
 type RenameProxyByIDParams struct {
-	Name string `json:"name"`
-	ID   string `json:"id"`
+	Name string `db:"name" json:"name"`
+	ID   string `db:"id" json:"id"`
 }
 
 func (q *Queries) RenameProxyByID(ctx context.Context, arg RenameProxyByIDParams) (int64, error) {
@@ -453,9 +453,9 @@ WHERE node_id = ?2 AND id = ?3
 `
 
 type SetProxyEnabledParams struct {
-	Enabled int64  `json:"enabled"`
-	NodeID  string `json:"node_id"`
-	ID      string `json:"id"`
+	Enabled int64  `db:"enabled" json:"enabled"`
+	NodeID  string `db:"node_id" json:"node_id"`
+	ID      string `db:"id" json:"id"`
 }
 
 func (q *Queries) SetProxyEnabled(ctx context.Context, arg SetProxyEnabledParams) (int64, error) {
@@ -502,17 +502,17 @@ WHERE node_id = ?10 AND id = ?11
 `
 
 type UpdateProxyParams struct {
-	Listen            string  `json:"listen"`
-	ListenPort        int64   `json:"listen_port"`
-	Transport         string  `json:"transport"`
-	Enabled           int64   `json:"enabled"`
-	TrafficMultiplier float64 `json:"traffic_multiplier"`
-	SettingsJson      string  `json:"settings_json"`
-	InboundRulesJson  string  `json:"inbound_rules_json"`
-	OutboundRulesJson string  `json:"outbound_rules_json"`
-	RouteRulesJson    string  `json:"route_rules_json"`
-	NodeID            string  `json:"node_id"`
-	ID                string  `json:"id"`
+	Listen            string  `db:"listen" json:"listen"`
+	ListenPort        int64   `db:"listen_port" json:"listen_port"`
+	Transport         string  `db:"transport" json:"transport"`
+	Enabled           int64   `db:"enabled" json:"enabled"`
+	TrafficMultiplier float64 `db:"traffic_multiplier" json:"traffic_multiplier"`
+	SettingsJson      string  `db:"settings_json" json:"settings_json"`
+	InboundRulesJson  string  `db:"inbound_rules_json" json:"inbound_rules_json"`
+	OutboundRulesJson string  `db:"outbound_rules_json" json:"outbound_rules_json"`
+	RouteRulesJson    string  `db:"route_rules_json" json:"route_rules_json"`
+	NodeID            string  `db:"node_id" json:"node_id"`
+	ID                string  `db:"id" json:"id"`
 }
 
 func (q *Queries) UpdateProxy(ctx context.Context, arg UpdateProxyParams) (int64, error) {

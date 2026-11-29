@@ -25,10 +25,10 @@ INSERT INTO node_tokens (
 `
 
 type CreateNodeTokenParams struct {
-	ID          string         `json:"id"`
-	NodeID      string         `json:"node_id"`
-	TokenHash   string         `json:"token_hash"`
-	TokenDigest sql.NullString `json:"token_digest"`
+	ID          string         `db:"id" json:"id"`
+	NodeID      string         `db:"node_id" json:"node_id"`
+	TokenHash   string         `db:"token_hash" json:"token_hash"`
+	TokenDigest sql.NullString `db:"token_digest" json:"token_digest"`
 }
 
 func (q *Queries) CreateNodeToken(ctx context.Context, arg CreateNodeTokenParams) error {
@@ -66,19 +66,19 @@ WHERE (
 `
 
 type GetActiveNodeTokenByDigestParams struct {
-	NodeName    string         `json:"node_name"`
-	TokenDigest sql.NullString `json:"token_digest"`
+	NodeName    string         `db:"node_name" json:"node_name"`
+	TokenDigest sql.NullString `db:"token_digest" json:"token_digest"`
 }
 
 type GetActiveNodeTokenByDigestRow struct {
-	ID          string         `json:"id"`
-	NodeID      string         `json:"node_id"`
-	NodeName    string         `json:"node_name"`
-	TokenHash   string         `json:"token_hash"`
-	TokenDigest sql.NullString `json:"token_digest"`
-	CreatedAt   string         `json:"created_at"`
-	LastUsedAt  sql.NullString `json:"last_used_at"`
-	RevokedAt   sql.NullString `json:"revoked_at"`
+	ID          string         `db:"id" json:"id"`
+	NodeID      string         `db:"node_id" json:"node_id"`
+	NodeName    string         `db:"node_name" json:"node_name"`
+	TokenHash   string         `db:"token_hash" json:"token_hash"`
+	TokenDigest sql.NullString `db:"token_digest" json:"token_digest"`
+	CreatedAt   string         `db:"created_at" json:"created_at"`
+	LastUsedAt  sql.NullString `db:"last_used_at" json:"last_used_at"`
+	RevokedAt   sql.NullString `db:"revoked_at" json:"revoked_at"`
 }
 
 func (q *Queries) GetActiveNodeTokenByDigest(ctx context.Context, arg GetActiveNodeTokenByDigestParams) (GetActiveNodeTokenByDigestRow, error) {
@@ -122,14 +122,14 @@ ORDER BY t.created_at DESC
 `
 
 type ListActiveNodeTokensByNodeNameRow struct {
-	ID          string         `json:"id"`
-	NodeID      string         `json:"node_id"`
-	NodeName    string         `json:"node_name"`
-	TokenHash   string         `json:"token_hash"`
-	TokenDigest sql.NullString `json:"token_digest"`
-	CreatedAt   string         `json:"created_at"`
-	LastUsedAt  sql.NullString `json:"last_used_at"`
-	RevokedAt   sql.NullString `json:"revoked_at"`
+	ID          string         `db:"id" json:"id"`
+	NodeID      string         `db:"node_id" json:"node_id"`
+	NodeName    string         `db:"node_name" json:"node_name"`
+	TokenHash   string         `db:"token_hash" json:"token_hash"`
+	TokenDigest sql.NullString `db:"token_digest" json:"token_digest"`
+	CreatedAt   string         `db:"created_at" json:"created_at"`
+	LastUsedAt  sql.NullString `db:"last_used_at" json:"last_used_at"`
+	RevokedAt   sql.NullString `db:"revoked_at" json:"revoked_at"`
 }
 
 func (q *Queries) ListActiveNodeTokensByNodeName(ctx context.Context, nodeName string) ([]ListActiveNodeTokensByNodeNameRow, error) {

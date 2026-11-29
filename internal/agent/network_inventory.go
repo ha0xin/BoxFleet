@@ -10,7 +10,8 @@ import (
 	"math"
 	"net/http"
 	"os"
-	"sort"
+	"cmp"
+	"slices"
 	"strings"
 	"time"
 
@@ -64,15 +65,12 @@ func (a *Agent) networkRequest(ctx context.Context, method string, report *model
 }
 
 func sortLocalAddresses(addresses []model.NodeAddress) {
-	sort.Slice(addresses, func(i, j int) bool {
-		a, b := addresses[i], addresses[j]
-		if a.InterfaceIndex != b.InterfaceIndex {
-			return a.InterfaceIndex < b.InterfaceIndex
-		}
-		if a.Address != b.Address {
-			return a.Address < b.Address
-		}
-		return a.PrefixLength < b.PrefixLength
+	slices.SortFunc(addresses, func(a, b model.NodeAddress) int {
+		return cmp.Or(
+			cmp.Compare(a.InterfaceIndex, b.InterfaceIndex),
+			cmp.Compare(a.Address, b.Address),
+			cmp.Compare(a.PrefixLength, b.PrefixLength),
+		)
 	})
 }
 

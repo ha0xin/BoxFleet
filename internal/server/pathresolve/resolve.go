@@ -1,9 +1,10 @@
 package pathresolve
 
 import (
+	"cmp"
 	"context"
 	"fmt"
-	"sort"
+	"slices"
 
 	"github.com/haoxin/boxfleet/internal/server/db"
 )
@@ -129,11 +130,11 @@ func ForUser(ctx context.Context, store *db.DB, userName string) (Result, error)
 			selectable = append(selectable, path)
 		}
 	}
-	sort.SliceStable(selectable, func(i, j int) bool {
-		if selectable[i].Path.SortOrder != selectable[j].Path.SortOrder {
-			return selectable[i].Path.SortOrder < selectable[j].Path.SortOrder
-		}
-		return selectable[i].Name < selectable[j].Name
+	slices.SortStableFunc(selectable, func(a, b *ResolvedPath) int {
+		return cmp.Or(
+			cmp.Compare(a.Path.SortOrder, b.Path.SortOrder),
+			cmp.Compare(a.Name, b.Name),
+		)
 	})
 
 	ordered := make([]*ResolvedPath, 0, len(cache))

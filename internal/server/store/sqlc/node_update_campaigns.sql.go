@@ -23,10 +23,10 @@ WHERE campaign_id = ?3
 `
 
 type AttachNodeUpdateCampaignOperationParams struct {
-	OperationID sql.NullString `json:"operation_id"`
-	Status      string         `json:"status"`
-	CampaignID  string         `json:"campaign_id"`
-	NodeID      string         `json:"node_id"`
+	OperationID sql.NullString `db:"operation_id" json:"operation_id"`
+	Status      string         `db:"status" json:"status"`
+	CampaignID  string         `db:"campaign_id" json:"campaign_id"`
+	NodeID      string         `db:"node_id" json:"node_id"`
 }
 
 func (q *Queries) AttachNodeUpdateCampaignOperation(ctx context.Context, arg AttachNodeUpdateCampaignOperationParams) error {
@@ -49,13 +49,13 @@ INSERT INTO node_update_campaigns (
 `
 
 type CreateNodeUpdateCampaignParams struct {
-	ID             string `json:"id"`
-	Release        string `json:"release"`
-	ComponentsJson string `json:"components_json"`
-	IdempotencyKey string `json:"idempotency_key"`
-	SpecHash       string `json:"spec_hash"`
-	BatchSize      int64  `json:"batch_size"`
-	RequestedBy    string `json:"requested_by"`
+	ID             string `db:"id" json:"id"`
+	Release        string `db:"release" json:"release"`
+	ComponentsJson string `db:"components_json" json:"components_json"`
+	IdempotencyKey string `db:"idempotency_key" json:"idempotency_key"`
+	SpecHash       string `db:"spec_hash" json:"spec_hash"`
+	BatchSize      int64  `db:"batch_size" json:"batch_size"`
+	RequestedBy    string `db:"requested_by" json:"requested_by"`
 }
 
 func (q *Queries) CreateNodeUpdateCampaign(ctx context.Context, arg CreateNodeUpdateCampaignParams) error {
@@ -81,12 +81,12 @@ INSERT INTO node_update_campaign_members (
 `
 
 type CreateNodeUpdateCampaignMemberParams struct {
-	CampaignID  string `json:"campaign_id"`
-	NodeID      string `json:"node_id"`
-	Position    int64  `json:"position"`
-	BatchNumber int64  `json:"batch_number"`
-	Kind        string `json:"kind"`
-	PayloadJson string `json:"payload_json"`
+	CampaignID  string `db:"campaign_id" json:"campaign_id"`
+	NodeID      string `db:"node_id" json:"node_id"`
+	Position    int64  `db:"position" json:"position"`
+	BatchNumber int64  `db:"batch_number" json:"batch_number"`
+	Kind        string `db:"kind" json:"kind"`
+	PayloadJson string `db:"payload_json" json:"payload_json"`
 }
 
 func (q *Queries) CreateNodeUpdateCampaignMember(ctx context.Context, arg CreateNodeUpdateCampaignMemberParams) error {
@@ -217,19 +217,19 @@ ORDER BY m.position
 `
 
 type ListNodeUpdateCampaignMembersRow struct {
-	CampaignID  string         `json:"campaign_id"`
-	NodeID      string         `json:"node_id"`
-	NodeName    string         `json:"node_name"`
-	Position    int64          `json:"position"`
-	BatchNumber int64          `json:"batch_number"`
-	Kind        string         `json:"kind"`
-	PayloadJson string         `json:"payload_json"`
-	OperationID sql.NullString `json:"operation_id"`
-	Status      string         `json:"status"`
-	Error       string         `json:"error"`
-	StartedAt   sql.NullString `json:"started_at"`
-	FinishedAt  sql.NullString `json:"finished_at"`
-	UpdatedAt   string         `json:"updated_at"`
+	CampaignID  string         `db:"campaign_id" json:"campaign_id"`
+	NodeID      string         `db:"node_id" json:"node_id"`
+	NodeName    string         `db:"node_name" json:"node_name"`
+	Position    int64          `db:"position" json:"position"`
+	BatchNumber int64          `db:"batch_number" json:"batch_number"`
+	Kind        string         `db:"kind" json:"kind"`
+	PayloadJson string         `db:"payload_json" json:"payload_json"`
+	OperationID sql.NullString `db:"operation_id" json:"operation_id"`
+	Status      string         `db:"status" json:"status"`
+	Error       string         `db:"error" json:"error"`
+	StartedAt   sql.NullString `db:"started_at" json:"started_at"`
+	FinishedAt  sql.NullString `db:"finished_at" json:"finished_at"`
+	UpdatedAt   string         `db:"updated_at" json:"updated_at"`
 }
 
 func (q *Queries) ListNodeUpdateCampaignMembers(ctx context.Context, campaignID string) ([]ListNodeUpdateCampaignMembersRow, error) {
@@ -276,8 +276,8 @@ LIMIT ?2 OFFSET ?1
 `
 
 type ListNodeUpdateCampaignsParams struct {
-	ResultOffset int64 `json:"result_offset"`
-	ResultLimit  int64 `json:"result_limit"`
+	ResultOffset int64 `db:"result_offset" json:"result_offset"`
+	ResultLimit  int64 `db:"result_limit" json:"result_limit"`
 }
 
 func (q *Queries) ListNodeUpdateCampaigns(ctx context.Context, arg ListNodeUpdateCampaignsParams) ([]NodeUpdateCampaign, error) {
@@ -333,10 +333,10 @@ WHERE campaign_id = ?3
 `
 
 type ReplaceNodeUpdateCampaignOperationForRetryParams struct {
-	OperationID sql.NullString `json:"operation_id"`
-	Status      string         `json:"status"`
-	CampaignID  string         `json:"campaign_id"`
-	NodeID      string         `json:"node_id"`
+	OperationID sql.NullString `db:"operation_id" json:"operation_id"`
+	Status      string         `db:"status" json:"status"`
+	CampaignID  string         `db:"campaign_id" json:"campaign_id"`
+	NodeID      string         `db:"node_id" json:"node_id"`
 }
 
 func (q *Queries) ReplaceNodeUpdateCampaignOperationForRetry(ctx context.Context, arg ReplaceNodeUpdateCampaignOperationForRetryParams) error {
@@ -361,11 +361,11 @@ WHERE campaign_id = ?4
 `
 
 type UpdateNodeUpdateCampaignMemberStateParams struct {
-	Status         string         `json:"status"`
-	Error          string         `json:"error"`
-	NextFinishedAt sql.NullString `json:"next_finished_at"`
-	CampaignID     string         `json:"campaign_id"`
-	NodeID         string         `json:"node_id"`
+	Status         string         `db:"status" json:"status"`
+	Error          string         `db:"error" json:"error"`
+	NextFinishedAt sql.NullString `db:"next_finished_at" json:"next_finished_at"`
+	CampaignID     string         `db:"campaign_id" json:"campaign_id"`
+	NodeID         string         `db:"node_id" json:"node_id"`
 }
 
 func (q *Queries) UpdateNodeUpdateCampaignMemberState(ctx context.Context, arg UpdateNodeUpdateCampaignMemberStateParams) error {
@@ -392,12 +392,12 @@ WHERE id = ?6
 `
 
 type UpdateNodeUpdateCampaignStateParams struct {
-	Status         string         `json:"status"`
-	CurrentBatch   int64          `json:"current_batch"`
-	Error          string         `json:"error"`
-	NextStartedAt  sql.NullString `json:"next_started_at"`
-	NextFinishedAt sql.NullString `json:"next_finished_at"`
-	ID             string         `json:"id"`
+	Status         string         `db:"status" json:"status"`
+	CurrentBatch   int64          `db:"current_batch" json:"current_batch"`
+	Error          string         `db:"error" json:"error"`
+	NextStartedAt  sql.NullString `db:"next_started_at" json:"next_started_at"`
+	NextFinishedAt sql.NullString `db:"next_finished_at" json:"next_finished_at"`
+	ID             string         `db:"id" json:"id"`
 }
 
 func (q *Queries) UpdateNodeUpdateCampaignState(ctx context.Context, arg UpdateNodeUpdateCampaignStateParams) error {

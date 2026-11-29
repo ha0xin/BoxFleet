@@ -111,7 +111,7 @@ func Validate(raw []byte) []Diagnostic {
 			}
 		}
 	}
-	for _, group := range findGroupCycles(groupMembers) {
+	for _, group := range findCycles(groupMembers) {
 		diagnostics = append(diagnostics, errorDiagnostic("group_cycle", "proxy-groups", fmt.Sprintf("proxy group cycle includes %q", group)))
 	}
 	for proxy, dialer := range proxyDialers {
@@ -119,7 +119,11 @@ func Validate(raw []byte) []Diagnostic {
 			diagnostics = append(diagnostics, errorDiagnostic("unknown_dialer_reference", known[proxy]+".dialer-proxy", fmt.Sprintf("unknown proxy or group %q", dialer)))
 		}
 	}
-	for _, proxy := range findDialerCycles(proxyDialers) {
+	dialerEdges := make(map[string][]string, len(proxyDialers))
+	for proxy, dialer := range proxyDialers {
+		dialerEdges[proxy] = []string{dialer}
+	}
+	for _, proxy := range findCycles(dialerEdges) {
 		diagnostics = append(diagnostics, errorDiagnostic("dialer_cycle", "proxies", fmt.Sprintf("dialer-proxy cycle includes %q", proxy)))
 	}
 
@@ -133,36 +137,6 @@ func Validate(raw []byte) []Diagnostic {
 		}
 	}
 	return diagnostics
-}
-
-func findDialerCycles(dialers map[string]string) []string {
-	state := make(map[string]int, len(dialers))
-	cycles := make(map[string]struct{})
-	var visit func(string)
-	visit = func(proxy string) {
-		switch state[proxy] {
-		case 1:
-			cycles[proxy] = struct{}{}
-			return
-		case 2:
-			return
-		}
-		state[proxy] = 1
-		if next, exists := dialers[proxy]; exists {
-			if _, isProxyDialer := dialers[next]; isProxyDialer {
-				visit(next)
-			}
-		}
-		state[proxy] = 2
-	}
-	for proxy := range dialers {
-		visit(proxy)
-	}
-	out := make([]string, 0, len(cycles))
-	for proxy := range cycles {
-		out = append(out, proxy)
-	}
-	return out
 }
 
 func HasErrors(diagnostics []Diagnostic) bool {
@@ -182,37 +156,37 @@ func errorDiagnostic(code, path, message string) Diagnostic {
 	return Diagnostic{Severity: DiagnosticError, Code: code, Path: path, Message: message}
 }
 
-func findGroupCycles(groups map[string][]string) []string {
+func findCycles(edges map[string][]string) []string {
 	const (
 		unvisited = iota
 		visiting
 		visited
 	)
-	state := make(map[string]int, len(groups))
+	state := make(map[string]int, len(edges))
 	cycles := make(map[string]struct{})
 	var visit func(string)
-	visit = func(group string) {
-		switch state[group] {
+	visit = func(node string) {
+		switch state[node] {
 		case visiting:
-			cycles[group] = struct{}{}
+			cycles[node] = struct{}{}
 			return
 		case visited:
 			return
 		}
-		state[group] = visiting
-		for _, member := range groups[group] {
-			if _, isGroup := groups[member]; isGroup {
-				visit(member)
+		state[node] = visiting
+		for _, next := range edges[node] {
+			if _, ok := edges[next]; ok {
+				visit(next)
 			}
 		}
-		state[group] = visited
+		state[node] = visited
 	}
-	for group := range groups {
-		visit(group)
+	for node := range edges {
+		visit(node)
 	}
 	out := make([]string, 0, len(cycles))
-	for group := range cycles {
-		out = append(out, group)
+	for node := range cycles {
+		out = append(out, node)
 	}
 	return out
 }

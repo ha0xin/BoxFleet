@@ -58,9 +58,6 @@ func (r *serviceFilesRunner) Output(_ context.Context, name string, args ...stri
 	}
 	return []byte("sing-box version 1.14.2\nTags: with_v2ray_api"), nil
 }
-func (*serviceFilesRunner) StreamLines(context.Context, string, []string, func(string) bool) error {
-	return nil
-}
 
 func serviceTestAgent(t *testing.T) (*Agent, *serviceFilesRunner) {
 	t.Helper()

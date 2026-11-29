@@ -56,13 +56,6 @@ ON CONFLICT(proxy_user_id) DO UPDATE SET
   profile_id = excluded.profile_id,
   assigned_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now');
 
--- name: GetMihomoProfileIDForUser :one
-SELECT COALESCE(binding.profile_id, 'mhp_default') AS profile_id
-FROM proxy_users u
-LEFT JOIN proxy_user_mihomo_profiles binding ON binding.proxy_user_id = u.id
-WHERE (u.id = sqlc.arg(proxy_user_name) OR (u.name = sqlc.arg(proxy_user_name) AND u.deleted_at IS NULL))
-  AND u.deleted_at IS NULL;
-
 -- name: CreateMihomoRewriteTemplate :exec
 INSERT INTO mihomo_rewrite_templates (
   id, name, description, kind, content, built_in

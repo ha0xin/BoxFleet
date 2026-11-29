@@ -39,17 +39,17 @@ INSERT INTO node_operation_events (
 `
 
 type AppendNodeOperationEventParams struct {
-	ID          string `json:"id"`
-	OperationID string `json:"operation_id"`
-	Attempt     int64  `json:"attempt"`
-	Sequence    int64  `json:"sequence"`
-	Status      string `json:"status"`
-	Phase       string `json:"phase"`
-	Message     string `json:"message"`
-	DetailsJson string `json:"details_json"`
-	ResultJson  string `json:"result_json"`
-	Error       string `json:"error"`
-	ReportedAt  string `json:"reported_at"`
+	ID          string `db:"id" json:"id"`
+	OperationID string `db:"operation_id" json:"operation_id"`
+	Attempt     int64  `db:"attempt" json:"attempt"`
+	Sequence    int64  `db:"sequence" json:"sequence"`
+	Status      string `db:"status" json:"status"`
+	Phase       string `db:"phase" json:"phase"`
+	Message     string `db:"message" json:"message"`
+	DetailsJson string `db:"details_json" json:"details_json"`
+	ResultJson  string `db:"result_json" json:"result_json"`
+	Error       string `db:"error" json:"error"`
+	ReportedAt  string `db:"reported_at" json:"reported_at"`
 }
 
 func (q *Queries) AppendNodeOperationEvent(ctx context.Context, arg AppendNodeOperationEventParams) error {
@@ -96,16 +96,16 @@ RETURNING id, node_id, kind, status, phase, payload_json, result_json, idempoten
 `
 
 type ApplyNodeOperationEventParams struct {
-	NextStatus     string         `json:"next_status"`
-	Phase          string         `json:"phase"`
-	ResultJson     string         `json:"result_json"`
-	Error          string         `json:"error"`
-	LeaseExpiresAt sql.NullString `json:"lease_expires_at"`
-	NextFinishedAt sql.NullString `json:"next_finished_at"`
-	ID             string         `json:"id"`
-	NodeID         string         `json:"node_id"`
-	LeaseTokenHash sql.NullString `json:"lease_token_hash"`
-	Attempt        int64          `json:"attempt"`
+	NextStatus     string         `db:"next_status" json:"next_status"`
+	Phase          string         `db:"phase" json:"phase"`
+	ResultJson     string         `db:"result_json" json:"result_json"`
+	Error          string         `db:"error" json:"error"`
+	LeaseExpiresAt sql.NullString `db:"lease_expires_at" json:"lease_expires_at"`
+	NextFinishedAt sql.NullString `db:"next_finished_at" json:"next_finished_at"`
+	ID             string         `db:"id" json:"id"`
+	NodeID         string         `db:"node_id" json:"node_id"`
+	LeaseTokenHash sql.NullString `db:"lease_token_hash" json:"lease_token_hash"`
+	Attempt        int64          `db:"attempt" json:"attempt"`
 }
 
 func (q *Queries) ApplyNodeOperationEvent(ctx context.Context, arg ApplyNodeOperationEventParams) (NodeOperation, error) {
@@ -193,10 +193,10 @@ RETURNING id, node_id, kind, status, phase, payload_json, result_json, idempoten
 `
 
 type ClaimNodeOperationParams struct {
-	LeaseTokenHash sql.NullString `json:"lease_token_hash"`
-	LeaseExpiresAt sql.NullString `json:"lease_expires_at"`
-	ID             string         `json:"id"`
-	NodeID         string         `json:"node_id"`
+	LeaseTokenHash sql.NullString `db:"lease_token_hash" json:"lease_token_hash"`
+	LeaseExpiresAt sql.NullString `db:"lease_expires_at" json:"lease_expires_at"`
+	ID             string         `db:"id" json:"id"`
+	NodeID         string         `db:"node_id" json:"node_id"`
 }
 
 func (q *Queries) ClaimNodeOperation(ctx context.Context, arg ClaimNodeOperationParams) (NodeOperation, error) {
@@ -275,16 +275,16 @@ INSERT INTO node_operations (
 `
 
 type CreateNodeOperationParams struct {
-	ID                       string         `json:"id"`
-	NodeID                   string         `json:"node_id"`
-	Kind                     string         `json:"kind"`
-	PayloadJson              string         `json:"payload_json"`
-	IdempotencyKey           string         `json:"idempotency_key"`
-	RequiredCapabilitiesJson string         `json:"required_capabilities_json"`
-	NotBefore                sql.NullString `json:"not_before"`
-	ExpiresAt                sql.NullString `json:"expires_at"`
-	RequestedBy              string         `json:"requested_by"`
-	RetryOf                  sql.NullString `json:"retry_of"`
+	ID                       string         `db:"id" json:"id"`
+	NodeID                   string         `db:"node_id" json:"node_id"`
+	Kind                     string         `db:"kind" json:"kind"`
+	PayloadJson              string         `db:"payload_json" json:"payload_json"`
+	IdempotencyKey           string         `db:"idempotency_key" json:"idempotency_key"`
+	RequiredCapabilitiesJson string         `db:"required_capabilities_json" json:"required_capabilities_json"`
+	NotBefore                sql.NullString `db:"not_before" json:"not_before"`
+	ExpiresAt                sql.NullString `db:"expires_at" json:"expires_at"`
+	RequestedBy              string         `db:"requested_by" json:"requested_by"`
+	RetryOf                  sql.NullString `db:"retry_of" json:"retry_of"`
 }
 
 func (q *Queries) CreateNodeOperation(ctx context.Context, arg CreateNodeOperationParams) error {
@@ -405,8 +405,8 @@ WHERE node_id = ?1
 `
 
 type GetNodeOperationByIdempotencyKeyParams struct {
-	NodeID         string `json:"node_id"`
-	IdempotencyKey string `json:"idempotency_key"`
+	NodeID         string `db:"node_id" json:"node_id"`
+	IdempotencyKey string `db:"idempotency_key" json:"idempotency_key"`
 }
 
 func (q *Queries) GetNodeOperationByIdempotencyKey(ctx context.Context, arg GetNodeOperationByIdempotencyKeyParams) (NodeOperation, error) {
@@ -449,9 +449,9 @@ WHERE operation_id = ?1
 `
 
 type GetNodeOperationEventParams struct {
-	OperationID string `json:"operation_id"`
-	Attempt     int64  `json:"attempt"`
-	Sequence    int64  `json:"sequence"`
+	OperationID string `db:"operation_id" json:"operation_id"`
+	Attempt     int64  `db:"attempt" json:"attempt"`
+	Sequence    int64  `db:"sequence" json:"sequence"`
 }
 
 func (q *Queries) GetNodeOperationEvent(ctx context.Context, arg GetNodeOperationEventParams) (NodeOperationEvent, error) {
@@ -482,8 +482,8 @@ WHERE operation_id = ?1
 `
 
 type LastNodeOperationEventSequenceParams struct {
-	OperationID string `json:"operation_id"`
-	Attempt     int64  `json:"attempt"`
+	OperationID string `db:"operation_id" json:"operation_id"`
+	Attempt     int64  `db:"attempt" json:"attempt"`
 }
 
 func (q *Queries) LastNodeOperationEventSequence(ctx context.Context, arg LastNodeOperationEventSequenceParams) (int64, error) {
@@ -600,9 +600,9 @@ OFFSET ?2
 `
 
 type ListNodeOperationsParams struct {
-	NodeID       string `json:"node_id"`
-	ResultOffset int64  `json:"result_offset"`
-	ResultLimit  int64  `json:"result_limit"`
+	NodeID       string `db:"node_id" json:"node_id"`
+	ResultOffset int64  `db:"result_offset" json:"result_offset"`
+	ResultLimit  int64  `db:"result_limit" json:"result_limit"`
 }
 
 func (q *Queries) ListNodeOperations(ctx context.Context, arg ListNodeOperationsParams) ([]NodeOperation, error) {
@@ -667,11 +667,11 @@ RETURNING cancel_requested
 `
 
 type RenewNodeOperationLeaseParams struct {
-	LeaseExpiresAt sql.NullString `json:"lease_expires_at"`
-	ID             string         `json:"id"`
-	NodeID         string         `json:"node_id"`
-	LeaseTokenHash sql.NullString `json:"lease_token_hash"`
-	Attempt        int64          `json:"attempt"`
+	LeaseExpiresAt sql.NullString `db:"lease_expires_at" json:"lease_expires_at"`
+	ID             string         `db:"id" json:"id"`
+	NodeID         string         `db:"node_id" json:"node_id"`
+	LeaseTokenHash sql.NullString `db:"lease_token_hash" json:"lease_token_hash"`
+	Attempt        int64          `db:"attempt" json:"attempt"`
 }
 
 func (q *Queries) RenewNodeOperationLease(ctx context.Context, arg RenewNodeOperationLeaseParams) (int64, error) {
@@ -748,10 +748,10 @@ RETURNING id, node_id, kind, status, phase, payload_json, result_json, idempoten
 `
 
 type ResumeNodeOperationLeaseParams struct {
-	LeaseExpiresAt sql.NullString `json:"lease_expires_at"`
-	ID             string         `json:"id"`
-	NodeID         string         `json:"node_id"`
-	LeaseTokenHash sql.NullString `json:"lease_token_hash"`
+	LeaseExpiresAt sql.NullString `db:"lease_expires_at" json:"lease_expires_at"`
+	ID             string         `db:"id" json:"id"`
+	NodeID         string         `db:"node_id" json:"node_id"`
+	LeaseTokenHash sql.NullString `db:"lease_token_hash" json:"lease_token_hash"`
 }
 
 func (q *Queries) ResumeNodeOperationLease(ctx context.Context, arg ResumeNodeOperationLeaseParams) (NodeOperation, error) {

@@ -31,8 +31,8 @@ ON CONFLICT (proxy_id) DO UPDATE SET
 `
 
 type SetProxyDirectPublicationParams struct {
-	ProxyID       string `json:"proxy_id"`
-	DirectEnabled int64  `json:"direct_enabled"`
+	ProxyID       string `db:"proxy_id" json:"proxy_id"`
+	DirectEnabled int64  `db:"direct_enabled" json:"direct_enabled"`
 }
 
 func (q *Queries) SetProxyDirectPublication(ctx context.Context, arg SetProxyDirectPublicationParams) error {

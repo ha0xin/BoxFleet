@@ -33,14 +33,14 @@ INSERT INTO proxy_accesses (
 `
 
 type CreateProxyAccessParams struct {
-	ID                string          `json:"id"`
-	ProxyID           string          `json:"proxy_id"`
-	ProxyUserID       string          `json:"proxy_user_id"`
-	AuthName          string          `json:"auth_name"`
-	Enabled           int64           `json:"enabled"`
-	QuotaBytes        int64           `json:"quota_bytes"`
-	TrafficMultiplier sql.NullFloat64 `json:"traffic_multiplier"`
-	CredentialJson    string          `json:"credential_json"`
+	ID                string          `db:"id" json:"id"`
+	ProxyID           string          `db:"proxy_id" json:"proxy_id"`
+	ProxyUserID       string          `db:"proxy_user_id" json:"proxy_user_id"`
+	AuthName          string          `db:"auth_name" json:"auth_name"`
+	Enabled           int64           `db:"enabled" json:"enabled"`
+	QuotaBytes        int64           `db:"quota_bytes" json:"quota_bytes"`
+	TrafficMultiplier sql.NullFloat64 `db:"traffic_multiplier" json:"traffic_multiplier"`
+	CredentialJson    string          `db:"credential_json" json:"credential_json"`
 }
 
 func (q *Queries) CreateProxyAccess(ctx context.Context, arg CreateProxyAccessParams) error {
@@ -70,9 +70,9 @@ WHERE proxy_user_name = ?1
 `
 
 type GetProxyAccessParams struct {
-	UserName  string `json:"user_name"`
-	NodeName  string `json:"node_name"`
-	ProxyName string `json:"proxy_name"`
+	UserName  string `db:"user_name" json:"user_name"`
+	NodeName  string `db:"node_name" json:"node_name"`
+	ProxyName string `db:"proxy_name" json:"proxy_name"`
 }
 
 func (q *Queries) GetProxyAccess(ctx context.Context, arg GetProxyAccessParams) (ProxyAccessDetail, error) {
@@ -119,8 +119,8 @@ WHERE proxy_user_id = ?1
 `
 
 type GetProxyAccessByIDsParams struct {
-	ProxyUserID string `json:"proxy_user_id"`
-	ProxyID     string `json:"proxy_id"`
+	ProxyUserID string `db:"proxy_user_id" json:"proxy_user_id"`
+	ProxyID     string `db:"proxy_id" json:"proxy_id"`
 }
 
 func (q *Queries) GetProxyAccessByIDs(ctx context.Context, arg GetProxyAccessByIDsParams) (ProxyAccessDetail, error) {
@@ -169,8 +169,8 @@ WHERE (n.id = ?1 OR (n.name = ?1 AND n.deleted_at IS NULL))
 `
 
 type GetProxyUserIDByNodeAuthNameParams struct {
-	NodeName string `json:"node_name"`
-	AuthName string `json:"auth_name"`
+	NodeName string `db:"node_name" json:"node_name"`
+	AuthName string `db:"auth_name" json:"auth_name"`
 }
 
 func (q *Queries) GetProxyUserIDByNodeAuthName(ctx context.Context, arg GetProxyUserIDByNodeAuthNameParams) (string, error) {
@@ -327,8 +327,8 @@ ORDER BY d.listen_port, d.proxy_name
 `
 
 type ListProxyAccessesByUserNodeParams struct {
-	UserName string `json:"user_name"`
-	NodeName string `json:"node_name"`
+	UserName string `db:"user_name" json:"user_name"`
+	NodeName string `db:"node_name" json:"node_name"`
 }
 
 func (q *Queries) ListProxyAccessesByUserNode(ctx context.Context, arg ListProxyAccessesByUserNodeParams) ([]ProxyAccessDetail, error) {
@@ -528,9 +528,9 @@ WHERE proxy_user_id = ?2
 `
 
 type RestoreProxyAccessParams struct {
-	CredentialJson string `json:"credential_json"`
-	ProxyUserID    string `json:"proxy_user_id"`
-	ProxyID        string `json:"proxy_id"`
+	CredentialJson string `db:"credential_json" json:"credential_json"`
+	ProxyUserID    string `db:"proxy_user_id" json:"proxy_user_id"`
+	ProxyID        string `db:"proxy_id" json:"proxy_id"`
 }
 
 func (q *Queries) RestoreProxyAccess(ctx context.Context, arg RestoreProxyAccessParams) (int64, error) {
@@ -549,8 +549,8 @@ WHERE id = ?2
 `
 
 type RotateProxyAccessCredentialParams struct {
-	CredentialJson string `json:"credential_json"`
-	ID             string `json:"id"`
+	CredentialJson string `db:"credential_json" json:"credential_json"`
+	ID             string `db:"id" json:"id"`
 }
 
 func (q *Queries) RotateProxyAccessCredential(ctx context.Context, arg RotateProxyAccessCredentialParams) (int64, error) {
@@ -572,9 +572,9 @@ WHERE proxy_user_id = ?2
 `
 
 type SetProxyAccessEnabledParams struct {
-	Enabled     int64  `json:"enabled"`
-	ProxyUserID string `json:"proxy_user_id"`
-	ProxyID     string `json:"proxy_id"`
+	Enabled     int64  `db:"enabled" json:"enabled"`
+	ProxyUserID string `db:"proxy_user_id" json:"proxy_user_id"`
+	ProxyID     string `db:"proxy_id" json:"proxy_id"`
 }
 
 func (q *Queries) SetProxyAccessEnabled(ctx context.Context, arg SetProxyAccessEnabledParams) (int64, error) {
@@ -597,8 +597,8 @@ WHERE proxy_user_id = ?1
 `
 
 type SoftDeleteProxyAccessParams struct {
-	ProxyUserID string `json:"proxy_user_id"`
-	ProxyID     string `json:"proxy_id"`
+	ProxyUserID string `db:"proxy_user_id" json:"proxy_user_id"`
+	ProxyID     string `db:"proxy_id" json:"proxy_id"`
 }
 
 func (q *Queries) SoftDeleteProxyAccess(ctx context.Context, arg SoftDeleteProxyAccessParams) (int64, error) {

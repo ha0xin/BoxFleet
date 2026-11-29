@@ -19,8 +19,8 @@ ON CONFLICT(proxy_user_id) DO UPDATE SET
 `
 
 type AssignMihomoProfileToUserParams struct {
-	ProxyUserID string `json:"proxy_user_id"`
-	ProfileID   string `json:"profile_id"`
+	ProxyUserID string `db:"proxy_user_id" json:"proxy_user_id"`
+	ProfileID   string `db:"profile_id" json:"profile_id"`
 }
 
 func (q *Queries) AssignMihomoProfileToUser(ctx context.Context, arg AssignMihomoProfileToUserParams) error {
@@ -45,11 +45,11 @@ INSERT INTO mihomo_profiles (
 `
 
 type CreateMihomoProfileParams struct {
-	ID                string         `json:"id"`
-	Name              string         `json:"name"`
-	Description       string         `json:"description"`
-	DraftDocumentJson string         `json:"draft_document_json"`
-	ProxyUserID       sql.NullString `json:"proxy_user_id"`
+	ID                string         `db:"id" json:"id"`
+	Name              string         `db:"name" json:"name"`
+	Description       string         `db:"description" json:"description"`
+	DraftDocumentJson string         `db:"draft_document_json" json:"draft_document_json"`
+	ProxyUserID       sql.NullString `db:"proxy_user_id" json:"proxy_user_id"`
 }
 
 func (q *Queries) CreateMihomoProfile(ctx context.Context, arg CreateMihomoProfileParams) error {
@@ -73,11 +73,11 @@ INSERT INTO mihomo_rewrite_templates (
 `
 
 type CreateMihomoRewriteTemplateParams struct {
-	ID          string `json:"id"`
-	Name        string `json:"name"`
-	Description string `json:"description"`
-	Kind        string `json:"kind"`
-	Content     string `json:"content"`
+	ID          string `db:"id" json:"id"`
+	Name        string `db:"name" json:"name"`
+	Description string `db:"description" json:"description"`
+	Kind        string `db:"kind" json:"kind"`
+	Content     string `db:"content" json:"content"`
 }
 
 func (q *Queries) CreateMihomoRewriteTemplate(ctx context.Context, arg CreateMihomoRewriteTemplateParams) error {
@@ -107,14 +107,14 @@ WHERE p.id = ?1
 `
 
 type GetMihomoProfileRow struct {
-	ID            string `json:"id"`
-	Name          string `json:"name"`
-	Description   string `json:"description"`
-	ProxyUserID   string `json:"proxy_user_id"`
-	ProxyUserName string `json:"proxy_user_name"`
-	DocumentJson  string `json:"document_json"`
-	CreatedAt     string `json:"created_at"`
-	UpdatedAt     string `json:"updated_at"`
+	ID            string `db:"id" json:"id"`
+	Name          string `db:"name" json:"name"`
+	Description   string `db:"description" json:"description"`
+	ProxyUserID   string `db:"proxy_user_id" json:"proxy_user_id"`
+	ProxyUserName string `db:"proxy_user_name" json:"proxy_user_name"`
+	DocumentJson  string `db:"document_json" json:"document_json"`
+	CreatedAt     string `db:"created_at" json:"created_at"`
+	UpdatedAt     string `db:"updated_at" json:"updated_at"`
 }
 
 func (q *Queries) GetMihomoProfile(ctx context.Context, id string) (GetMihomoProfileRow, error) {
@@ -131,21 +131,6 @@ func (q *Queries) GetMihomoProfile(ctx context.Context, id string) (GetMihomoPro
 		&i.UpdatedAt,
 	)
 	return i, err
-}
-
-const getMihomoProfileIDForUser = `-- name: GetMihomoProfileIDForUser :one
-SELECT COALESCE(binding.profile_id, 'mhp_default') AS profile_id
-FROM proxy_users u
-LEFT JOIN proxy_user_mihomo_profiles binding ON binding.proxy_user_id = u.id
-WHERE (u.id = ?1 OR (u.name = ?1 AND u.deleted_at IS NULL))
-  AND u.deleted_at IS NULL
-`
-
-func (q *Queries) GetMihomoProfileIDForUser(ctx context.Context, proxyUserName string) (string, error) {
-	row := q.db.QueryRowContext(ctx, getMihomoProfileIDForUser, proxyUserName)
-	var profile_id string
-	err := row.Scan(&profile_id)
-	return profile_id, err
 }
 
 const getMihomoRewriteTemplate = `-- name: GetMihomoRewriteTemplate :one
@@ -187,14 +172,14 @@ ORDER BY p.updated_at DESC, p.name, p.id
 `
 
 type ListMihomoProfilesRow struct {
-	ID            string `json:"id"`
-	Name          string `json:"name"`
-	Description   string `json:"description"`
-	ProxyUserID   string `json:"proxy_user_id"`
-	ProxyUserName string `json:"proxy_user_name"`
-	DocumentJson  string `json:"document_json"`
-	CreatedAt     string `json:"created_at"`
-	UpdatedAt     string `json:"updated_at"`
+	ID            string `db:"id" json:"id"`
+	Name          string `db:"name" json:"name"`
+	Description   string `db:"description" json:"description"`
+	ProxyUserID   string `db:"proxy_user_id" json:"proxy_user_id"`
+	ProxyUserName string `db:"proxy_user_name" json:"proxy_user_name"`
+	DocumentJson  string `db:"document_json" json:"document_json"`
+	CreatedAt     string `db:"created_at" json:"created_at"`
+	UpdatedAt     string `db:"updated_at" json:"updated_at"`
 }
 
 func (q *Queries) ListMihomoProfiles(ctx context.Context) ([]ListMihomoProfilesRow, error) {
@@ -276,8 +261,8 @@ WHERE id = ?2
 `
 
 type UpdateMihomoProfileDocumentParams struct {
-	DocumentJson string `json:"document_json"`
-	ID           string `json:"id"`
+	DocumentJson string `db:"document_json" json:"document_json"`
+	ID           string `db:"id" json:"id"`
 }
 
 func (q *Queries) UpdateMihomoProfileDocument(ctx context.Context, arg UpdateMihomoProfileDocumentParams) (int64, error) {
@@ -300,11 +285,11 @@ WHERE id = ?5
 `
 
 type UpdateMihomoRewriteTemplateParams struct {
-	Name        string `json:"name"`
-	Description string `json:"description"`
-	Kind        string `json:"kind"`
-	Content     string `json:"content"`
-	ID          string `json:"id"`
+	Name        string `db:"name" json:"name"`
+	Description string `db:"description" json:"description"`
+	Kind        string `db:"kind" json:"kind"`
+	Content     string `db:"content" json:"content"`
+	ID          string `db:"id" json:"id"`
 }
 
 func (q *Queries) UpdateMihomoRewriteTemplate(ctx context.Context, arg UpdateMihomoRewriteTemplateParams) (int64, error) {
