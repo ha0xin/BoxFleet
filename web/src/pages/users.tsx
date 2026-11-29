@@ -263,25 +263,31 @@ export function UsersPage() {
           </Button>
         }
       />
-      <main className="w-full grow bg-kumo-canvas">
+      <div className="w-full grow bg-kumo-canvas">
         <div className="mx-auto flex w-full min-w-0 flex-col gap-4 px-4 pb-8">
           <section className="flex flex-col gap-3">
 
             <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-              <form
-                className="flex min-w-0 flex-1 gap-2"
-                onSubmit={form.handleSubmit((values) => setFilters({ search: values.search.trim() }))}
-              >
-                <Input
-                  placeholder="Search by user, display name, or status"
-                  aria-label="Search users"
-                  className="min-w-0 flex-1"
-                  {...form.register("search")}
-                />
-                <Button type="submit" variant="secondary">
-                  Search
-                </Button>
-              </form>
+              <search className="flex min-w-0 flex-1">
+                <form
+                  className="flex min-w-0 flex-1 gap-2"
+                  onSubmit={form.handleSubmit((values) => setFilters({ search: values.search.trim() }))}
+                >
+                  <Input
+                    type="search"
+                    placeholder="Search by user, display name, or status"
+                    aria-label="Search users"
+                    autoCorrect="off"
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    className="min-w-0 flex-1"
+                    {...form.register("search")}
+                  />
+                  <Button type="submit" variant="secondary">
+                    Search
+                  </Button>
+                </form>
+              </search>
               <DropdownMenu>
                 <DropdownMenu.Trigger
                   render={
@@ -422,7 +428,7 @@ export function UsersPage() {
             <AdminPagination page={page} setPage={setPage} perPage={perPage} setPerPage={setPerPage} total={total} />
           </section>
         </div>
-      </main>
+      </div>
 
       {dialog?.mode === "create" || dialog?.mode === "edit" ? (
         <UserFormDialog request={request} state={dialog} onClose={() => setDialog(null)} />

@@ -536,7 +536,7 @@ export function OverviewPage({ overview }: { overview: Overview | null }) {
           </Button>
         }
       />
-      <main className="w-full grow bg-kumo-canvas">
+      <div className="w-full grow bg-kumo-canvas">
         <div className="mx-auto flex w-full min-w-0 flex-col gap-4 px-4 pb-8">
           <div className="grid auto-rows-min grid-cols-6 gap-4 tabular-nums">
             <div className="col-span-6">
@@ -658,7 +658,7 @@ export function OverviewPage({ overview }: { overview: Overview | null }) {
             </OverviewGridItem>
           </div>
         </div>
-      </main>
+      </div>
     </div>
   );
 }

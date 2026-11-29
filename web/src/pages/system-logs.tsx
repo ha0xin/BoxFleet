@@ -228,7 +228,7 @@ export function SystemLogsPage() {
         description="Inspect recent agent, sing-box, and service journal entries reported by nodes."
 
       />
-      <main className="w-full grow bg-kumo-canvas">
+      <div className="w-full grow bg-kumo-canvas">
         <LogWorkspace>
         <div className="flex w-full min-w-0 flex-col gap-4">
           <section className="flex flex-col gap-3">
@@ -237,20 +237,26 @@ export function SystemLogsPage() {
               <div className="bf-log-toolbar flex flex-wrap items-center gap-2">
                 <LogFieldsToggle />
                 <Collapsible.Trigger render={<Button type="button" variant="secondary" icon={FunnelIcon} />}>Add filter{activeFilterCount > 0 ? <Badge variant="secondary" className="ml-1.5">{activeFilterCount}</Badge> : null}</Collapsible.Trigger>
-                <form
-                  className="flex min-w-0 flex-1 gap-2"
-                  onSubmit={form.handleSubmit((values) => setFilters({ search: values.search.trim() }))}
-                >
-                  <Input
-                    placeholder="Search logs…"
-                    aria-label="Search system logs"
-                    className="min-w-0 flex-1"
-                    {...form.register("search")}
-                  />
-                  <Button type="submit" variant="secondary">
-                    Search
-                  </Button>
-                </form>
+                <search className="flex min-w-0 flex-1">
+                  <form
+                    className="flex min-w-0 flex-1 gap-2"
+                    onSubmit={form.handleSubmit((values) => setFilters({ search: values.search.trim() }))}
+                  >
+                    <Input
+                      type="search"
+                      placeholder="Search logs…"
+                      aria-label="Search system logs"
+                      autoCorrect="off"
+                      autoCapitalize="none"
+                      spellCheck={false}
+                      className="min-w-0 flex-1"
+                      {...form.register("search")}
+                    />
+                    <Button type="submit" variant="secondary">
+                      Search
+                    </Button>
+                  </form>
+                </search>
                 <div className="ml-auto flex shrink-0 items-center gap-2">
                 <Select aria-label="Time range" value={filters.range} onValueChange={(value) => { setTimeAnchor(Date.now()); setFilters({ range: (value ?? "all") as FilterValues["range"] }); }} items={[{value:"all", label:"All time"}, {value:"1h", label:"Last 1 hour"}, {value:"24h", label:"Last 24 hours"}, {value:"7d", label:"Last 7 days"}]} />
                 <LogActions busy={logsQuery.isFetching} refresh={() => { setExpanded(null); setTimeAnchor(Date.now()); setRefreshGeneration((value) => value + 1); }} />
@@ -415,7 +421,7 @@ export function SystemLogsPage() {
           </section>
         </div>
       </LogWorkspace>
-      </main>
+      </div>
       {detail ? <LogDetailDialog log={detail} onClose={() => setDetail(null)} /> : null}
     </div>
   );
@@ -458,8 +464,13 @@ function LogDetailDialog({ log, onClose }: { log: SystemLog; onClose: () => void
             </span>
           </div>
         </div>
-        <pre className="max-h-80 overflow-y-auto whitespace-pre-wrap break-words rounded-lg bg-kumo-tint p-3 font-mono text-sm text-kumo-default">
-          {log.message || "—"}
+        <pre
+          role="region"
+          aria-label="Log message"
+          tabIndex={0}
+          className="max-h-80 overflow-y-auto whitespace-pre-wrap break-words rounded-lg bg-kumo-tint p-3 font-mono text-sm text-kumo-default focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kumo-brand"
+        >
+          <code>{log.message || "—"}</code>
         </pre>
         <div className="mt-2 flex justify-end gap-2">
           <Button variant="secondary" onClick={onClose}>

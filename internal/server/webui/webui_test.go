@@ -62,6 +62,19 @@ func TestIndexIsNotStoredAsImmutable(t *testing.T) {
 	if got := rec.Header().Get("Cache-Control"); got != "no-cache" {
 		t.Fatalf("Cache-Control = %q", got)
 	}
+	for header, want := range map[string]string{
+		"X-Content-Type-Options":       "nosniff",
+		"Referrer-Policy":              "strict-origin-when-cross-origin",
+		"Cross-Origin-Resource-Policy": "same-origin",
+		"X-Frame-Options":              "DENY",
+		"Cross-Origin-Opener-Policy":   "same-origin-allow-popups",
+		"Permissions-Policy":           "camera=(), geolocation=(), microphone=()",
+		"Content-Security-Policy":      "frame-ancestors 'none'; object-src 'none'; base-uri 'none'",
+	} {
+		if got := rec.Header().Get(header); got != want {
+			t.Errorf("%s = %q, want %q", header, got, want)
+		}
+	}
 }
 
 func TestMountRootRedirectsToTrailingSlash(t *testing.T) {

@@ -378,7 +378,7 @@ export function ActivityPanel({
     <Panel>
       <PanelHeader>
         <div>
-          <h3 className="text-sm font-semibold text-kumo-default">Connection starts</h3>
+          <h2 className="text-sm font-semibold text-kumo-default">Connection starts</h2>
           <p className="text-sm text-kumo-subtle">
             {bounded
               ? `${formatCount(connections)} connections started in this range, bucketed by ${granularity}`
@@ -499,9 +499,9 @@ export function ServiceAuditPanel({
     <Panel>
       <PanelHeader>
         <div>
-          <h3 className="text-sm font-semibold text-kumo-default">
+          <h2 className="text-sm font-semibold text-kumo-default">
             {service ? `Hosts in ${serviceLabel}` : "Network activity audit"}
-          </h3>
+          </h2>
           <p className="text-sm text-kumo-subtle">
             {service
               ? "Destination hosts classified into this service, ranked by connections."
@@ -548,15 +548,21 @@ export function ServiceAuditPanel({
           />
         ) : (
           <>
-            <div className="overflow-x-auto overscroll-x-contain">
+            <div
+              tabIndex={0}
+              role="region"
+              aria-label={`Hosts in ${serviceLabel}`}
+              className="overflow-x-auto overscroll-x-contain focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-kumo-brand"
+            >
               <Table className="min-w-[720px] table-fixed">
+                <caption className="sr-only">Hosts in {serviceLabel}</caption>
                 <Table.Header variant="compact">
                   <Table.Row>
-                    <Table.Head className="w-72">Host</Table.Head>
-                    <Table.Head className="w-36">Category</Table.Head>
-                    <Table.Head className="w-32">Match</Table.Head>
-                    <Table.Head className="w-28">Connections</Table.Head>
-                    <Table.Head className="w-40">Last seen</Table.Head>
+                    <Table.Head {...({ scope: "col" } as Record<string, string>)} className="w-72">Host</Table.Head>
+                    <Table.Head {...({ scope: "col" } as Record<string, string>)} className="w-36">Category</Table.Head>
+                    <Table.Head {...({ scope: "col" } as Record<string, string>)} className="w-32">Match</Table.Head>
+                    <Table.Head {...({ scope: "col" } as Record<string, string>)} className="w-28">Connections</Table.Head>
+                    <Table.Head {...({ scope: "col" } as Record<string, string>)} className="w-40">Last seen</Table.Head>
                   </Table.Row>
                 </Table.Header>
                 <Table.Body>
@@ -887,7 +893,7 @@ export function NetworkEventsPage() {
         description="Review connection records, users, nodes, and destinations."
 
       />
-      <main className="w-full grow bg-kumo-canvas">
+      <div className="w-full grow bg-kumo-canvas">
         <LogWorkspace>
         <div className="flex w-full min-w-0 flex-col gap-4">
           <section className="flex flex-col gap-4">
@@ -897,20 +903,26 @@ export function NetworkEventsPage() {
               <div className="bf-log-toolbar flex flex-wrap items-center gap-2">
                 <LogFieldsToggle />
                 <Collapsible.Trigger render={<Button type="button" variant="secondary" icon={FunnelIcon} />}>Add filter{activeFilterCount > 0 ? <Badge variant="secondary" className="ml-1.5">{activeFilterCount}</Badge> : null}</Collapsible.Trigger>
-                <form
-                  className="flex min-w-0 flex-1 gap-2"
-                  onSubmit={form.handleSubmit(applyFilters)}
-                >
-                  <Input
-                    placeholder="Search logs…"
-                    aria-label="Search network events"
-                    className="min-w-0 flex-1"
-                    {...form.register("search")}
-                  />
-                  <Button type="submit" variant="secondary">
-                    Search
-                  </Button>
-                </form>
+                <search className="flex min-w-0 flex-1">
+                  <form
+                    className="flex min-w-0 flex-1 gap-2"
+                    onSubmit={form.handleSubmit(applyFilters)}
+                  >
+                    <Input
+                      type="search"
+                      placeholder="Search logs…"
+                      aria-label="Search network events"
+                      autoCorrect="off"
+                      autoCapitalize="none"
+                      spellCheck={false}
+                      className="min-w-0 flex-1"
+                      {...form.register("search")}
+                    />
+                    <Button type="submit" variant="secondary">
+                      Search
+                    </Button>
+                  </form>
+                </search>
                 <div className="ml-auto flex shrink-0 items-center gap-2">
                   <Popover open={rangeOpen} onOpenChange={setRangeOpen}>
                     <Popover.Trigger
@@ -1094,7 +1106,7 @@ export function NetworkEventsPage() {
 
         </div>
       </LogWorkspace>
-      </main>
+      </div>
     </div>
   );
 }

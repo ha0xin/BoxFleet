@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { Empty, SkeletonLine } from "@cloudflare/kumo";
+import { Empty, SkeletonLine, Tooltip } from "@cloudflare/kumo";
 
 export type RankedBarRow = {
   key: string;
@@ -57,7 +57,7 @@ export function RankedBarList({
   loading = false
 }: RankedBarListProps) {
   const ranked = useMemo(() => {
-    const sorted = [...rows].sort((a, b) => b.value - a.value);
+    const sorted = rows.toSorted((a, b) => b.value - a.value);
     if (sorted.length <= maxRows) return sorted;
     const rest = sorted.slice(maxRows);
     const restValue = rest.reduce((sum, row) => sum + row.value, 0);
@@ -97,10 +97,10 @@ export function RankedBarList({
           <>
             <span
               aria-hidden="true"
-              className="absolute inset-y-0.5 left-0 rounded-sm bg-kumo-info/15"
+              className="bf-ranked-bar-fill absolute inset-y-0.5 left-0 rounded-sm bg-kumo-info/15"
               style={{ width: `${width}%` }}
             />
-            <span className="relative min-w-0 truncate text-kumo-default" title={row.label}>
+            <span className="relative min-w-0 truncate text-kumo-default">
               {row.label}
             </span>
             <span className="relative ml-auto flex shrink-0 items-baseline gap-2 tabular-nums">
@@ -114,13 +114,18 @@ export function RankedBarList({
         return (
           <li key={row.key}>
             {selectable ? (
-              <button
-                type="button"
-                onClick={() => onSelect?.(row.key)}
-                className={`${layout} transition-colors hover:bg-kumo-tint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-kumo-brand`}
+              <Tooltip
+                content={<span aria-hidden="true">{row.label}</span>}
+                render={
+                  <button
+                    type="button"
+                    onClick={() => onSelect?.(row.key)}
+                    className={`${layout} transition-colors hover:bg-kumo-tint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-kumo-brand`}
+                  />
+                }
               >
                 {body}
-              </button>
+              </Tooltip>
             ) : (
               <div className={layout}>{body}</div>
             )}

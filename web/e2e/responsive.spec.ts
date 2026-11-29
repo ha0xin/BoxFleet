@@ -18,7 +18,7 @@ test("tablet navigation hides the rail and closes the drawer after navigation", 
   await page.setViewportSize({ width: 651, height: 824 });
   await page.screenshot({ path: "/tmp/boxfleet-header-651.png" });
   await trigger.click();
-  await page.getByRole("button", { name: "Paths", exact: true }).click();
+  await page.getByRole("link", { name: "Paths", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Paths", exact: true })).toBeVisible();
   await expect(page.getByRole("dialog")).toBeHidden();
   await page.setViewportSize({ width: 1024, height: 900 });
@@ -39,7 +39,7 @@ test("mobile navigation and wide tables remain reachable", async ({ page }) => {
   const mobileSidebarTrigger = page.locator('main button[aria-label*="sidebar"]');
   await expect(mobileSidebarTrigger).toBeVisible();
   await mobileSidebarTrigger.click();
-  await expect(page.getByRole("button", { name: "Nodes", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Nodes", exact: true })).toBeVisible();
 
   await page.setViewportSize({ width: 1180, height: 900 });
   // Page-size controls are hidden while the table is empty, so drive the

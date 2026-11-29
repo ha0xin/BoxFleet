@@ -159,6 +159,9 @@ export function UserFormDialog({
             label="Name"
             placeholder="alice"
             autoFocus={!isEdit}
+            autoCorrect="off"
+            autoCapitalize="none"
+            spellCheck={false}
             disabled={isEdit}
             readOnly={isEdit}
             error={errors.name?.message}
@@ -285,9 +288,12 @@ export function ManageAccessDialog({ request, user, onClose }: {
                   disabled={pending || !g.enabled || !eligible.length}
                   onCheckedChange={() => { void toggle(eligible, count !== eligible.length); }} />
               </div>
-              <span className="shrink-0 text-xs tabular-nums text-kumo-subtle" aria-label={`${count} of ${eligible.length} selected`}>{count}/{eligible.length}</span>
+              <span className="shrink-0 text-xs tabular-nums text-kumo-subtle">
+                <span aria-hidden="true">{count}/{eligible.length}</span>
+                <span className="sr-only">{`${count} of ${eligible.length} selected`}</span>
+              </span>
               <Collapsible.Trigger render={<Button variant="ghost" size="sm" shape="square" aria-label={`${open ? "Collapse" : "Expand"} ${g.name}`} />}>
-                <CaretDownIcon className={`size-4 transition-transform ${open ? "rotate-180" : ""}`} />
+                <CaretDownIcon aria-hidden="true" className={`size-4 transition-transform motion-reduce:transition-none ${open ? "rotate-180" : ""}`} />
               </Collapsible.Trigger>
             </div>
             <Collapsible.Panel>
@@ -359,8 +365,10 @@ export function ConnectionInfoDialog({
   onClose: () => void;
 }) {
   const [copied, setCopied] = useState("");
+  const [copyStatus, setCopyStatus] = useState("");
   const [copyError, setCopyError] = useState("");
   const copiedResetTimer = useRef<number | null>(null);
+  const lastAnnouncementRef = useRef("");
   const encodedUser = encodeURIComponent(user.id);
 
   useEffect(() => {
@@ -375,15 +383,27 @@ export function ConnectionInfoDialog({
       request<UserConnectionInfo>(`/api/admin/users/${encodedUser}/connection-info`)
   });
 
-  async function copyText(value: string, key: string) {
+  function announceCopy(message: string) {
+    const next = message === lastAnnouncementRef.current ? `${message}\u00A0` : message;
+    lastAnnouncementRef.current = next;
+    setCopyStatus(next);
+  }
+
+  async function copyText(value: string, key: string, label: string) {
     try {
       await writeClipboard(value);
       setCopyError("");
       setCopied(key);
+      announceCopy(`Copied ${label}`);
       if (copiedResetTimer.current !== null) window.clearTimeout(copiedResetTimer.current);
-      copiedResetTimer.current = window.setTimeout(() => setCopied(""), 2000);
+      copiedResetTimer.current = window.setTimeout(() => {
+        setCopied("");
+        setCopyStatus("");
+      }, 2000);
     } catch (error) {
-      setCopyError(error instanceof Error ? error.message : "Unable to copy to the clipboard.");
+      const detail = error instanceof Error ? error.message : "Unable to copy to the clipboard.";
+      setCopyError(detail);
+      announceCopy("Copy failed");
     }
   }
 
@@ -410,6 +430,7 @@ export function ConnectionInfoDialog({
           />
         ) : null}
         {copyError ? <Banner variant="error" title={copyError} className="mb-4" /> : null}
+        <span role="status" className="sr-only">{copyStatus}</span>
 
         <section className="mt-4">
           <div className="mb-3 flex items-end justify-between gap-3">
@@ -455,8 +476,9 @@ export function ConnectionInfoDialog({
                               variant="secondary"
                               size="sm"
                               icon={CopyIcon}
+                              aria-label={copied === `proxy:${key}` ? `Copied details for ${proxy.name}` : `Copy details for ${proxy.name}`}
                               onClick={() =>
-                                void copyText(proxyDetails(node.node, proxy), `proxy:${key}`)
+                                void copyText(proxyDetails(node.node, proxy), `proxy:${key}`, proxy.name)
                               }
                             >
                               {copied === `proxy:${key}` ? "Copied" : "Copy details"}

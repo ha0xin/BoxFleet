@@ -47,15 +47,34 @@ describe("color mode", () => {
     expect(document.documentElement.dataset.mode).toBe("light");
   });
 
-  it("toggles and saves the selected mode", () => {
+  it("toggles to an override and clears storage when toggling back to system", () => {
+    const meta = document.createElement("meta");
+    meta.name = "color-scheme";
+    meta.content = "light dark";
+    document.head.appendChild(meta);
     document.documentElement.dataset.mode = "light";
 
     expect(toggleColorMode()).toBe("dark");
     expect(document.documentElement.dataset.mode).toBe("dark");
     expect(localStorage.getItem("boxfleet.colorMode")).toBe("dark");
+    expect(meta.content).toBe("dark");
 
     expect(toggleColorMode()).toBe("light");
     expect(document.documentElement.dataset.mode).toBe("light");
-    expect(localStorage.getItem("boxfleet.colorMode")).toBe("light");
+    expect(localStorage.getItem("boxfleet.colorMode")).toBeNull();
+    expect(meta.content).toBe("light dark");
+
+    meta.remove();
+  });
+
+  it("syncs theme changes from other tabs via storage events", () => {
+    const dispose = initializeColorMode();
+    expect(document.documentElement.dataset.mode).toBe("light");
+
+    localStorage.setItem("boxfleet.colorMode", "dark");
+    window.dispatchEvent(new StorageEvent("storage", { key: "boxfleet.colorMode", newValue: "dark" }));
+    expect(document.documentElement.dataset.mode).toBe("dark");
+
+    dispose();
   });
 });

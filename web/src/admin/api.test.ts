@@ -59,6 +59,13 @@ describe("readAdminResponse", () => {
     const aborted = new DOMException("Request cancelled", "AbortError");
     fetchMock.mockRejectedValueOnce(aborted);
     await expect(result.current.request("/api/admin/nodes")).rejects.toBe(aborted);
+    const timedOut = new DOMException("The operation timed out", "TimeoutError");
+    fetchMock.mockRejectedValueOnce(timedOut);
+    await expect(result.current.request("/api/admin/nodes")).rejects.toMatchObject({
+      status: 0,
+      detail: "The request timed out. Please try again.",
+      cause: timedOut
+    });
   });
 
   it("reports rejected admin credentials to the application shell", async () => {
