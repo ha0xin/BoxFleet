@@ -26,7 +26,7 @@
 
 ### 节点地址发现与出口策略
 
-设计提案见 [节点地址发现与出口策略实施计划](node-addresses-and-egress-plan.md)。第一阶段节点地址发现代码已实现，尚未部署；第二阶段出口策略仍为设计。当前行为见 [节点地址发现](node-addresses.md)。
+当前行为见 [节点地址发现](node-addresses.md)。第一阶段节点地址发现代码已实现，尚未部署；第二阶段出口策略仍为设计。
 
 **第一阶段已实现，待灰度；第二阶段待实施**
 
@@ -74,8 +74,6 @@
 - 用户归属率不等于采集完整性，不以单个百分比宣称无漏采。
 
 ### 可靠上报、实时传输与审计存储
-
-实施顺序和验收见 [连接审计实施计划](telemetry-implementation-plan.md)，选型依据见 [prior art](telemetry-prior-art.md)及 [ClickHouse 研究](clickhouse-network-audit-plan.md)。
 
 **近期**
 

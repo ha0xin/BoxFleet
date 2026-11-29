@@ -84,14 +84,6 @@ func adminConnectionEventsHandler(store *db.DB) http.HandlerFunc {
 	}
 }
 
-// Lifetime snapshots cannot answer bytes transferred within a time window.
-// Keep an explicit tombstone so callers cannot mistake removal for empty data.
-func adminConnectionAggregatesRetiredHandler(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(http.StatusGone)
-	writeJSON(w, map[string]string{"error": "Interval byte analytics are retired: connection snapshots contain lifetime totals. Use /api/admin/network-events/series and /api/admin/network-events/hosts for connection counts; use /api/admin/traffic/series for user traffic."})
-}
-
 // adminConnectionTelemetryNodesHandler lists nodes with telemetry enabled.
 // Activation alone does not prove successful collection.
 func adminConnectionTelemetryNodesHandler(store *db.DB) http.HandlerFunc {

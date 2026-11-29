@@ -41,10 +41,6 @@ func adminPathGroupChangeHandler(store *db.DB, preview bool) http.HandlerFunc {
 			http.Error(w, "invalid group change", http.StatusBadRequest)
 			return
 		}
-		if change.Operation == "grant" || change.Operation == "revoke" {
-			http.Error(w, "Groups are selection shortcuts; update individual Paths instead.", http.StatusGone)
-			return
-		}
 		impact, err := store.ChangePathGroup(r.Context(), change, preview)
 		if err != nil {
 			if errors.Is(err, db.ErrPathGroupConflict) {

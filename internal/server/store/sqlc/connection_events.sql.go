@@ -10,23 +10,6 @@ import (
 	"database/sql"
 )
 
-const activateNetworkStreamSource = `-- name: ActivateNetworkStreamSource :exec
-INSERT INTO network_event_source_intervals(node_id, started_at)
-SELECT ?1, ?2
-WHERE EXISTS(SELECT 1 FROM node_connection_telemetry WHERE node_id=?1 AND enabled=1)
-AND NOT EXISTS(SELECT 1 FROM network_event_source_intervals WHERE node_id=?1 AND ended_at IS NULL)
-`
-
-type ActivateNetworkStreamSourceParams struct {
-	NodeID    string `json:"node_id"`
-	StartedAt string `json:"started_at"`
-}
-
-func (q *Queries) ActivateNetworkStreamSource(ctx context.Context, arg ActivateNetworkStreamSourceParams) error {
-	_, err := q.db.ExecContext(ctx, activateNetworkStreamSource, arg.NodeID, arg.StartedAt)
-	return err
-}
-
 const countConnectionEvents = `-- name: CountConnectionEvents :one
 SELECT COUNT(*)
 FROM connection_events e

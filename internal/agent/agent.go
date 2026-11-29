@@ -119,12 +119,8 @@ type State struct {
 	Sequence                  int64                `json:"sequence"`
 	LastCounters              map[string]int64     `json:"last_counters"`
 	CounterEpoch              map[string]int64     `json:"counter_epoch"`
-	LastLogLines              map[string]bool      `json:"last_log_lines"`
-	LastLogSince              string               `json:"last_log_since"`
-	LastLogCursor             string               `json:"last_log_cursor"`
 	LastSystemLogCursor       map[string]string    `json:"last_system_log_cursor"`
 	LastSystemLogSince        map[string]string    `json:"last_system_log_since"`
-	LastOpenRCLogOffset       int64                `json:"last_openrc_log_offset,omitempty"`
 	LastOpenRCSystemLogOffset map[string]int64     `json:"last_openrc_system_log_offset,omitempty"`
 	AppliedConfigHash         string               `json:"applied_config_hash"`
 	PendingTraffic            *model.TrafficReport `json:"pending_traffic,omitempty"`
@@ -639,7 +635,6 @@ func (a *Agent) reportRuntimeState(ctx context.Context, response ConfigResponse)
 		// Connection telemetry is a no-op unless the node is opted in and the
 		// collector produced something, so it costs an idle node nothing.
 		{"connections", a.ReportConnections},
-		{"network logs", a.ReportLogs},
 		{"system logs", a.ReportSystemLogs},
 	}
 	for _, report := range reports {
@@ -805,94 +800,6 @@ func (a *Agent) ReportTraffic(ctx context.Context) error {
 		return err
 	}
 	state.PendingTraffic = nil
-	return a.SaveState(state)
-}
-
-func (a *Agent) ReportLogs(ctx context.Context) error {
-	if a.Config.InitSystem == InitSystemOpenRC {
-		return a.reportOpenRCNetworkLogs(ctx)
-	}
-	state, err := a.LoadState()
-	if err != nil {
-		return err
-	}
-	now := time.Now().UTC().Format(time.RFC3339Nano)
-	args := []string{"-u", a.Config.SingBoxService, "--no-pager", "-o", "json"}
-	if state.LastLogCursor != "" {
-		args = append(args, "--after-cursor", state.LastLogCursor)
-	} else if state.LastLogSince == "" {
-		args = append(args, "-n", "50")
-	} else {
-		args = append(args, "--since", journalSinceArg(state.LastLogSince))
-	}
-	lastCursor := state.LastLogCursor
-	batch := newJournalBatch[model.LogEventInput](journalBatchMaxEntries, journalBatchMaxBytes)
-	batches := 0
-	flush := func() error {
-		if batch.len() == 0 {
-			return nil
-		}
-		if err := a.postJSON(ctx, "/api/node/logs", model.LogEventReport{Events: batch.items}); err != nil {
-			return err
-		}
-		state.LastLogSince = now
-		state.LastLogCursor = lastCursor
-		state.LastLogLines = nil
-		if err := a.SaveState(state); err != nil {
-			return err
-		}
-		batch.reset()
-		batches++
-		return nil
-	}
-	var streamErr error
-	err = a.Runner.StreamLines(ctx, "journalctl", args, func(line string) bool {
-		line = strings.TrimSpace(line)
-		if line == "" {
-			return true
-		}
-		entry, ok := parseJournalJSONLine(line)
-		if !ok || entry.Message == "" {
-			return true
-		}
-		if entry.Cursor != "" {
-			lastCursor = entry.Cursor
-		}
-		observedAt := entry.ObservedAt
-		if observedAt == "" {
-			observedAt = now
-		}
-		batch.add(model.LogEventInput{
-			Action:      "sing-box",
-			RawMessage:  entry.Message,
-			Cursor:      entry.Cursor,
-			ObservedAt:  observedAt,
-			Count:       1,
-			WindowStart: observedAt,
-			WindowEnd:   observedAt,
-		}, len(entry.Message)+len(entry.Cursor)+len(observedAt)*3+len("sing-box"))
-		if batch.full() {
-			if streamErr = flush(); streamErr != nil {
-				return false
-			}
-			if batches >= journalMaxBatches {
-				return false
-			}
-		}
-		return true
-	})
-	if streamErr != nil {
-		return streamErr
-	}
-	if err != nil {
-		return err
-	}
-	if err := flush(); err != nil {
-		return err
-	}
-	state.LastLogSince = now
-	state.LastLogCursor = lastCursor
-	state.LastLogLines = nil
 	return a.SaveState(state)
 }
 
@@ -1114,7 +1021,6 @@ func (a *Agent) LoadState() (State, error) {
 				BootID:                    uuid.NewString(),
 				LastCounters:              make(map[string]int64),
 				CounterEpoch:              make(map[string]int64),
-				LastLogLines:              make(map[string]bool),
 				LastSystemLogCursor:       make(map[string]string),
 				LastSystemLogSince:        make(map[string]string),
 				LastOpenRCSystemLogOffset: make(map[string]int64),
@@ -1134,9 +1040,6 @@ func (a *Agent) LoadState() (State, error) {
 	}
 	if state.CounterEpoch == nil {
 		state.CounterEpoch = make(map[string]int64)
-	}
-	if state.LastLogLines == nil {
-		state.LastLogLines = make(map[string]bool)
 	}
 	if state.LastSystemLogCursor == nil {
 		state.LastSystemLogCursor = make(map[string]string)

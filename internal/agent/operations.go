@@ -248,9 +248,6 @@ func (a *Agent) executeNodeOperation(ctx context.Context, state *OperationState,
 		}); err != nil {
 			return nil, err
 		}
-		if err := a.ReportLogs(ctx); err != nil {
-			return nil, err
-		}
 		if err := a.ReportSystemLogs(ctx); err != nil {
 			return nil, err
 		}

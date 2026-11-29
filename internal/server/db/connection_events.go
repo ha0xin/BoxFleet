@@ -397,9 +397,6 @@ func (db *DB) RecordConnectionReport(ctx context.Context, report ConnectionRepor
 			}
 			return err
 		}
-		if err := q.ActivateNetworkStreamSource(ctx, store.ActivateNetworkStreamSourceParams{NodeID: node.ID, StartedAt: windowStart}); err != nil {
-			return err
-		}
 		// One lookup per distinct credential name rather than per bucket: a
 		// busy window repeats the same handful of names across hundreds of
 		// buckets, and the map is bounded by the batch cap above.

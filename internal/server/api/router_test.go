@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/haoxin/boxfleet/internal/model"
 	"github.com/haoxin/boxfleet/internal/server/db"
@@ -144,14 +145,25 @@ func TestNodeReportEndpointsPersistState(t *testing.T) {
 			CounterValue:  4096,
 		}},
 	})
-	postNodeJSON(t, router, issued.Token, "/api/node/logs", db.LogEventReport{
-		Events: []db.LogEventInput{{
-			AuthName:   "vless-39090@alice",
-			SourceIP:   "115.27.221.55",
-			TargetHost: "speed.cloudflare.com",
-			TargetPort: 443,
-			Action:     "connect",
-			RawMessage: "accepted tcp connection",
+	if _, err := store.SetNodeConnectionTelemetry(ctx, db.SetNodeConnectionTelemetryParams{NodeName: "azus", Enabled: true}); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC().Format(time.RFC3339)
+	postNodeJSON(t, router, issued.Token, "/api/node/connections", db.ConnectionReport{
+		Sequence:    1,
+		AgentBootID: "boot-1",
+		WindowStart: now,
+		WindowEnd:   now,
+		ReportedAt:  now,
+		Buckets: []db.ConnectionBucket{{
+			AuthName:          "vless-39090@alice",
+			SourceIP:          "115.27.221.55",
+			TargetHost:        "speed.cloudflare.com",
+			TargetPort:        443,
+			ConnectionsOpened: 1,
+			BucketStart:       now,
+			WindowStart:       now,
+			WindowEnd:         now,
 		}},
 	})
 
@@ -169,12 +181,12 @@ func TestNodeReportEndpointsPersistState(t *testing.T) {
 	if len(traffic) != 1 || traffic[0].RawBytes != 2048 {
 		t.Fatalf("traffic = %#v", traffic)
 	}
-	logs, err := store.ListRecentLogEventsByNode(ctx, "azus", 10)
+	page, err := store.ListLogEventsPage(ctx, db.LogEventFilter{NodeName: "azus", Limit: 10})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(logs) != 1 || logs[0].TargetHost != "speed.cloudflare.com" {
-		t.Fatalf("logs = %#v", logs)
+	if page.Total != 1 || len(page.Events) != 1 || page.Events[0].TargetHost != "speed.cloudflare.com" {
+		t.Fatalf("events = %#v", page)
 	}
 }
 
@@ -206,21 +218,17 @@ func TestNodeReportEndpointsBoundBodySize(t *testing.T) {
 	if code := post("/api/node/apply-result", oversizedApply); code != http.StatusRequestEntityTooLarge {
 		t.Fatalf("oversized apply-result status = %d, want 413", code)
 	}
-	oversizedLogs := `{"events":[{"raw_message":"` + strings.Repeat("x", maxNodeBulkReportBytes) + `"}]}`
-	if code := post("/api/node/logs", oversizedLogs); code != http.StatusRequestEntityTooLarge {
-		t.Fatalf("oversized logs status = %d, want 413", code)
-	}
-	if code := post("/api/node/traffic", oversizedLogs); code != http.StatusRequestEntityTooLarge {
+	oversizedBulk := `{"entries":[{"raw_message":"` + strings.Repeat("x", maxNodeBulkReportBytes) + `"}]}`
+	if code := post("/api/node/traffic", oversizedBulk); code != http.StatusRequestEntityTooLarge {
 		t.Fatalf("oversized traffic status = %d, want 413", code)
 	}
-	if code := post("/api/node/system-logs", oversizedLogs); code != http.StatusRequestEntityTooLarge {
+	if code := post("/api/node/system-logs", oversizedBulk); code != http.StatusRequestEntityTooLarge {
 		t.Fatalf("oversized system-logs status = %d, want 413", code)
 	}
 
-	// A full journal batch (the agent caps content at 256 KiB) still fits.
-	fullBatch := `{"events":[{"action":"sing-box","raw_message":"` + strings.Repeat("x", 256*1024) + `"}]}`
-	if code := post("/api/node/logs", fullBatch); code != http.StatusOK {
-		t.Fatalf("full journal batch status = %d, want 200", code)
+	fullBatch := `{"entries":[{"service":"sing-box","raw_message":"` + strings.Repeat("x", 256*1024) + `"}]}`
+	if code := post("/api/node/system-logs", fullBatch); code != http.StatusOK {
+		t.Fatalf("full system-log batch status = %d, want 200", code)
 	}
 }
 
@@ -316,38 +324,45 @@ func TestUserSubscriptionRoutesRemovedAndConnectionInfoRetained(t *testing.T) {
 func TestAdminNetworkEventsPaginationAndFilters(t *testing.T) {
 	ctx := context.Background()
 	store := openAPITestDB(t)
-	// Pagination fixtures must outlive the production default retention period.
-	if err := store.SetNetworkEventRetentionDays(ctx, db.MaxNetworkEventRetentionDays); err != nil {
+	if err := store.SetConnectionEventRetentionDays(ctx, db.MaxConnectionEventRetentionDays); err != nil {
 		t.Fatal(err)
 	}
 	seedAPITestNode(t, ctx, store)
 	router := NewRouter(Options{DB: store, AdminToken: "secret"})
-	if err := store.RecordLogEvents(ctx, db.LogEventReport{
-		NodeName: "azus",
-		Events: []db.LogEventInput{{
-			AuthName:    "vless-39090@alice",
-			SourceIP:    "115.27.221.55",
-			TargetHost:  "one.example",
-			TargetPort:  443,
-			Action:      "connect",
-			WindowStart: "2026-05-16T03:20:00Z",
-			WindowEnd:   "2026-05-16T03:20:05Z",
+	if err := store.RecordConnectionReport(ctx, db.ConnectionReport{
+		NodeName:    "azus",
+		Sequence:    1,
+		AgentBootID: "pagination-boot",
+		WindowStart: "2026-05-16T03:20:00Z",
+		WindowEnd:   "2026-05-16T03:30:05Z",
+		ReportedAt:  "2026-05-16T03:30:05Z",
+		Buckets: []db.ConnectionBucket{{
+			AuthName:          "vless-39090@alice",
+			SourceIP:          "115.27.221.55",
+			TargetHost:        "one.example",
+			TargetPort:        443,
+			ConnectionsOpened: 1,
+			BucketStart:       "2026-05-16T03:20:00Z",
+			WindowStart:       "2026-05-16T03:20:00Z",
+			WindowEnd:         "2026-05-16T03:20:05Z",
 		}, {
-			AuthName:    "vless-39090@alice",
-			SourceIP:    "115.27.221.55",
-			TargetHost:  "two.example",
-			TargetPort:  443,
-			Action:      "connect",
-			WindowStart: "2026-05-16T03:25:00Z",
-			WindowEnd:   "2026-05-16T03:25:05Z",
+			AuthName:          "vless-39090@alice",
+			SourceIP:          "115.27.221.55",
+			TargetHost:        "two.example",
+			TargetPort:        443,
+			ConnectionsOpened: 1,
+			BucketStart:       "2026-05-16T03:25:00Z",
+			WindowStart:       "2026-05-16T03:25:00Z",
+			WindowEnd:         "2026-05-16T03:25:05Z",
 		}, {
-			AuthName:    "vless-39090@alice",
-			SourceIP:    "115.27.221.55",
-			TargetHost:  "three.example",
-			TargetPort:  443,
-			Action:      "connect",
-			WindowStart: "2026-05-16T03:30:00Z",
-			WindowEnd:   "2026-05-16T03:30:05Z",
+			AuthName:          "vless-39090@alice",
+			SourceIP:          "115.27.221.55",
+			TargetHost:        "three.example",
+			TargetPort:        443,
+			ConnectionsOpened: 1,
+			BucketStart:       "2026-05-16T03:30:00Z",
+			WindowStart:       "2026-05-16T03:30:00Z",
+			WindowEnd:         "2026-05-16T03:30:05Z",
 		}},
 	}); err != nil {
 		t.Fatal(err)

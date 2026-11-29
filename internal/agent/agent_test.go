@@ -160,56 +160,6 @@ func TestParseJournalJSONLine(t *testing.T) {
 	}
 }
 
-func TestReportLogsStreamsAndSplitsBatches(t *testing.T) {
-	var batchSizes []int
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/api/node/logs" {
-			t.Fatalf("path = %q", r.URL.Path)
-		}
-		var payload struct {
-			Events []map[string]any `json:"events"`
-		}
-		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
-			t.Fatal(err)
-		}
-		batchSizes = append(batchSizes, len(payload.Events))
-		w.WriteHeader(http.StatusNoContent)
-	}))
-	defer server.Close()
-
-	lines := make([]string, 0, 250)
-	for i := 1; i <= 250; i++ {
-		lines = append(lines, fmt.Sprintf(`{"__CURSOR":"cursor-%03d","__REALTIME_TIMESTAMP":"1715831731523456","MESSAGE":"line %03d"}`, i, i))
-	}
-	statePath := filepath.Join(t.TempDir(), "agent-state.json")
-	a := New(Config{
-		NodeName:       "azus",
-		Token:          "secret",
-		ServerURL:      server.URL,
-		StatePath:      statePath,
-		SingBoxService: "sing-box.service",
-	})
-	a.Runner = streamLinesRunner{lines: lines}
-
-	if err := a.ReportLogs(context.Background()); err != nil {
-		t.Fatal(err)
-	}
-	if got, want := fmt.Sprint(batchSizes), "[100 100 50]"; got != want {
-		t.Fatalf("batch sizes = %s, want %s", got, want)
-	}
-	raw, err := os.ReadFile(statePath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var state State
-	if err := json.Unmarshal(raw, &state); err != nil {
-		t.Fatal(err)
-	}
-	if state.LastLogCursor != "cursor-250" {
-		t.Fatalf("LastLogCursor = %q", state.LastLogCursor)
-	}
-}
-
 func TestExecRunnerStreamLinesDrainsLargeStderr(t *testing.T) {
 	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)

@@ -50,13 +50,6 @@ type adminNetworkEventsResponse struct {
 	Offset int64               `json:"offset"`
 }
 
-type adminRawNetworkLog struct {
-	Cursor     string `json:"cursor"`
-	Message    string `json:"message"`
-	ObservedAt string `json:"observed_at"`
-	IngestedAt string `json:"ingested_at"`
-}
-
 type adminSystemLog struct {
 	Node       string `json:"node"`
 	Service    string `json:"service"`
@@ -115,47 +108,29 @@ func adminNetworkEventsHandler(store *db.DB) http.HandlerFunc {
 
 func adminNodeNetworkEventsHandler(store *db.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		events, err := store.ListRecentLogEventsByNode(r.Context(), chi.URLParam(r, "node"), queryLimit(r, 100))
+		page, err := store.ListLogEventsPage(r.Context(), db.LogEventFilter{
+			NodeName: chi.URLParam(r, "node"),
+			Limit:    queryLimit(r, 100),
+		})
 		if err != nil {
 			writeAdminError(w, err)
 			return
 		}
-		writeJSON(w, adminNetworkEvents(events))
+		writeJSON(w, adminNetworkEventDetails(page.Events))
 	}
 }
 
 func adminUserNetworkEventsHandler(store *db.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		events, err := store.ListRecentLogEventsByUser(r.Context(), chi.URLParam(r, "user"), queryLimit(r, 100))
+		page, err := store.ListLogEventsPage(r.Context(), db.LogEventFilter{
+			UserName: chi.URLParam(r, "user"),
+			Limit:    queryLimit(r, 100),
+		})
 		if err != nil {
 			writeAdminError(w, err)
 			return
 		}
-		writeJSON(w, adminNetworkEvents(events))
-	}
-}
-
-func adminNodeRawNetworkLogsHandler(store *db.DB) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		entries, err := store.ListRecentRawLogEntriesByNode(r.Context(), chi.URLParam(r, "node"), queryLimit(r, 100))
-		if err != nil {
-			writeAdminError(w, err)
-			return
-		}
-		out := make([]adminRawNetworkLog, 0, len(entries))
-		for _, entry := range entries {
-			cursor := ""
-			if entry.JournalCursor.Valid {
-				cursor = entry.JournalCursor.String
-			}
-			out = append(out, adminRawNetworkLog{
-				Cursor:     cursor,
-				Message:    entry.RawMessage,
-				ObservedAt: entry.ObservedAt,
-				IngestedAt: entry.IngestedAt,
-			})
-		}
-		writeJSON(w, out)
+		writeJSON(w, adminNetworkEventDetails(page.Events))
 	}
 }
 
@@ -186,28 +161,6 @@ func adminSystemLogsHandler(store *db.DB) http.HandlerFunc {
 			Note:     "",
 		})
 	}
-}
-
-func adminNetworkEvents(events []db.LogEvent) []adminNetworkEvent {
-	out := make([]adminNetworkEvent, 0, len(events))
-	for _, event := range events {
-		out = append(out, adminNetworkEvent{
-			ID:          event.ID,
-			EventTime:   event.WindowStart,
-			Source:      "journal",
-			AuthName:    event.AuthName,
-			SourceIP:    event.SourceIp,
-			TargetHost:  event.TargetHost,
-			TargetPort:  event.TargetPort,
-			Action:      event.Action,
-			RawMessage:  event.RawMessage,
-			Count:       event.Count,
-			WindowStart: event.WindowStart,
-			WindowEnd:   event.WindowEnd,
-			CreatedAt:   event.CreatedAt,
-		})
-	}
-	return out
 }
 
 func adminNetworkEventDetails(events []db.LogEventDetail) []adminNetworkEvent {
