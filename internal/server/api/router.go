@@ -78,6 +78,7 @@ func NewRouter(options Options) http.Handler {
 	router.Post("/api/node/operations/{operation}/events", nodeOperationEventHandler(options.DB, updateCampaigns))
 	adminPrefix := adminRoutePrefix(options.AdminPathToken)
 	router.Route(adminPrefix+"/api/admin", func(r chi.Router) {
+		r.Use(adminSecurityHeadersMiddleware)
 		r.Use(adminAuthMiddleware(options.AdminToken, options.AllowInsecureAdmin))
 		r.Get("/overview", adminOverviewHandler(options.DB, options))
 		r.Get("/release", adminReleaseHandler(options, updateCatalog))
@@ -400,6 +401,18 @@ func authenticateNode(w http.ResponseWriter, r *http.Request, store *db.DB) (str
 	}
 	w.Header().Set(model.CanonicalNodeNameHeader, canonicalName)
 	return canonicalName, true
+}
+
+func adminSecurityHeadersMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("Referrer-Policy", "strict-origin-when-cross-origin")
+		h.Set("Cross-Origin-Resource-Policy", "same-origin")
+		h.Set("X-Frame-Options", "DENY")
+		h.Set("Content-Security-Policy", "frame-ancestors 'none'")
+		next.ServeHTTP(w, r)
+	})
 }
 
 func bearerToken(header string) string {

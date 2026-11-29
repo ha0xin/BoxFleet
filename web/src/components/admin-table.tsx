@@ -10,8 +10,15 @@ import { Button, DropdownMenu, Empty, Input, Loader, Pagination, Table } from "@
 
 export type SortDirection = "asc" | "desc";
 
-type TableElement = ReactElement<{ children?: ReactNode; label?: string; widths?: readonly TableColumnWidth[]; className?: string; colSpan?: number; style?: React.CSSProperties; resizeHandle?: ReactNode; dragHandle?: ReactNode; "aria-label"?: string }>;
+type TableElement = ReactElement<{ children?: ReactNode; label?: string; column?: string; sort?: string; direction?: SortDirection; scope?: string; widths?: readonly TableColumnWidth[]; className?: string; colSpan?: number; style?: React.CSSProperties; resizeHandle?: ReactNode; dragHandle?: ReactNode; "aria-label"?: string }>;
 const emptyRows: unknown[] = [];
+
+function humanizeTableId(tableId?: string): string {
+  if (!tableId) return "Data table";
+  const cleaned = tableId.replace(/-v\d+$/, "").replace(/-unified$/, "").replace(/[-_]+/g, " ").trim();
+  if (!cleaned) return "Data table";
+  return `${cleaned.charAt(0).toUpperCase()}${cleaned.slice(1)} table`;
+}
 
 function elements(children: ReactNode): TableElement[] {
   return Children.toArray(children).filter(isValidElement) as TableElement[];
@@ -83,15 +90,17 @@ function ReorderableHead({ cell, id, label }: { cell: TableElement; id: string; 
   return cloneElement(content, { ref: setNodeRef, style: { transform: CSS.Translate.toString(transform), transition, zIndex: isDragging ? 5 : undefined } } as React.Attributes);
 }
 
-export function TableCard({ children, className = "", tableId, widths, variant = "resource", loadMore }: {
+export function TableCard({ children, className = "", tableId, caption, widths, variant = "resource", loadMore }: {
   children: ReactNode;
   className?: string;
   tableId?: string;
+  caption?: string;
   widths?: readonly TableColumnWidth[];
   variant?: "resource" | "log";
   loadMore?: { hasMore: boolean; loading: boolean; fetch: () => void };
 }) {
   const handleId = useId();
+  const tableLabel = caption ?? humanizeTableId(tableId);
   const logFields = useLogFields();
   const [fieldSearch, setFieldSearch] = useState("");
   const [columnOrder, setColumnOrder] = useState<string[]>(() => {
@@ -99,6 +108,19 @@ export function TableCard({ children, className = "", tableId, widths, variant =
   });
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 8 } }), useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }));
   const headers = findHeaders(children);
+  const activeSortHeader = headers.find((head) => head.type === SortHead && head.props.column && head.props.sort === head.props.column);
+  const currentSortSummary = activeSortHeader
+    ? `${activeSortHeader.props.label ?? activeSortHeader.props.column}:${activeSortHeader.props.direction === "asc" ? "ascending" : "descending"}`
+    : "";
+  const previousSortRef = useRef(currentSortSummary);
+  const [sortAnnouncement, setSortAnnouncement] = useState("");
+  useEffect(() => {
+    if (currentSortSummary && previousSortRef.current && currentSortSummary !== previousSortRef.current) {
+      const [label, dir] = currentSortSummary.split(":");
+      setSortAnnouncement(`Sorted by ${label}, ${dir}`);
+    }
+    previousSortRef.current = currentSortSummary;
+  }, [currentSortSummary]);
   const labels = headers.map((head, index) => head.props.label ?? (textOf(head.props.children).trim() || `Column ${index + 1}`));
   const declared = widths ?? findWidths(children) ?? labels.map((label, index) => label === "Actions" ? 52 : index === 0 ? { min: 220 } : 160);
   const schema = JSON.stringify({ labels, declared });
@@ -217,7 +239,8 @@ export function TableCard({ children, className = "", tableId, widths, variant =
       if (!isValidElement(child)) return child;
       const element = child as TableElement;
       if (element.type === TableColgroup) return null;
-      if (element.type === Table) return cloneElement(element, { style: { ...element.props.style, minWidth: undefined, width: table.getTotalSize() + fillerWidth }, className: `${element.props.className ?? ""} bf-data-table` },
+      if (element.type === Table) return cloneElement(element, { style: { ...element.props.style, minWidth: undefined, width: table.getTotalSize() + fillerWidth }, className: `${element.props.className ?? ""} bf-data-table min-w-0` },
+        <caption className="sr-only">{tableLabel}</caption>,
         <colgroup>{table.getVisibleLeafColumns().map((column) => <col key={column.id} style={{ width: column.getSize() }} />)}{hasFiller ? <col style={{ width: fillerWidth }} /> : null}</colgroup>, decorate(element.props.children));
       if (element.type === Table.Header) return cloneElement(element, {}, decorate(element.props.children, true));
       if (feedback && element.type === feedback.type) return null;
@@ -230,9 +253,9 @@ export function TableCard({ children, className = "", tableId, widths, variant =
           const cell = cells[index];
           if (!cell) return null;
           const extras = <>{variant === "log" && index === timeColumn ? <>{cell.type !== SortHead ? <ArrowDownIcon size={20} weight="bold" className="ml-1 inline-block align-middle text-kumo-link" aria-label="Newest first" /> : null}<span className="bf-log-timezone ml-1 text-xs text-kumo-subtle">{logTimezone()}</span><span className="ml-2 inline-flex align-middle">{settings}</span></> : null}{resizeHandle(index)}</>;
-          const decorated = inHeader && cell.type === SortHead ? cloneElement(cell, { key: column.id, resizeHandle: extras }) : inHeader ? cloneElement(cell, { key: column.id, "aria-label": labels[index] }, labels[index] === "Details" ? <span className="sr-only">Details</span> : cell.props.children, extras) : cloneElement(cell, { key: column.id });
+          const decorated = inHeader && cell.type === SortHead ? cloneElement(cell, { key: column.id, resizeHandle: extras }) : inHeader ? cloneElement(cell, { key: column.id, scope: "col", "aria-label": labels[index] }, labels[index] === "Details" ? <span className="sr-only">Details</span> : cell.props.children, extras) : cloneElement(cell, { key: column.id });
           return inHeader && variant === "log" && labels[index] !== "Details" ? <ReorderableHead key={column.id} cell={decorated} id={column.id} label={labels[index]} /> : decorated;
-        }), hasFiller ? inHeader ? <Table.Head key="settings" sticky="right" className="bf-table-settings">{variant === "resource" ? settings : null}</Table.Head> : <Table.Cell key="settings" sticky="right" className="bf-table-settings" /> : null);
+        }), hasFiller ? inHeader ? <Table.Head key="settings" {...({ scope: "col" } as Record<string, string>)} sticky="right" className="bf-table-settings p-1">{variant === "resource" ? settings : null}</Table.Head> : <Table.Cell key="settings" sticky="right" className="bf-table-settings p-1" /> : null);
       }
       if (element.props.children) return cloneElement(element, {}, decorate(element.props.children, inHeader));
       return element;
@@ -245,8 +268,9 @@ export function TableCard({ children, className = "", tableId, widths, variant =
       const next = arrayMove(order, order.indexOf(String(active.id)), order.indexOf(String(over.id)));
       setColumnOrder(next);
     }}><SortableContext items={table.getVisibleLeafColumns().filter((column) => labels[Number(column.id)] !== "Details").map((column) => column.id)} strategy={horizontalListSortingStrategy}>
-      <div ref={scrollRef} className="bf-table-scroll overflow-x-auto overscroll-x-contain">{decorate(children)}{loadMore?.hasMore ? <div ref={tailRef} className="h-px" aria-hidden="true" /> : null}</div>
+      <div ref={scrollRef} tabIndex={0} role="region" aria-label={tableLabel} className="bf-table-scroll overflow-x-auto overscroll-x-contain focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-kumo-brand">{decorate(children)}{loadMore?.hasMore ? <div ref={tailRef} className="h-px" aria-hidden="true" /> : null}</div>
     </SortableContext></DndContext>
+    <div aria-live="polite" aria-atomic="true" className="sr-only">{sortAnnouncement}</div>
     {feedback ? <Table className="w-full"><Table.Body>{cloneElement(feedback, { colSpan: 1 })}</Table.Body></Table> : null}
   </div>;
 }
@@ -347,12 +371,13 @@ export function SortHead<Column extends string>({
   const Icon = active ? ArrowDownIcon : CaretUpDownIcon;
   return (
     <Table.Head
+      {...({ scope: "col" } as Record<string, string>)}
       className={className}
       ref={ref}
       style={style}
       sticky={sticky}
       aria-label={label}
-      aria-sort={active ? (direction === "asc" ? "ascending" : "descending") : "none"}
+      aria-sort={active ? (direction === "asc" ? "ascending" : "descending") : undefined}
     >
       {dragHandle}
       <button
@@ -365,7 +390,7 @@ export function SortHead<Column extends string>({
           weight="bold"
           aria-hidden="true"
           data-sort-indicator={active ? direction : "none"}
-          className={`bf-sort-icon pointer-events-none size-3 shrink-0 opacity-50 ${active ? "transition-transform duration-200 ease-in-out" : ""} ${active && direction === "asc" ? "rotate-180" : ""}`}
+          className={`bf-sort-icon pointer-events-none size-3 shrink-0 opacity-50 ${active ? "transition-transform duration-200 ease-in-out motion-reduce:transition-none" : ""} ${active && direction === "asc" ? "rotate-180" : ""}`}
         />
       </button>
       {resizeHandle}

@@ -5,12 +5,14 @@ import { adminBasename } from "@/navigation";
 
 export type AdminRequest = <T>(path: string, init?: RequestInit) => Promise<T>;
 
+const DEFAULT_REQUEST_TIMEOUT_MS = 60_000;
+
 export class AdminApiError extends Error {
   readonly status: number;
   readonly detail: string;
 
-  constructor(status: number, detail: string) {
-    super(detail || `Request failed with status ${status}`);
+  constructor(status: number, detail: string, options?: ErrorOptions) {
+    super(detail || `Request failed with status ${status}`, options);
     this.name = "AdminApiError";
     this.status = status;
     this.detail = detail;
@@ -69,13 +71,23 @@ export function AdminApiProvider({
     const headers = new Headers(init.headers);
     if (!headers.has("Content-Type") && init.body) headers.set("Content-Type", "application/json");
     if (token.trim()) headers.set("Authorization", `Bearer ${token.trim()}`);
+    let signal = init.signal;
+    if (typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function") {
+      const timeoutSignal = AbortSignal.timeout(DEFAULT_REQUEST_TIMEOUT_MS);
+      signal = signal && typeof AbortSignal.any === "function"
+        ? AbortSignal.any([signal, timeoutSignal])
+        : signal ?? timeoutSignal;
+    }
     let response: Response;
     try {
-      response = await fetch(adminRequestPath(path), { ...init, headers });
+      response = await fetch(adminRequestPath(path), { ...init, headers, signal });
     } catch (error) {
+      if (error instanceof DOMException && error.name === "TimeoutError") {
+        throw new AdminApiError(0, "The request timed out. Please try again.", { cause: error });
+      }
       // Preserve AbortError so navigation can cancel queries normally.
       if (error instanceof TypeError) {
-        throw new AdminApiError(0, "Unable to reach the server. Check your connection and try again.");
+        throw new AdminApiError(0, "Unable to reach the server. Check your connection and try again.", { cause: error });
       }
       throw error;
     }

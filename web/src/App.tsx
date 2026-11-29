@@ -1,15 +1,15 @@
 import { GearSixIcon } from "@phosphor-icons/react";
-import { lazy, Suspense, useCallback, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useRef, useState, type MouseEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
-import { Banner, Button, Loader, Sidebar, Text, Toasty, useSidebar } from "@cloudflare/kumo";
+import { Banner, Button, Loader, Sidebar, Text, Toasty, TooltipProvider, useSidebar } from "@cloudflare/kumo";
 
 import { AdminApiProvider, useAdminApi } from "@/admin/api";
 import { adminToastManager } from "@/admin/toast";
 import { adminKeys, refreshIntervals } from "@/admin/query";
 import { PublishStatusProvider } from "@/publish/publish-status";
 import { PublishDiffDialog } from "@/publish/publish-diff-dialog";
-import { navGroups, settingsNav } from "./navigation";
+import { adminBasename, navGroups, settingsNav } from "./navigation";
 import type { NavItem } from "./navigation";
 import type { Overview } from "./types";
 
@@ -138,10 +138,14 @@ function AdminApp({
   const navigate = useNavigate();
   const location = useLocation();
   return (
-    <Sidebar.Provider mobileBreakpoint={1024} collapsible="icon" defaultOpen className="h-svh bg-kumo-canvas">
+    <TooltipProvider>
+      <Sidebar.Provider mobileBreakpoint={1024} collapsible="icon" defaultOpen className="h-svh bg-kumo-canvas">
+      <a href="#main-content" className="bf-skip-link">
+        Skip to main content
+      </a>
       <AppSidebar />
 
-      <main className="min-w-0 flex-1 overflow-y-auto">
+      <main id="main-content" tabIndex={-1} className="min-w-0 flex-1 overflow-y-auto focus:outline-none">
         <PublishStatusProvider>
           {authRequired ? (
             <div className="px-6 pt-6 md:px-8 lg:px-10">
@@ -208,7 +212,8 @@ function AdminApp({
           <Toasty toastManager={adminToastManager}>{null}</Toasty>
         </PublishStatusProvider>
       </main>
-    </Sidebar.Provider>
+      </Sidebar.Provider>
+    </TooltipProvider>
   );
 }
 
@@ -253,16 +258,24 @@ function AppSidebar() {
     const preload = () => {
       void routePreloaders[item.path]?.();
     };
+    const href = item.path === "/" ? `${adminBasename()}/` : `${adminBasename()}${item.path}`;
+    const handleClick = (event: MouseEvent<HTMLElement>) => {
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      navigate(item.path);
+      if (isMobile) setOpenMobile(false);
+    };
     return (
       <Sidebar.MenuButton
         key={item.id}
         icon={item.icon}
         tooltip={item.label}
+        href={href}
         active={item.path === "/" ? location.pathname === "/" : location.pathname.startsWith(item.path)}
         onPointerEnter={preload}
         onPointerDown={preload}
         onFocus={preload}
-        onClick={() => { navigate(item.path); if (isMobile) setOpenMobile(false); }}
+        onClick={handleClick}
       >
         {item.label}
       </Sidebar.MenuButton>

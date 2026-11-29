@@ -50,7 +50,12 @@ function NodeDiff({ change }: { change: ConfigChange }) {
           new version
         </span>
       </div>
-      <div className="max-h-[40vh] overflow-auto font-mono text-xs leading-5">
+      <div
+        role="region"
+        aria-label={`Configuration diff for ${change.node}`}
+        tabIndex={0}
+        className="max-h-[40vh] overflow-auto font-mono text-xs leading-5 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-kumo-brand"
+      >
         {rows.map((row, index) => (
           <div key={index} className={`flex gap-2 px-3 ${rowClass(row.kind)}`}>
             <span className="select-none opacity-60">{rowSign(row.kind)}</span>

@@ -258,6 +258,9 @@ export function ProxyFormDialog({
           <Input
             label="Name"
             placeholder="tokyo-reality"
+            autoCorrect="off"
+            autoCapitalize="none"
+            spellCheck={false}
             error={errors.name?.message}
             {...form.register("name")}
           />
@@ -300,6 +303,9 @@ export function ProxyFormDialog({
               label="Reality SNI"
               placeholder="www.amazon.com"
               labelTooltip="Server name presented in the Reality handshake. Defaults to www.amazon.com."
+              autoCorrect="off"
+              autoCapitalize="none"
+              spellCheck={false}
               {...form.register("server_name")}
             />
           ) : (
@@ -319,6 +325,9 @@ export function ProxyFormDialog({
               label="Reality short ID"
               placeholder="01234567 (optional)"
               labelTooltip="Empty or an even-length hexadecimal value of at most 8 characters."
+              autoCorrect="off"
+              autoCapitalize="none"
+              spellCheck={false}
               error={errors.short_id?.message}
               {...form.register("short_id")}
             />

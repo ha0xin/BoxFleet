@@ -62,9 +62,9 @@ export function LogActions({ busy, refresh }: { busy: boolean; refresh: () => vo
 }
 
 export function LogResults({ loaded, total, loading, error, retry }: { loaded: number; total: number; loading: boolean; error: boolean; retry: () => void }) {
-  return <div className="flex items-center gap-3 text-xs text-kumo-subtle" aria-live="polite">
-    <span>{total ? `${loaded} rows · ${total} total` : "0 items"}</span>
+  return <div className="flex items-center gap-3 text-xs text-kumo-subtle">
+    <span aria-live="polite">{total ? `${loaded} rows · ${total} total` : "0 items"}</span>
     {loading ? <><Loader size={14} /><span>Loading more…</span></> : null}
-    {error ? <><span>Could not load more logs.</span><Button variant="secondary" size="sm" onClick={retry}>Retry</Button></> : null}
+    {error ? <span role="alert" className="inline-flex items-center gap-2"><span>Could not load more logs.</span><Button variant="secondary" size="sm" onClick={retry}>Retry</Button></span> : null}
   </div>;
 }

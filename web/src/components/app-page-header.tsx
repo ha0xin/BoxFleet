@@ -1,7 +1,7 @@
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import { ListIcon, MoonIcon, SunIcon } from "@phosphor-icons/react";
-import { Breadcrumbs, Button, Sidebar, useSidebar } from "@cloudflare/kumo";
+import { Breadcrumbs, Button, Sidebar, Tooltip, useSidebar } from "@cloudflare/kumo";
 
 import { adminBasename } from "@/navigation";
 import { usePublishStatus } from "@/publish/publish-status";
@@ -35,6 +35,10 @@ export function AppPageHeader({
   const { openMobile } = useSidebar();
   const isDarkMode = useIsDarkMode();
 
+  useEffect(() => {
+    document.title = `${title} | BoxFleet Admin`;
+  }, [title]);
+
   return (
     <div className="flex flex-col">
       <div
@@ -58,15 +62,19 @@ export function AppPageHeader({
         </div>
         <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2 sm:gap-3">
           {compact ? actions : null}
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            shape="square"
-            icon={isDarkMode ? SunIcon : MoonIcon}
-            aria-label={isDarkMode ? "Switch to light mode" : "Switch to dark mode"}
-            title={isDarkMode ? "Light mode" : "Dark mode"}
-            onClick={toggleColorMode}
+          <Tooltip
+            content={isDarkMode ? "Switch to light mode" : "Switch to dark mode"}
+            render={
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                shape="square"
+                icon={isDarkMode ? SunIcon : MoonIcon}
+                aria-label={isDarkMode ? "Switch to light mode" : "Switch to dark mode"}
+                onClick={toggleColorMode}
+              />
+            }
           />
         </div>
       </div>

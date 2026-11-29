@@ -26,7 +26,7 @@ export function SettingsPage({
   return (
     <div className="flex min-h-full flex-col bg-kumo-canvas">
       <AppPageHeader title="Settings" description="Admin authentication and data." />
-      <main className="w-full grow bg-kumo-canvas">
+      <div className="w-full grow bg-kumo-canvas">
         <div className="mx-auto w-full max-w-[1400px] px-4 pb-8">
           <Grid variant="2up" gap="base">
             <Surface id="admin-token" className="rounded-lg p-5 scroll-mt-4">
@@ -48,8 +48,12 @@ export function SettingsPage({
                 <SensitiveInput
                   id="admin-token-input"
                   size="sm"
-                  aria-label="Admin token"
-                  placeholder="Admin token"
+                  label="Admin token"
+                  placeholder="Enter admin token"
+                  autoComplete="current-password"
+                  autoCorrect="off"
+                  autoCapitalize="none"
+                  spellCheck={false}
                   value={tokenInput}
                   onChange={(event) => setTokenInput(event.target.value)}
                 />
@@ -88,7 +92,7 @@ export function SettingsPage({
             </Surface>
           </Grid>
         </div>
-      </main>
+      </div>
     </div>
   );
 }

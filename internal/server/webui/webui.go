@@ -50,6 +50,19 @@ func Handler(mountPath string) http.Handler {
 	})
 }
 
+func setSecurityHeaders(w http.ResponseWriter, isDocument bool) {
+	h := w.Header()
+	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("Referrer-Policy", "strict-origin-when-cross-origin")
+	h.Set("Cross-Origin-Resource-Policy", "same-origin")
+	if isDocument {
+		h.Set("X-Frame-Options", "DENY")
+		h.Set("Cross-Origin-Opener-Policy", "same-origin-allow-popups")
+		h.Set("Permissions-Policy", "camera=(), geolocation=(), microphone=()")
+		h.Set("Content-Security-Policy", "frame-ancestors 'none'; object-src 'none'; base-uri 'none'")
+	}
+}
+
 func serveIndex(root fs.FS, mountPath string, w http.ResponseWriter) {
 	raw, err := fs.ReadFile(root, "index.html")
 	if err != nil {
@@ -57,6 +70,7 @@ func serveIndex(root fs.FS, mountPath string, w http.ResponseWriter) {
 		return
 	}
 	html := strings.ReplaceAll(string(raw), `"/admin/`, `"`+mountPath+`/`)
+	setSecurityHeaders(w, true)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-cache")
 	_, _ = w.Write([]byte(html))
@@ -72,6 +86,7 @@ func serveWebFile(root fs.FS, name string, r *http.Request, w http.ResponseWrite
 	if contentType == "" {
 		contentType = "application/octet-stream"
 	}
+	setSecurityHeaders(w, false)
 	w.Header().Set("Content-Type", contentType)
 	if strings.HasPrefix(name, "assets/") {
 		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")

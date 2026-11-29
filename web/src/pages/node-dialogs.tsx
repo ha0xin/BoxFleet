@@ -96,6 +96,9 @@ export function EnrollNodeDialog({ request, onClose }: { request: AdminRequest; 
               label="Node name"
               placeholder="tokyo"
               autoFocus
+              autoCorrect="off"
+              autoCapitalize="none"
+              spellCheck={false}
               error={form.formState.errors.name?.message}
               {...form.register("name")}
             />
@@ -103,6 +106,9 @@ export function EnrollNodeDialog({ request, onClose }: { request: AdminRequest; 
               label="Public host"
               placeholder="203.0.113.10 (optional)"
               labelTooltip="Public IP or hostname clients connect to. Can be set later."
+              autoCorrect="off"
+              autoCapitalize="none"
+              spellCheck={false}
               {...form.register("public_host")}
             />
             <div className="mt-2 flex justify-end gap-2">
@@ -293,6 +299,9 @@ export function EditNodeDialog({
         <form className="flex flex-col gap-4" onSubmit={form.handleSubmit((values) => mutation.mutate(values))}>
           <Input
             label="Node name"
+            autoCorrect="off"
+            autoCapitalize="none"
+            spellCheck={false}
             error={form.formState.errors.name?.message}
             {...form.register("name")}
           />
@@ -305,12 +314,20 @@ export function EditNodeDialog({
             {fields.map((field, index) => (
               <div key={field.id} className="grid grid-cols-[minmax(0,2fr)_minmax(7rem,1fr)_auto_auto] items-center gap-2">
                 <Input
+                  aria-label={`Host ${index + 1}`}
                   placeholder="203.0.113.10 · example.com · 2606:4700::1"
+                  autoCorrect="off"
+                  autoCapitalize="none"
+                  spellCheck={false}
                   error={form.formState.errors.hosts?.[index]?.host?.message}
                   {...form.register(`hosts.${index}.host`)}
                 />
                 <Input
+                  aria-label={`Host ${index + 1} tag`}
                   placeholder={index === 0 ? "Tag (optional)" : "Tag"}
+                  autoCorrect="off"
+                  autoCapitalize="none"
+                  spellCheck={false}
                   error={form.formState.errors.hosts?.[index]?.tag?.message}
                   {...form.register(`hosts.${index}.tag`)}
                 />

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -21,7 +21,6 @@ import { Badge, Banner, Button, Dialog, DropdownMenu, Input, Loader, Select, Sur
 
 import { DEFAULT_PER_PAGE } from "@/admin/use-url-filters";
 import { useAdminMutation } from "@/admin/use-admin-mutation";
-import { MihomoCodeEditor } from "@/components/mihomo-code-editor";
 import { useAdminApi, type AdminRequest } from "@/admin/api";
 import { adminKeys, refreshIntervals } from "@/admin/query";
 import { useSubscription } from "@/admin/use-subscription";
@@ -109,7 +108,7 @@ export function MihomoProfilesPage() {
           </Button>
         }
       />
-      <main className="w-full grow bg-kumo-canvas">
+      <div className="w-full grow bg-kumo-canvas">
         <div className="mx-auto flex w-full min-w-0 flex-col gap-4 px-4 pb-8">
           <div className="border-b border-kumo-line">
             <Tabs
@@ -128,7 +127,7 @@ export function MihomoProfilesPage() {
             <TemplateInventory templates={templates} loading={templatesQuery.isLoading} error={templatesQuery.error} onOpen={setTemplateDialog} />
           )}
         </div>
-      </main>
+      </div>
 
       {subscriptionProfile ? (
         <SubscriptionLinkDialog request={request} profile={subscriptionProfile} onClose={() => setSubscriptionProfile(null)} />
@@ -140,8 +139,25 @@ export function MihomoProfilesPage() {
   );
 }
 
+const MihomoCodeEditor = lazy(() =>
+  import("@/components/mihomo-code-editor").then((module) => ({ default: module.MihomoCodeEditor }))
+);
+
+function EditorLoader() {
+  return (
+    <div className="flex h-[34rem] items-center justify-center rounded-lg border border-kumo-line">
+      <Loader size={20} />
+    </div>
+  );
+}
+
+const textCollator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+
 function compareValue(left: string | number, right: string | number, direction: SortDirection) {
-  return String(left).localeCompare(String(right), undefined, { numeric: true }) * (direction === "desc" ? -1 : 1);
+  const diff = typeof left === "number" && typeof right === "number"
+    ? left - right
+    : textCollator.compare(String(left), String(right));
+  return diff * (direction === "desc" ? -1 : 1);
 }
 
 function ConfigurationInventory({ profiles, loading, error, onEdit, onSubscription }: {
@@ -314,10 +330,12 @@ function InventoryTools({ searchInput, placeholder, ariaLabel, setSearchInput, s
   filter: string; setFilter: (value: string) => void; options: Array<{ value: string; label: string }>;
 }) {
   return <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-    <form className="flex min-w-0 flex-1 gap-2" onSubmit={(event) => { event.preventDefault(); submit(); }}>
-      <Input placeholder={placeholder} aria-label={ariaLabel} value={searchInput} onChange={(event) => setSearchInput(event.target.value)} className="min-w-0 flex-1" />
-      <Button type="submit" variant="secondary">Search</Button>
-    </form>
+    <search className="flex min-w-0 flex-1">
+      <form className="flex min-w-0 flex-1 gap-2" onSubmit={(event) => { event.preventDefault(); submit(); }}>
+        <Input type="search" autoCorrect="off" autoCapitalize="none" spellCheck={false} placeholder={placeholder} aria-label={ariaLabel} value={searchInput} onChange={(event) => setSearchInput(event.target.value)} className="min-w-0 flex-1" />
+        <Button type="submit" variant="secondary">Search</Button>
+      </form>
+    </search>
     <DropdownMenu><DropdownMenu.Trigger render={<Button variant="secondary" icon={FunnelIcon}>Filter</Button>} /><DropdownMenu.Content><DropdownMenu.Group><DropdownMenu.Label>Filter</DropdownMenu.Label><DropdownMenu.RadioGroup value={filter} onValueChange={setFilter}>{options.map((option) => <DropdownMenu.RadioItem key={option.value} value={option.value}>{option.label}<DropdownMenu.RadioItemIndicator /></DropdownMenu.RadioItem>)}</DropdownMenu.RadioGroup></DropdownMenu.Group></DropdownMenu.Content></DropdownMenu>
   </div>;
 }
@@ -384,11 +402,11 @@ function ConfigurationPageShell({ title, description, actions, children }: {
   return (
     <div className="flex min-h-full flex-col bg-kumo-canvas">
       <AppPageHeader title={title} description={description} actions={actions} />
-      <main className="w-full grow bg-kumo-canvas">
+      <div className="w-full grow bg-kumo-canvas">
         <div className="mx-auto flex w-full min-w-0 flex-col gap-4 px-4 pb-8">
           {children}
         </div>
-      </main>
+      </div>
     </div>
   );
 }
@@ -463,7 +481,7 @@ function SubscriptionQrCode({ value }: { value: string }) {
   return (
     <div className="size-56 overflow-hidden rounded-md">
       {dataUrl ? (
-        <img src={dataUrl} alt="Subscription link QR code" className="size-56" />
+        <img src={dataUrl} alt="Subscription link QR code" width={224} height={224} className="size-56" />
       ) : (
         <div className="flex size-full items-center justify-center"><Loader size={20} /></div>
       )}
@@ -477,7 +495,9 @@ function SubscriptionLinkDialog({ request, profile, onClose }: {
   onClose: () => void;
 }) {
   const [copied, setCopied] = useState(false);
+  const [copyStatus, setCopyStatus] = useState("");
   const [copyError, setCopyError] = useState("");
+  const lastCopyAnnouncementRef = useRef("");
   const [confirmation, setConfirmation] = useState<"rotate" | "revoke" | null>(null);
   const endpoint = `/api/admin/mihomo/profiles/${profile.id}/subscription`;
   const { query: subscriptionQuery, generate, rotate, revoke } = useSubscription<MihomoProfileSubscription>(
@@ -491,13 +511,23 @@ function SubscriptionLinkDialog({ request, profile, onClose }: {
   const confirmError = confirmation === "rotate" ? rotate.error : confirmation === "revoke" ? revoke.error : null;
   const confirmPending = rotate.isPending || revoke.isPending;
 
+  function announceCopy(message: string) {
+    const next = message === lastCopyAnnouncementRef.current ? `${message}\u00A0` : message;
+    lastCopyAnnouncementRef.current = next;
+    setCopyStatus(next);
+  }
+
   useEffect(() => {
     if (!copied) return;
-    const timer = window.setTimeout(() => setCopied(false), 2000);
+    const timer = window.setTimeout(() => {
+      setCopied(false);
+      setCopyStatus("");
+    }, 2000);
     return () => window.clearTimeout(timer);
   }, [copied]);
   useEffect(() => {
     setCopied(false);
+    setCopyStatus("");
   }, [subscription?.url]);
 
   return (
@@ -508,6 +538,7 @@ function SubscriptionLinkDialog({ request, profile, onClose }: {
           <Dialog.Description className="mb-4 text-kumo-subtle">{profile.name} · proxies from {profile.proxy_user_name}</Dialog.Description>
           {error ? <Banner variant="error" title={error instanceof Error ? error.message : "Request failed"} className="mb-4" /> : null}
           {copyError ? <Banner variant="error" title={copyError} className="mb-4" /> : null}
+          <span role="status" className="sr-only">{copyStatus}</span>
           {subscriptionQuery.isLoading ? (
             <div className="flex min-h-32 items-center justify-center"><Loader size={20} /></div>
           ) : subscription?.active ? (
@@ -516,8 +547,11 @@ function SubscriptionLinkDialog({ request, profile, onClose }: {
                 <div className="min-w-0 flex-1"><Input label="Mihomo subscription URL" readOnly value={subscription.url} className="w-full" /></div>
                 <Button variant="secondary" icon={CopyIcon} onClick={() => {
                   void copyText(subscription.url)
-                    .then(() => { setCopyError(""); setCopied(true); })
-                    .catch((copyFailure: unknown) => setCopyError(copyFailure instanceof Error ? copyFailure.message : "Unable to copy."));
+                    .then(() => { setCopyError(""); setCopied(true); announceCopy("Copied subscription URL"); })
+                    .catch((copyFailure: unknown) => {
+                      setCopyError(copyFailure instanceof Error ? copyFailure.message : "Unable to copy.");
+                      announceCopy("Copy failed");
+                    });
                 }}>{copied ? "Copied" : "Copy"}</Button>
               </div>
               <div className="flex flex-col items-center gap-2 rounded-lg border border-kumo-line bg-kumo-canvas p-4">
@@ -743,13 +777,15 @@ function PipelineEditor({ document, setDocument, templates }: {
               </div>
               <Badge variant="secondary">{selected.kind === "javascript" ? "JavaScript" : "YAML"}</Badge>
             </div>
-            <MihomoCodeEditor
-              key={`${selected.id}:${selected.kind}:${Boolean(selected.template_id)}`}
-              kind={selected.kind}
-              value={selected.content}
-              readOnly={Boolean(selected.template_id)}
-              onChange={selected.template_id ? undefined : (content) => update(selected.id, { content })}
-            />
+            <Suspense fallback={<EditorLoader />}>
+              <MihomoCodeEditor
+                key={`${selected.id}:${selected.kind}:${Boolean(selected.template_id)}`}
+                kind={selected.kind}
+                value={selected.content}
+                readOnly={Boolean(selected.template_id)}
+                onChange={selected.template_id ? undefined : (content) => update(selected.id, { content })}
+              />
+            </Suspense>
           </div>
         ) : (
           <div className="flex h-[34rem] items-center justify-center text-sm text-kumo-subtle">Select or add a processor.</div>
@@ -819,13 +855,15 @@ function RewriteTemplateDialog({ request, template, onClose }: {
             />
             <div className="sm:col-span-2"><Input label="Description" disabled={readOnly} {...form.register("description")} /></div>
           </div>
-          <MihomoCodeEditor
-            key={kind}
-            kind={kind}
-            value={content}
-            readOnly={readOnly}
-            onChange={readOnly ? undefined : (value) => form.setValue("content", value)}
-          />
+          <Suspense fallback={<EditorLoader />}>
+            <MihomoCodeEditor
+              key={kind}
+              kind={kind}
+              value={content}
+              readOnly={readOnly}
+              onChange={readOnly ? undefined : (value) => form.setValue("content", value)}
+            />
+          </Suspense>
           <div className="mt-2 flex justify-end gap-2">
             <Button type="button" variant={readOnly ? "secondary" : "ghost"} disabled={save.isPending} onClick={onClose}>{readOnly ? "Close" : "Cancel"}</Button>
             {!readOnly ? <Button type="submit" loading={save.isPending}>Save template</Button> : null}

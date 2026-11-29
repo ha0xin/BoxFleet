@@ -4,7 +4,7 @@ test("admin UI creates, grants, revokes, and deletes resources", async ({ page }
   await page.goto(".");
   await expect(page.getByRole("heading", { name: "Overview", exact: true })).toBeVisible();
 
-  await page.getByRole("button", { name: "Nodes", exact: true }).click();
+  await page.getByRole("link", { name: "Nodes", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Nodes", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Enroll", exact: true }).click();
   await page.getByLabel("Node name").fill("edge-ui");
@@ -14,14 +14,14 @@ test("admin UI creates, grants, revokes, and deletes resources", async ({ page }
   await page.getByRole("button", { name: "Done", exact: true }).click();
   await expectRowVisible(page, "edge-ui");
 
-  await page.getByRole("button", { name: "Users", exact: true }).click();
+  await page.getByRole("link", { name: "Users", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Users", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Create", exact: true }).click();
   await page.getByLabel("Name", { exact: true }).fill("alice-ui");
   await page.getByRole("button", { name: "Create user" }).click();
   await expectRowVisible(page, "alice-ui");
 
-  await page.getByRole("button", { name: "Proxies", exact: true }).click();
+  await page.getByRole("link", { name: "Proxies", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Proxies", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Create", exact: true }).click();
   await page.getByLabel("Name", { exact: true }).fill("vless-ui");
@@ -29,7 +29,7 @@ test("admin UI creates, grants, revokes, and deletes resources", async ({ page }
   await page.getByRole("button", { name: "Create proxy" }).click();
   await expectRowVisible(page, "vless-ui");
 
-  await page.getByRole("button", { name: "Users", exact: true }).click();
+  await page.getByRole("link", { name: "Users", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Users", exact: true })).toBeVisible();
   await openRowActions(page, "alice-ui");
   await page.getByRole("menuitem", { name: "Manage access" }).click();
@@ -97,7 +97,7 @@ test("admin UI creates, grants, revokes, and deletes resources", async ({ page }
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
 
-  await page.getByRole("button", { name: "Proxies", exact: true }).click();
+  await page.getByRole("link", { name: "Proxies", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Proxies", exact: true })).toBeVisible();
   await openRowActions(page, "vless-ui");
   await page.getByRole("menuitem", { name: "Delete" }).click();
@@ -107,7 +107,7 @@ test("admin UI creates, grants, revokes, and deletes resources", async ({ page }
   await selectDeletedFilter(page);
   await expectRowVisible(page, "vless-ui");
 
-  await page.getByRole("button", { name: "Users", exact: true }).click();
+  await page.getByRole("link", { name: "Users", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Users", exact: true })).toBeVisible();
   await openRowActions(page, "alice-ui");
   await page.getByRole("menuitem", { name: "Delete" }).click();
@@ -117,7 +117,7 @@ test("admin UI creates, grants, revokes, and deletes resources", async ({ page }
   await selectDeletedFilter(page);
   await expectRowVisible(page, "alice-ui");
 
-  await page.getByRole("button", { name: "Nodes", exact: true }).click();
+  await page.getByRole("link", { name: "Nodes", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Nodes", exact: true })).toBeVisible();
   await openRowActions(page, "edge-ui");
   await page.getByRole("menuitem", { name: "Delete" }).click();
@@ -130,12 +130,12 @@ test("admin UI creates, grants, revokes, and deletes resources", async ({ page }
 
 test("Mihomo configurations use tables, templates, and a two-column processor pipeline", async ({ page }) => {
   await page.goto(".");
-  await page.getByRole("button", { name: "Users", exact: true }).click();
+  await page.getByRole("link", { name: "Users", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Users", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Create", exact: true }).click();
   await page.getByLabel("Name", { exact: true }).fill("mihomo-ui");
   await page.getByRole("button", { name: "Create user" }).click();
-  await page.getByRole("button", { name: "Mihomo Profiles", exact: true }).click();
+  await page.getByRole("link", { name: "Mihomo Profiles", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Mihomo Profiles", exact: true })).toBeVisible();
   await expect(page.locator("header").getByRole("button", { name: "New configuration" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Configuration inventory" })).toBeVisible();

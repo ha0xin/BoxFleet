@@ -137,7 +137,7 @@ export function PathsPage() {
           </Button>
         }
       />
-      <main className="w-full grow bg-kumo-canvas">
+      <div className="w-full grow bg-kumo-canvas">
         <div className="mx-auto flex w-full min-w-0 flex-col gap-4 px-4 pb-8">
           <div className="border-b border-kumo-line">
             <Tabs
@@ -234,7 +234,7 @@ export function PathsPage() {
             <AdminPagination page={currentPage} setPage={setPage} perPage={perPage} setPerPage={setPerPage} total={paths.length} />
           </section> : <PathGroupsPanel request={request} paths={paths} />}
         </div>
-      </main>
+      </div>
       {createGroup ? <PathGroupEditor request={request} paths={paths} onClose={() => setCreateGroup(false)} /> : null}
       {editor ? <PathEditor request={request} state={editor} paths={paths} onClose={() => setEditor(null)} /> : null}
       {deleteTarget ? (
