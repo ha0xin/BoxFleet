@@ -50,29 +50,6 @@ type adminNetworkEventsResponse struct {
 	Offset int64               `json:"offset"`
 }
 
-type adminSystemLog struct {
-	Node       string `json:"node"`
-	Service    string `json:"service"`
-	Level      string `json:"level"`
-	Message    string `json:"message"`
-	ObservedAt string `json:"observed_at"`
-	IngestedAt string `json:"ingested_at"`
-}
-
-// adminSystemLogsResponse is a strict superset of the pre-pagination payload:
-// `note` stays so existing readers keep working, and the page envelope matches
-// adminNetworkEventsResponse.
-type adminSystemLogsResponse struct {
-	Logs []adminSystemLog `json:"logs"`
-	// Services is the unfiltered option list for the page's service filter; a
-	// single page can no longer enumerate it.
-	Services []string `json:"services"`
-	Total    int64    `json:"total"`
-	Limit    int64    `json:"limit"`
-	Offset   int64    `json:"offset"`
-	Note     string   `json:"note"`
-}
-
 func adminNetworkEventsHandler(store *db.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		start, ok := queryOptionalTime(w, r, "start")
@@ -134,35 +111,6 @@ func adminUserNetworkEventsHandler(store *db.DB) http.HandlerFunc {
 	}
 }
 
-func adminSystemLogsHandler(store *db.DB) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		page, err := store.ListSystemLogsPage(r.Context(), db.SystemLogFilter{
-			Start:     strings.TrimSpace(r.URL.Query().Get("start")),
-			End:       strings.TrimSpace(r.URL.Query().Get("end")),
-			NodeName:  strings.TrimSpace(r.URL.Query().Get("node")),
-			Service:   strings.TrimSpace(r.URL.Query().Get("service")),
-			Level:     strings.TrimSpace(r.URL.Query().Get("level")),
-			Search:    strings.TrimSpace(r.URL.Query().Get("search")),
-			Sort:      strings.TrimSpace(r.URL.Query().Get("sort")),
-			Direction: strings.TrimSpace(r.URL.Query().Get("direction")),
-			Limit:     queryLimit(r, 100),
-			Offset:    queryOffset(r),
-		})
-		if err != nil {
-			writeAdminError(w, err)
-			return
-		}
-		writeJSON(w, adminSystemLogsResponse{
-			Logs:     adminSystemLogs(page.Logs),
-			Services: page.Services,
-			Total:    page.Total,
-			Limit:    page.Limit,
-			Offset:   page.Offset,
-			Note:     "",
-		})
-	}
-}
-
 func adminNetworkEventDetails(events []db.LogEventDetail) []adminNetworkEvent {
 	out := make([]adminNetworkEvent, 0, len(events))
 	for _, event := range events {
@@ -198,21 +146,6 @@ func adminNetworkEventDetails(events []db.LogEventDetail) []adminNetworkEvent {
 			WindowStart:       event.WindowStart,
 			WindowEnd:         event.WindowEnd,
 			CreatedAt:         event.CreatedAt,
-		})
-	}
-	return out
-}
-
-func adminSystemLogs(logs []db.SystemLog) []adminSystemLog {
-	out := make([]adminSystemLog, 0, len(logs))
-	for _, log := range logs {
-		out = append(out, adminSystemLog{
-			Node:       log.NodeName,
-			Service:    log.Service,
-			Level:      log.Level,
-			Message:    log.RawMessage,
-			ObservedAt: log.ObservedAt,
-			IngestedAt: log.IngestedAt,
 		})
 	}
 	return out

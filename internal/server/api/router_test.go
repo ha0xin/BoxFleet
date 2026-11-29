@@ -406,49 +406,6 @@ func TestAdminNetworkEventsPaginationAndFilters(t *testing.T) {
 	}
 }
 
-func TestAdminSettingsEndpoint(t *testing.T) {
-	store := openAPITestDB(t)
-	router := NewRouter(Options{DB: store, AdminToken: "secret"})
-
-	req := adminJSONRequest(t, http.MethodGet, "/api/admin/settings", nil)
-	rec := httptest.NewRecorder()
-	router.ServeHTTP(rec, req)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("get settings status = %d, body = %s", rec.Code, rec.Body.String())
-	}
-	var settings adminSettings
-	if err := json.NewDecoder(rec.Body).Decode(&settings); err != nil {
-		t.Fatal(err)
-	}
-	if settings.NetworkEventRetentionDays != db.DefaultNetworkEventRetentionDays {
-		t.Fatalf("settings = %#v", settings)
-	}
-
-	req = adminJSONRequest(t, http.MethodPatch, "/api/admin/settings", map[string]any{
-		"network_event_retention_days": 30,
-	})
-	rec = httptest.NewRecorder()
-	router.ServeHTTP(rec, req)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("patch settings status = %d, body = %s", rec.Code, rec.Body.String())
-	}
-	if err := json.NewDecoder(rec.Body).Decode(&settings); err != nil {
-		t.Fatal(err)
-	}
-	if settings.NetworkEventRetentionDays != 30 {
-		t.Fatalf("settings after patch = %#v", settings)
-	}
-
-	req = adminJSONRequest(t, http.MethodPatch, "/api/admin/settings", map[string]any{
-		"network_event_retention_days": 0,
-	})
-	rec = httptest.NewRecorder()
-	router.ServeHTTP(rec, req)
-	if rec.Code != http.StatusUnprocessableEntity {
-		t.Fatalf("invalid settings status = %d, body = %s", rec.Code, rec.Body.String())
-	}
-}
-
 func TestAdminEndpointsRequireToken(t *testing.T) {
 	store := openAPITestDB(t)
 	seedAPITestNode(t, context.Background(), store)
@@ -1442,26 +1399,13 @@ func TestNodeSystemLogsEndpointDiscardsReports(t *testing.T) {
 	}
 	router := NewRouter(Options{DB: store, AdminToken: "secret"})
 
-	postNodeJSON(t, router, issued.Token, "/api/node/system-logs", db.SystemLogReport{
-		Entries: []db.SystemLogInput{{
-			Service:    "boxfleet-agent.service",
-			Level:      "info",
-			RawMessage: "agent started",
-			ObservedAt: "2026-05-16T00:00:00Z",
-			Cursor:     "cursor-system-1",
+	postNodeJSON(t, router, issued.Token, "/api/node/system-logs", map[string]any{
+		"entries": []map[string]any{{
+			"service":     "boxfleet-agent.service",
+			"level":       "info",
+			"raw_message": "agent started",
 		}},
 	})
-
-	req := httptest.NewRequest(http.MethodGet, "/api/admin/system-logs", nil)
-	req.Header.Set("Authorization", "Bearer secret")
-	rec := httptest.NewRecorder()
-	router.ServeHTTP(rec, req)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
-	}
-	if strings.Contains(rec.Body.String(), `"agent started"`) {
-		t.Fatalf("disabled system-log persistence stored the report: %s", rec.Body.String())
-	}
 }
 
 func TestAdminUIRouteServesEmbeddedIndex(t *testing.T) {

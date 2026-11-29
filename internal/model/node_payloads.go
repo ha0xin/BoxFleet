@@ -115,16 +115,3 @@ type TrafficDelta struct {
 	CounterEpoch  int64  `json:"counter_epoch"`
 	ObservedAt    string `json:"observed_at"`
 }
-
-type SystemLogReport struct {
-	NodeName string           `json:"node_name"`
-	Entries  []SystemLogInput `json:"entries"`
-}
-
-type SystemLogInput struct {
-	Service    string `json:"service"`
-	Level      string `json:"level"`
-	RawMessage string `json:"raw_message"`
-	ObservedAt string `json:"observed_at"`
-	Cursor     string `json:"cursor"`
-}

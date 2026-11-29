@@ -16,12 +16,10 @@ import (
 )
 
 type adminOverview struct {
-	Nodes         []adminNode        `json:"nodes"`
-	Users         []adminUser        `json:"users"`
-	Traffic       []adminUserTraffic `json:"traffic"`
-	SystemLogs    []adminSystemLog   `json:"system_logs"`
-	SystemLogNote string             `json:"system_log_note"`
-	Release       adminRelease       `json:"release"`
+	Nodes   []adminNode        `json:"nodes"`
+	Users   []adminUser        `json:"users"`
+	Traffic []adminUserTraffic `json:"traffic"`
+	Release adminRelease       `json:"release"`
 }
 
 type adminRelease struct {
@@ -32,14 +30,6 @@ type adminRelease struct {
 	SingBoxVersion  string `json:"sing_box_version"`
 	UpdatesEnabled  bool   `json:"updates_enabled"`
 	UpdateError     string `json:"update_error,omitempty"`
-}
-
-type adminSettings struct {
-	NetworkEventRetentionDays int64 `json:"network_event_retention_days"`
-}
-
-type adminSettingsPayload struct {
-	NetworkEventRetentionDays *int64 `json:"network_event_retention_days"`
 }
 
 func adminAuthMiddleware(token string, allowInsecure bool) func(http.Handler) http.Handler {
@@ -82,17 +72,10 @@ func adminOverviewHandler(store *db.DB, options Options) http.HandlerFunc {
 			writeAdminError(w, err)
 			return
 		}
-		systemLogs, err := store.ListRecentSystemLogs(r.Context(), "", 10)
-		if err != nil {
-			writeAdminError(w, err)
-			return
-		}
 		writeJSON(w, adminOverview{
-			Nodes:         nodes,
-			Users:         users,
-			Traffic:       traffic,
-			SystemLogs:    adminSystemLogs(systemLogs),
-			SystemLogNote: "",
+			Nodes:   nodes,
+			Users:   users,
+			Traffic: traffic,
 			Release: adminRelease{
 				Repo:            releaseRepo(options),
 				BoxFleetVersion: releaseVersion(options),
@@ -158,45 +141,6 @@ func requestBaseURL(r *http.Request) string {
 		host = r.Host
 	}
 	return proto + "://" + host
-}
-
-func adminSettingsHandler(store *db.DB) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		settings, err := store.AdminSettings(r.Context())
-		if err != nil {
-			writeAdminError(w, err)
-			return
-		}
-		writeJSON(w, adminSettingsFromDB(settings))
-	}
-}
-
-func adminUpdateSettingsHandler(store *db.DB) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		var payload adminSettingsPayload
-		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
-			http.Error(w, "invalid json", http.StatusBadRequest)
-			return
-		}
-		if payload.NetworkEventRetentionDays != nil {
-			if err := store.SetNetworkEventRetentionDays(r.Context(), *payload.NetworkEventRetentionDays); err != nil {
-				writeAdminError(w, err)
-				return
-			}
-		}
-		settings, err := store.AdminSettings(r.Context())
-		if err != nil {
-			writeAdminError(w, err)
-			return
-		}
-		writeJSON(w, adminSettingsFromDB(settings))
-	}
-}
-
-func adminSettingsFromDB(settings db.AdminSettings) adminSettings {
-	return adminSettings{
-		NetworkEventRetentionDays: settings.NetworkEventRetentionDays,
-	}
 }
 
 func adminDeletionImpactHandler(store *db.DB) http.HandlerFunc {

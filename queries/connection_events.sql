@@ -239,14 +239,6 @@ ORDER BY e.bucket_start DESC, e.id DESC
 LIMIT sqlc.arg(limit)
 OFFSET sqlc.arg(offset);
 
--- name: CountConnectionEvents :one
-SELECT COUNT(*)
-FROM connection_events e
-WHERE (sqlc.arg(node_id) = '' OR e.node_id = sqlc.arg(node_id))
-  AND (sqlc.arg(proxy_user_id) = '' OR e.proxy_user_id = sqlc.arg(proxy_user_id))
-  AND (sqlc.arg(start_time) = '' OR e.bucket_start >= sqlc.arg(start_time))
-  AND (sqlc.arg(end_time) = '' OR e.bucket_start <= sqlc.arg(end_time));
-
 -- The one read that log_events structurally cannot answer: bytes per
 -- destination host. Unattributed rows participate, so the totals are complete
 -- even where `user` was absent on the wire.
@@ -266,26 +258,7 @@ GROUP BY e.target_host
 ORDER BY total_bytes DESC, e.target_host
 LIMIT sqlc.arg(limit);
 
--- name: SumConnectionBytesByUser :many
-SELECT
-  COALESCE(u.name, '') AS user_name,
-  CAST(SUM(e.uplink_bytes) AS INTEGER) AS uplink_bytes,
-  CAST(SUM(e.downlink_bytes) AS INTEGER) AS downlink_bytes,
-  CAST(SUM(e.uplink_bytes + e.downlink_bytes) AS INTEGER) AS total_bytes,
-  CAST(SUM(e.connections_opened) AS INTEGER) AS connections_opened
-FROM connection_events e
-LEFT JOIN proxy_users u ON u.id = e.proxy_user_id
-WHERE e.bucket_start >= sqlc.arg(start_time)
-  AND e.bucket_start <= sqlc.arg(end_time)
-  AND (sqlc.arg(node_id) = '' OR e.node_id = sqlc.arg(node_id))
-GROUP BY e.proxy_user_id
-ORDER BY total_bytes DESC, user_name
-LIMIT sqlc.arg(limit);
-
--- Retention is piggy-backed on ingest exactly like DeleteLogEventsBefore;
--- there is no scheduler in this server. bucket_start leads
--- idx_connection_events_bucket_host_bytes, so the delete is a bounded range
--- scan rather than a full table scan.
+-- Retention is piggy-backed on ingest; there is no scheduler in this server.
 -- name: DeleteConnectionEventsBefore :exec
 DELETE FROM connection_events
 WHERE (connection_id = '' AND bucket_start < sqlc.arg(before_time))

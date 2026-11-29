@@ -31,15 +31,6 @@ DELETE FROM path_group_members WHERE group_id=sqlc.arg(group_id);
 -- name: AddPathGroupMember :exec
 INSERT INTO path_group_members (group_id,path_id,sort_order) VALUES (sqlc.arg(group_id),sqlc.arg(path_id),sqlc.arg(sort_order));
 
--- name: ListPathGroupGrants :many
-SELECT * FROM user_path_group_grants ORDER BY proxy_user_id,group_id;
-
--- name: GrantUserPathGroup :exec
-INSERT INTO user_path_group_grants (proxy_user_id,group_id) VALUES (sqlc.arg(proxy_user_id),sqlc.arg(group_id)) ON CONFLICT DO NOTHING;
-
--- name: RevokeUserPathGroup :exec
-DELETE FROM user_path_group_grants WHERE proxy_user_id=sqlc.arg(proxy_user_id) AND group_id=sqlc.arg(group_id);
-
 -- name: SetDirectPathGrant :exec
 INSERT INTO direct_path_grants (proxy_user_id,path_id,enabled) VALUES (sqlc.arg(proxy_user_id),sqlc.arg(path_id),1)
 ON CONFLICT (proxy_user_id,path_id) DO UPDATE SET enabled=1;

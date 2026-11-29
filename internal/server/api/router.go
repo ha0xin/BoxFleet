@@ -151,12 +151,9 @@ func NewRouter(options Options) http.Handler {
 		r.Patch("/mihomo/rewrite-templates/{template}", adminUpdateMihomoRewriteTemplateHandler(options.DB))
 		r.Get("/users/{user}/traffic", adminUserTrafficHandler(options.DB))
 		r.Get("/traffic/users", adminTrafficUsersHandler(options.DB))
-		r.Get("/settings", adminSettingsHandler(options.DB))
-		r.Patch("/settings", adminUpdateSettingsHandler(options.DB))
 		r.Get("/network-events", adminNetworkEventsHandler(options.DB))
 		r.Get("/nodes/{node}/network-events", adminNodeNetworkEventsHandler(options.DB))
 		r.Get("/users/{user}/network-events", adminUserNetworkEventsHandler(options.DB))
-		r.Get("/system-logs", adminSystemLogsHandler(options.DB))
 		r.Post("/nodes/{node}/config/publish", adminPublishConfigHandler(options.DB))
 		registerTelemetryRoutes(r, options.DB)
 	})
@@ -328,13 +325,12 @@ func nodeSystemLogsHandler(store *db.DB) http.HandlerFunc {
 		if !ok {
 			return
 		}
-		var report db.SystemLogReport
-		if !decodeNodeReport(w, r, maxNodeBulkReportBytes, &report) {
+		var payload json.RawMessage
+		if !decodeNodeReport(w, r, maxNodeBulkReportBytes, &payload) {
 			return
 		}
-		// System-log persistence is intentionally disabled. Keep accepting and
-		// decoding authenticated reports so existing agents advance their journal
-		// cursors instead of retrying an ever-growing backlog.
+		// Keep accepting authenticated reports as a no-op so un-upgraded agents
+		// advance their cursors instead of retrying.
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		_, _ = fmt.Fprintln(w, "ok")
 	}

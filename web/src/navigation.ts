@@ -1,7 +1,6 @@
 import {
   BroadcastIcon,
   BracketsCurlyIcon,
-  FileTextIcon,
   FlowArrowIcon,
   GaugeIcon,
   GearSixIcon,
@@ -25,7 +24,6 @@ export const pages: NavItem[] = [
   { id: "mihomo-profiles", label: "Mihomo Profiles", icon: BracketsCurlyIcon, path: "/mihomo-profiles" },
   { id: "traffic", label: "Traffic", icon: GaugeIcon, path: "/traffic" },
   { id: "network-events", label: "Network Events", icon: BroadcastIcon, path: "/network-events" },
-  { id: "system-logs", label: "System Logs", icon: FileTextIcon, path: "/system-logs" },
   { id: "settings", label: "Settings", icon: GearSixIcon, path: "/settings" }
 ];
 
@@ -37,7 +35,7 @@ export const navGroups: Array<{ label?: string; items: NavItem[] }> = [
   { items: [byId("overview")] },
   { label: "Operate", items: [byId("nodes"), byId("proxies"), byId("paths")] },
   { label: "Manage", items: [byId("users"), byId("mihomo-profiles"), byId("traffic")] },
-  { label: "Observe", items: [byId("network-events"), byId("system-logs")] }
+  { label: "Observe", items: [byId("network-events")] }
 ];
 
 export const settingsNav = byId("settings");

@@ -9,7 +9,6 @@ import {
   ChartLineUpIcon,
   GaugeIcon,
   HardDrivesIcon,
-  ListChecksIcon,
   PlusIcon,
   ShieldCheckIcon,
   UsersIcon
@@ -27,7 +26,6 @@ import type {
   AdminUser,
   NetworkEventSeriesResponse,
   Overview,
-  SystemLog,
   TrafficRow,
   TrafficSeriesResponse
 } from "../types";
@@ -65,11 +63,6 @@ const USER_STATUS_LABELS: Record<string, string> = {
 function userStatusLabel(status: string): string {
   if (USER_STATUS_LABELS[status]) return USER_STATUS_LABELS[status];
   return status ? status.charAt(0).toUpperCase() + status.slice(1) : "Unknown";
-}
-
-// The server returns at most 10 recent system logs, so counts saturate there.
-function formatLogCount(count: number): string {
-  return count >= 10 ? "10+" : formatCompactNumber(count);
 }
 
 function useSpaNavigate() {
@@ -423,10 +416,8 @@ function buildTrafficItems(trafficUsers: TrafficByUser[]): ListWidgetItem[] {
 }
 
 function buildSystemItems(overview: Overview | null): ListWidgetItem[] {
-  const logs = overview?.system_logs ?? [];
   const release = overview?.release;
-  const note = overview?.system_log_note;
-  const items: ListWidgetItem[] = [
+  return [
     {
       label: "BoxFleet server",
       href: "/settings",
@@ -438,34 +429,8 @@ function buildSystemItems(overview: Overview | null): ListWidgetItem[] {
       href: "/settings",
       value: release?.sing_box_version ?? "—",
       icon: ArrowsClockwiseIcon
-    },
-    {
-      label: "System logs",
-      href: "/system-logs",
-      value: formatLogCount(logs.length),
-      detail: note || undefined,
-      icon: ListChecksIcon
     }
   ];
-  return items;
-}
-
-function latestLogTone(log: SystemLog): Tone {
-  const level = (log.level || "").toLowerCase();
-  if (level.includes("error") || level.includes("fatal")) return "danger";
-  if (level.includes("warn")) return "warning";
-  return "subtle";
-}
-
-function buildLogItems(logs: SystemLog[]): ListWidgetItem[] {
-  return logs.slice(0, 4).map((log) => ({
-    label: log.message,
-    href: "/system-logs",
-    value: log.level || "—",
-    detail: `${log.node} · ${log.service}`,
-    icon: ListChecksIcon,
-    valueTone: latestLogTone(log)
-  }));
 }
 
 function NextStepsWidget() {
@@ -506,7 +471,6 @@ export function OverviewPage({ overview }: { overview: Overview | null }) {
   const nodes = overview?.nodes ?? [];
   const users = overview?.users ?? [];
   const trafficRows = overview?.traffic ?? [];
-  const logs = overview?.system_logs ?? [];
 
   const activeNodes = nodes.filter(isNodeOnline).length;
   const activeUsers = users.filter((u) => u.status === "active").length;
@@ -551,12 +515,6 @@ export function OverviewPage({ overview }: { overview: Overview | null }) {
                         value: formatCompactNumber(attentionNodes),
                         detail: `${driftingNodes} config drift`,
                         href: "/nodes"
-                      },
-                      {
-                        label: "System warnings",
-                        value: formatCompactNumber(logs.filter((log) => latestLogTone(log) !== "subtle").length),
-                        detail: `${formatLogCount(logs.length)} log events`,
-                        href: "/system-logs"
                       }
                     ]}
                   />
@@ -637,16 +595,6 @@ export function OverviewPage({ overview }: { overview: Overview | null }) {
                 icon={HardDrivesIcon}
                 href="/settings"
                 items={buildSystemItems(overview)}
-              />
-            </OverviewGridItem>
-            <OverviewGridItem wide>
-              <SimpleListWidget
-                title="System logs"
-                count={logs.length}
-                icon={ListChecksIcon}
-                href="/system-logs"
-                emptyTitle="No recent log events"
-                items={buildLogItems(logs)}
               />
             </OverviewGridItem>
             <OverviewGridItem>

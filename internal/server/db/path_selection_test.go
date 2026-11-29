@@ -50,7 +50,12 @@ func TestPathShortcutMigrationPreservesLegacyEffectiveSelection(t *testing.T) {
 	}
 	u, p, _ := groupFixture(t, d)
 	g := saveGroup(t, d, "legacy", p[0], p[1])
-	applyGroup(t, d, PathGroupChange{Operation: "grant", GroupID: g.ID, UserID: u.ID})
+	if _, err := d.sql.ExecContext(ctx, `INSERT INTO user_path_group_grants (proxy_user_id, group_id) VALUES (?, ?)`, u.ID, g.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.reconcilePathGrants(ctx, u.ID); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := d.GrantPathToUser(ctx, u.ID, p[2].ID); err != nil {
 		t.Fatal(err)
 	}
@@ -84,8 +89,8 @@ func TestPathShortcutMigrationPreservesLegacyEffectiveSelection(t *testing.T) {
 	}
 	applyGroup(t, d, PathGroupChange{Operation: "delete", GroupID: g.ID, Revision: g.Revision})
 	assertGroupPaths(t, d, u.ID, p[0], p[1], p[2])
-	groups, err := d.q.ListPathGroupGrants(ctx)
-	if err != nil || len(groups) != 0 {
-		t.Fatalf("group sources remain: %+v %v", groups, err)
+	var remaining int
+	if err := d.sql.QueryRowContext(ctx, `SELECT COUNT(*) FROM user_path_group_grants`).Scan(&remaining); err != nil || remaining != 0 {
+		t.Fatalf("group sources remain: %d %v", remaining, err)
 	}
 }

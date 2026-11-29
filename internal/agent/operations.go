@@ -248,9 +248,6 @@ func (a *Agent) executeNodeOperation(ctx context.Context, state *OperationState,
 		}); err != nil {
 			return nil, err
 		}
-		if err := a.ReportSystemLogs(ctx); err != nil {
-			return nil, err
-		}
 		return map[string]any{"collected": true}, operationBoundary(ctx, cancelRequested)
 	case "diagnostics.collect":
 		if err := a.reportOperationEventWithRetry(ctx, state, model.NodeOperationEventReport{

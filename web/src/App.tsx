@@ -20,7 +20,6 @@ const loadOverviewPage = () => import("./pages/overview");
 const loadProxiesPage = () => import("./pages/proxies");
 const loadPathsPage = () => import("./pages/paths");
 const loadSettingsPage = () => import("./pages/settings");
-const loadSystemLogsPage = () => import("./pages/system-logs");
 const loadTrafficPage = () => import("./pages/traffic");
 const loadUsersPage = () => import("./pages/users");
 
@@ -33,7 +32,6 @@ const routePreloaders: Partial<Record<string, () => Promise<unknown>>> = {
   "/mihomo-profiles": loadMihomoProfilesPage,
   "/traffic": loadTrafficPage,
   "/network-events": loadNetworkEventsPage,
-  "/system-logs": loadSystemLogsPage,
   "/settings": loadSettingsPage
 };
 
@@ -51,9 +49,6 @@ const OverviewPage = lazy(() => loadOverviewPage().then((module) => ({ default: 
 const ProxiesPage = lazy(() => loadProxiesPage().then((module) => ({ default: module.ProxiesPage })));
 const PathsPage = lazy(() => loadPathsPage().then((module) => ({ default: module.PathsPage })));
 const SettingsPage = lazy(() => loadSettingsPage().then((module) => ({ default: module.SettingsPage })));
-const SystemLogsPage = lazy(() =>
-  loadSystemLogsPage().then((module) => ({ default: module.SystemLogsPage }))
-);
 const TrafficPage = lazy(() => loadTrafficPage().then((module) => ({ default: module.TrafficPage })));
 const UsersPage = lazy(() => loadUsersPage().then((module) => ({ default: module.UsersPage })));
 
@@ -189,7 +184,6 @@ function AdminApp({
                 <Route path="/mihomo-profiles/:profile/edit" element={<MihomoConfigurationPage />} />
                 <Route path="/traffic" element={<TrafficPage />} />
                 <Route path="/network-events" element={<NetworkEventsPage />} />
-                <Route path="/system-logs" element={<SystemLogsPage />} />
                 <Route
                   path="/settings"
                   element={

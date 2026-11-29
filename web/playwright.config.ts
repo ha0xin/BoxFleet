@@ -71,7 +71,7 @@ export default defineConfig({
       timeout: 90_000
     },
     {
-      command: `npm run dev:api -- --port ${webPort} --strictPort`,
+      command: `npm run dev -- --port ${webPort} --strictPort`,
       url: `http://127.0.0.1:${webPort}/admin/`,
       cwd: path.resolve("."),
       reuseExistingServer: false,
