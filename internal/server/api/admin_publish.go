@@ -82,12 +82,7 @@ func adminPublishChangedConfigsHandler(store *db.DB) http.HandlerFunc {
 		}
 		results := make([]adminConfigPublishResult, 0, len(changes))
 		for _, change := range changes {
-			raw, err := render.RenderNodeConfig(r.Context(), store, change.Node)
-			if err != nil {
-				writeAdminError(w, err)
-				return
-			}
-			published, err := store.PublishConfig(r.Context(), change.Node, raw)
+			published, err := store.PublishConfig(r.Context(), change.Node, []byte(change.RenderedConfig))
 			if err != nil {
 				writeAdminError(w, err)
 				return

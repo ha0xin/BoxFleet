@@ -108,3 +108,11 @@ FROM traffic_usage_totals d
 JOIN proxy_users u ON u.id = d.proxy_user_id
 WHERE u.deleted_at IS NULL
 ORDER BY u.name, d.direction;
+
+-- name: DeleteTrafficUsageDeltasBefore :exec
+DELETE FROM traffic_usage_deltas
+WHERE observed_at < sqlc.arg(cutoff);
+
+-- name: DeleteTrafficReportsBefore :exec
+DELETE FROM traffic_reports
+WHERE reported_at < sqlc.arg(cutoff);

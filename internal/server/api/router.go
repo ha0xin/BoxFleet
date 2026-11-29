@@ -7,9 +7,11 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
+	"github.com/rs/zerolog"
 
 	"github.com/haoxin/boxfleet/internal/model"
 	"github.com/haoxin/boxfleet/internal/server/db"
@@ -36,6 +38,7 @@ const (
 )
 
 type Options struct {
+	Logger             *zerolog.Logger
 	ClientIPSource     string
 	TrustedProxyCIDRs  []string
 	MaintenanceContext context.Context
@@ -53,7 +56,11 @@ type Options struct {
 
 func NewRouter(options Options) http.Handler {
 	router := chi.NewRouter()
+	adminPrefix := adminRoutePrefix(options.AdminPathToken)
 	router.Use(middleware.Recoverer)
+	if options.Logger != nil {
+		router.Use(requestLogMiddleware(options.Logger, adminPrefix))
+	}
 	router.Use(middleware.Compress(5))
 	operationNotifier := newNodeOperationNotifier()
 	updateCatalog := newUpdateCatalog(options)
@@ -78,7 +85,6 @@ func NewRouter(options Options) http.Handler {
 	router.Post("/api/node/operations/claim", nodeOperationClaimHandler(options.DB, operationNotifier))
 	router.Post("/api/node/operations/{operation}/lease", nodeOperationLeaseHandler(options.DB))
 	router.Post("/api/node/operations/{operation}/events", nodeOperationEventHandler(options.DB, updateCampaigns))
-	adminPrefix := adminRoutePrefix(options.AdminPathToken)
 	router.Route(adminPrefix+"/api/admin", func(r chi.Router) {
 		r.Use(adminSecurityHeadersMiddleware)
 		r.Use(adminAuthMiddleware(options.AdminToken, options.AllowInsecureAdmin))
@@ -165,6 +171,48 @@ func NewRouter(options Options) http.Handler {
 	router.Handle(adminMount, webui.Handler(adminMount))
 	router.Handle(adminMount+"/*", webui.Handler(adminMount))
 	return router
+}
+
+const slowRequestThreshold = 500 * time.Millisecond
+
+func requestLogMiddleware(logger *zerolog.Logger, adminPrefix string) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			start := time.Now()
+			ww := middleware.NewWrapResponseWriter(w, r.ProtoMajor)
+			next.ServeHTTP(ww, r)
+			status := ww.Status()
+			if status == 0 {
+				status = http.StatusOK
+			}
+			duration := time.Since(start)
+			route := ""
+			if rctx := chi.RouteContext(r.Context()); rctx != nil {
+				route = rctx.RoutePattern()
+			}
+			if adminPrefix != "" {
+				route = strings.TrimPrefix(route, adminPrefix)
+			}
+			isLongPoll := route == "/api/node/operations/claim"
+			if status < 400 && (isLongPoll || duration < slowRequestThreshold) {
+				return
+			}
+			if route == "" {
+				route = "(unmatched)"
+			}
+			event := logger.Warn()
+			if status >= 500 {
+				event = logger.Error()
+			}
+			event.
+				Str("method", r.Method).
+				Str("route", route).
+				Int("status", status).
+				Int("bytes", ww.BytesWritten()).
+				Int64("duration_ms", duration.Milliseconds()).
+				Msg("http request")
+		})
+	}
 }
 
 func adminRoutePrefix(pathToken string) string {

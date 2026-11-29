@@ -30,7 +30,7 @@ const (
 	// cannot express one retention the schema accepts and the other rejects.
 	SettingConnectionEventRetentionDays = "connection_event_retention_days"
 	DefaultConnectionEventRetentionDays = int64(14)
-	MaxConnectionEventRetentionDays     = MaxNetworkEventRetentionDays
+	MaxConnectionEventRetentionDays     = MaxRetentionDays
 )
 
 const (

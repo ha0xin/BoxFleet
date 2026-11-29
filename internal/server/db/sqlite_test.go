@@ -40,7 +40,7 @@ func TestWithTxSurvivesConcurrentCommitBetweenReadAndWrite(t *testing.T) {
 	contended := make(chan error, 1)
 	go func() {
 		<-contend
-		contended <- store.SetNetworkEventRetentionDays(ctx, 30)
+		contended <- store.SetConnectionEventRetentionDays(ctx, 30)
 	}()
 
 	err := store.withTx(ctx, func(q *sqlcstore.Queries) error {

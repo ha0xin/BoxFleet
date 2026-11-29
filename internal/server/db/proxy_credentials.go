@@ -455,6 +455,31 @@ func (db *DB) GetProxyCredentialByIDs(ctx context.Context, userID, proxyID strin
 	return credential, nil
 }
 
+// ListAuthorizedProxyCredentialsByUserID loads every credential row for a user
+// and derives Enabled from the current authorization graph rather than stored
+// projection flags, avoiding per-path N+1 lookups during subscription render.
+func (db *DB) ListAuthorizedProxyCredentialsByUserID(ctx context.Context, userID string) (map[string]ProxyCredential, error) {
+	userID = strings.TrimSpace(userID)
+	rows, err := db.q.ListProxyAccessesByUserID(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	required, err := db.requiredProxyIDs(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]ProxyCredential, len(rows))
+	for _, row := range rows {
+		credential := proxyCredentialFromDetail(row)
+		credential.Enabled = required[credential.ProxyID]
+		if credential.Enabled {
+			credential.DeletedAt = sql.NullString{}
+		}
+		out[credential.ProxyID] = credential
+	}
+	return out, nil
+}
+
 func (db *DB) setProxyCredentialEnabledByIDs(ctx context.Context, userID, proxyID string, enabled bool) error {
 	affected, err := db.q.SetProxyAccessEnabled(ctx, store.SetProxyAccessEnabledParams{
 		Enabled:     boolToInt64(enabled),
