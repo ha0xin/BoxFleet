@@ -106,6 +106,9 @@ func (db *DB) Close() error {
 	if db == nil || db.sql == nil {
 		return nil
 	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	_, _ = db.sql.ExecContext(ctx, "PRAGMA optimize")
+	cancel()
 	return db.sql.Close()
 }
 
@@ -115,6 +118,8 @@ func (db *DB) configure(ctx context.Context) error {
 		"PRAGMA journal_mode = WAL",
 		"PRAGMA synchronous = NORMAL",
 		"PRAGMA busy_timeout = 5000",
+		"PRAGMA cache_size = -16000",
+		"PRAGMA temp_store = MEMORY",
 	}
 	for _, pragma := range pragmas {
 		if _, err := db.sql.ExecContext(ctx, pragma); err != nil {

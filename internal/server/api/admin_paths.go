@@ -66,19 +66,66 @@ type adminPathAccess struct {
 
 func adminPathsHandler(store *db.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		paths, err := store.ListPathsForAdmin(r.Context())
+		ctx := r.Context()
+		paths, err := store.ListPathsForAdmin(ctx)
 		if err != nil {
 			writeAdminError(w, err)
 			return
 		}
+		if len(paths) == 0 {
+			writeJSON(w, []adminPath{})
+			return
+		}
+		endpoints, err := store.ListEndpoints(ctx)
+		if err != nil {
+			writeAdminError(w, err)
+			return
+		}
+		proxies, err := store.ListProxies(ctx, "")
+		if err != nil {
+			writeAdminError(w, err)
+			return
+		}
+		nodes, err := store.ListNodes(ctx)
+		if err != nil {
+			writeAdminError(w, err)
+			return
+		}
+		endpointByID := make(map[string]db.Endpoint, len(endpoints))
+		for _, ep := range endpoints {
+			endpointByID[ep.ID] = ep
+		}
+		proxyByID := make(map[string]db.Proxy, len(proxies))
+		for _, proxy := range proxies {
+			proxyByID[proxy.ID] = proxy
+		}
+		nodeByID := make(map[string]db.Node, len(nodes))
+		for _, node := range nodes {
+			nodeByID[node.ID] = node
+		}
 		out := make([]adminPath, 0, len(paths))
 		for _, path := range paths {
-			item, err := adminPathFromDB(r.Context(), store, path)
+			endpoint, ok := endpointByID[path.EndpointID]
+			if !ok {
+				writeAdminError(w, fmt.Errorf("endpoint %q not found", path.EndpointID))
+				return
+			}
+			proxy, ok := proxyByID[endpoint.ProxyID]
+			if !ok {
+				writeAdminError(w, fmt.Errorf("proxy %q not found", endpoint.ProxyID))
+				return
+			}
+			node, ok := nodeByID[proxy.NodeID]
+			if !ok {
+				writeAdminError(w, fmt.Errorf("node %q not found", proxy.NodeName))
+				return
+			}
+			host, err := resolveSelectedHost(node, endpoint.HostID, proxy.Name)
 			if err != nil {
 				writeAdminError(w, err)
 				return
 			}
-			out = append(out, item)
+			out = append(out, buildAdminPath(path, endpoint, proxy, host))
 		}
 		writeJSON(w, out)
 	}
@@ -233,6 +280,10 @@ func adminPathFromDB(ctx context.Context, store *db.DB, path db.Path) (adminPath
 	if err != nil {
 		return adminPath{}, err
 	}
+	return buildAdminPath(path, endpoint, proxy, host), nil
+}
+
+func buildAdminPath(path db.Path, endpoint db.Endpoint, proxy db.Proxy, host db.NodeHost) adminPath {
 	return adminPath{
 		ID: path.ID, Name: path.Name, DisplayName: path.DisplayName,
 		EndpointID: endpoint.ID, ProxyID: proxy.ID, ProxyName: proxy.Name,
@@ -240,7 +291,20 @@ func adminPathFromDB(ctx context.Context, store *db.DB, path db.Path) (adminPath
 		DialerPathID: path.DialerPathID.String, Enabled: path.Enabled,
 		Visibility: path.Visibility, Managed: path.Managed, SortOrder: path.SortOrder,
 		CreatedAt: path.CreatedAt, UpdatedAt: path.UpdatedAt,
-	}, nil
+	}
+}
+
+func resolveSelectedHost(node db.Node, hostID, proxyName string) (db.NodeHost, error) {
+	for _, host := range node.Hosts {
+		if host.ID != hostID {
+			continue
+		}
+		if !host.Selected {
+			return db.NodeHost{}, fmt.Errorf("host %q on node %q is not selected", host.ID, node.Name)
+		}
+		return host, nil
+	}
+	return db.NodeHost{}, fmt.Errorf("host %q does not belong to proxy %q's node %q", hostID, proxyName, node.Name)
 }
 
 func adminPathAccessFromDB(access db.PathAccess) adminPathAccess {

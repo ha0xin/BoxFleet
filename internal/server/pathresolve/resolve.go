@@ -40,6 +40,52 @@ func ForUser(ctx context.Context, store *db.DB, userName string) (Result, error)
 		return Result{Selectable: []*ResolvedPath{}, Ordered: []*ResolvedPath{}}, nil
 	}
 
+	paths, err := store.ListPaths(ctx)
+	if err != nil {
+		return Result{}, err
+	}
+	endpoints, err := store.ListEndpoints(ctx)
+	if err != nil {
+		return Result{}, err
+	}
+	proxies, err := store.ListProxies(ctx, "")
+	if err != nil {
+		return Result{}, err
+	}
+	nodes, err := store.ListNodes(ctx)
+	if err != nil {
+		return Result{}, err
+	}
+	bindings, err := store.ListUserNodeBindings(ctx, user.Name)
+	if err != nil {
+		return Result{}, err
+	}
+	credentialByProxyID, err := store.ListAuthorizedProxyCredentialsByUserID(ctx, user.ID)
+	if err != nil {
+		return Result{}, err
+	}
+
+	pathByID := make(map[string]db.Path, len(paths))
+	for _, p := range paths {
+		pathByID[p.ID] = p
+	}
+	endpointByID := make(map[string]db.Endpoint, len(endpoints))
+	for _, ep := range endpoints {
+		endpointByID[ep.ID] = ep
+	}
+	proxyByID := make(map[string]db.Proxy, len(proxies))
+	for _, p := range proxies {
+		proxyByID[p.ID] = p
+	}
+	nodeByID := make(map[string]db.Node, len(nodes))
+	for _, n := range nodes {
+		nodeByID[n.ID] = n
+	}
+	bindingByNodeID := make(map[string]db.UserNodeBinding, len(bindings))
+	for _, b := range bindings {
+		bindingByNodeID[b.NodeID] = b
+	}
+
 	cache := make(map[string]*ResolvedPath)
 	visiting := make(map[string]bool)
 	var resolve func(string, int) (*ResolvedPath, error)
@@ -56,44 +102,59 @@ func ForUser(ctx context.Context, store *db.DB, userName string) (Result, error)
 		visiting[pathID] = true
 		defer delete(visiting, pathID)
 
-		path, err := store.GetPath(ctx, pathID)
-		if err != nil {
-			return nil, err
+		path, ok := pathByID[pathID]
+		if !ok {
+			return nil, fmt.Errorf("path %q not found", pathID)
 		}
 		if !path.Enabled {
 			return nil, fmt.Errorf("path %q is disabled", path.Name)
 		}
-		endpoint, err := store.GetEndpoint(ctx, path.EndpointID)
-		if err != nil {
-			return nil, err
+		endpoint, ok := endpointByID[path.EndpointID]
+		if !ok {
+			return nil, fmt.Errorf("endpoint %q not found", path.EndpointID)
 		}
 		if !endpoint.Enabled {
 			return nil, fmt.Errorf("endpoint %q is disabled", endpoint.ID)
 		}
-		proxy, host, err := store.ResolveEndpoint(ctx, endpoint)
-		if err != nil {
-			return nil, err
+		proxy, ok := proxyByID[endpoint.ProxyID]
+		if !ok {
+			return nil, fmt.Errorf("proxy %q not found", endpoint.ProxyID)
 		}
 		if !proxy.Enabled {
 			return nil, fmt.Errorf("proxy %q is disabled", proxy.Name)
 		}
-		node, err := store.GetNode(ctx, proxy.NodeName)
-		if err != nil {
-			return nil, err
+		node, ok := nodeByID[proxy.NodeID]
+		if !ok {
+			return nil, fmt.Errorf("node %q not found", proxy.NodeName)
 		}
 		if node.Status != "active" {
 			return nil, fmt.Errorf("node %q is %s", node.Name, node.Status)
 		}
-		binding, err := store.GetUserNodeBinding(ctx, user.Name, node.Name)
-		if err != nil {
-			return nil, err
+		var host db.NodeHost
+		hostFound := false
+		for _, candidate := range node.Hosts {
+			if candidate.ID == endpoint.HostID {
+				if !candidate.Selected {
+					return nil, fmt.Errorf("host %q on node %q is not selected", candidate.ID, node.Name)
+				}
+				host = candidate
+				hostFound = true
+				break
+			}
+		}
+		if !hostFound {
+			return nil, fmt.Errorf("host %q does not belong to proxy %q's node %q", endpoint.HostID, proxy.Name, node.Name)
+		}
+		binding, ok := bindingByNodeID[node.ID]
+		if !ok {
+			return nil, fmt.Errorf("binding for user %q on node %q not found", user.Name, node.Name)
 		}
 		if !binding.Enabled {
 			return nil, fmt.Errorf("binding for user %q on node %q is disabled", user.Name, node.Name)
 		}
-		credential, err := store.GetProxyCredentialByIDs(ctx, user.ID, proxy.ID)
-		if err != nil {
-			return nil, err
+		credential, ok := credentialByProxyID[proxy.ID]
+		if !ok {
+			return nil, fmt.Errorf("credential for user %q on proxy %q not found", user.Name, proxy.Name)
 		}
 		if !credential.Enabled || credential.DeletedAt.Valid {
 			return nil, fmt.Errorf("credential for user %q on proxy %q is disabled", user.Name, proxy.Name)

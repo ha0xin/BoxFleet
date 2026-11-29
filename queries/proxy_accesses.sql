@@ -36,6 +36,11 @@ FROM proxy_access_details
 WHERE proxy_user_id = sqlc.arg(proxy_user_id)
   AND proxy_id = sqlc.arg(proxy_id);
 
+-- name: ListProxyAccessesByUserID :many
+SELECT *
+FROM proxy_access_details
+WHERE proxy_user_id = sqlc.arg(proxy_user_id);
+
 -- name: SetProxyAccessEnabled :execrows
 UPDATE proxy_accesses
 SET

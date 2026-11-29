@@ -14,8 +14,24 @@ import (
 	"github.com/mattn/go-sqlite3"
 )
 
+const (
+	SettingTrafficDeltaRetentionDays = "traffic_delta_retention_days"
+	DefaultTrafficDeltaRetentionDays = int64(180)
+)
+
 type TrafficReport = model.TrafficReport
 type TrafficDelta = model.TrafficDelta
+
+func (db *DB) TrafficDeltaRetentionDays(ctx context.Context) (int64, error) {
+	value, err := db.settingInt(ctx, SettingTrafficDeltaRetentionDays, DefaultTrafficDeltaRetentionDays)
+	if err != nil {
+		return 0, err
+	}
+	if value < 1 || value > MaxRetentionDays {
+		return DefaultTrafficDeltaRetentionDays, nil
+	}
+	return value, nil
+}
 
 type TrafficSummary struct {
 	UserName      string
@@ -36,6 +52,14 @@ func (db *DB) RecordTrafficReport(ctx context.Context, report TrafficReport) err
 	reportID, err := id.New("tr")
 	if err != nil {
 		return err
+	}
+	retentionDays, err := db.TrafficDeltaRetentionDays(ctx)
+	if err != nil {
+		return err
+	}
+	var pruneCutoff string
+	if parsed, parseErr := time.Parse(time.RFC3339Nano, reportedAt); parseErr == nil {
+		pruneCutoff = parsed.UTC().Add(-time.Duration(retentionDays) * 24 * time.Hour).Format(time.RFC3339Nano)
 	}
 	return db.withTx(ctx, func(q *store.Queries) error {
 		if err := q.CreateTrafficReport(ctx, store.CreateTrafficReportParams{
@@ -105,6 +129,14 @@ func (db *DB) RecordTrafficReport(ctx context.Context, report TrafficReport) err
 				RawBytesDelta:      delta.RawBytesDelta,
 				BillableBytesDelta: billable,
 			}); err != nil {
+				return err
+			}
+		}
+		if pruneCutoff != "" {
+			if err := q.DeleteTrafficUsageDeltasBefore(ctx, pruneCutoff); err != nil {
+				return err
+			}
+			if err := q.DeleteTrafficReportsBefore(ctx, pruneCutoff); err != nil {
 				return err
 			}
 		}

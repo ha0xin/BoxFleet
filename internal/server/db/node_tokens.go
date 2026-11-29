@@ -2,16 +2,22 @@ package db
 
 import (
 	"context"
+	"crypto/subtle"
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
+	"time"
 
 	"github.com/haoxin/boxfleet/internal/id"
 	store "github.com/haoxin/boxfleet/internal/server/store/sqlc"
 	"github.com/haoxin/boxfleet/internal/token"
 )
 
-const legacyNodeTokenVerifyLimit = 3
+const (
+	legacyNodeTokenVerifyLimit      = 3
+	nodeTokenLastUsedUpdateInterval = 5 * time.Minute
+)
 
 type IssuedNodeToken struct {
 	NodeName string
@@ -47,10 +53,6 @@ func (db *DB) IssueNodeToken(ctx context.Context, nodeName string) (IssuedNodeTo
 	if err != nil {
 		return IssuedNodeToken{}, err
 	}
-	hashedToken, err := token.Hash(rawToken)
-	if err != nil {
-		return IssuedNodeToken{}, err
-	}
 	tokenDigest, ok := token.Digest(rawToken)
 	if !ok {
 		return IssuedNodeToken{}, fmt.Errorf("node token is missing digest prefix")
@@ -59,10 +61,12 @@ func (db *DB) IssueNodeToken(ctx context.Context, nodeName string) (IssuedNodeTo
 	if err != nil {
 		return IssuedNodeToken{}, err
 	}
+	// Tokens are 256-bit random values, so the SHA-256 digest is sufficient
+	// without bcrypt CPU overhead.
 	if err := db.q.CreateNodeToken(ctx, store.CreateNodeTokenParams{
 		ID:          tokenID,
 		NodeID:      node.ID,
-		TokenHash:   hashedToken,
+		TokenHash:   tokenDigest,
 		TokenDigest: sql.NullString{String: tokenDigest, Valid: true},
 	}); err != nil {
 		return IssuedNodeToken{}, err
@@ -127,11 +131,13 @@ func (db *DB) AuthenticateNodeToken(ctx context.Context, nodeName, rawToken stri
 			}
 			return "", false, err
 		}
-		if !token.Verify(row.TokenHash, rawToken) {
+		if !row.TokenDigest.Valid || subtle.ConstantTimeCompare([]byte(row.TokenDigest.String), []byte(tokenDigest)) != 1 {
 			return "", false, nil
 		}
-		if err := db.q.MarkNodeTokenUsed(ctx, row.ID); err != nil {
-			return "", false, err
+		if shouldMarkNodeTokenUsed(row.LastUsedAt, time.Now().UTC()) {
+			if err := db.q.MarkNodeTokenUsed(ctx, row.ID); err != nil {
+				return "", false, err
+			}
 		}
 		return row.NodeName, true, nil
 	}
@@ -150,13 +156,29 @@ func (db *DB) AuthenticateNodeToken(ctx context.Context, nodeName, rawToken stri
 		}
 		checkedLegacy++
 		if token.Verify(row.TokenHash, rawToken) {
-			if err := db.q.MarkNodeTokenUsed(ctx, row.ID); err != nil {
-				return "", false, err
+			if shouldMarkNodeTokenUsed(row.LastUsedAt, time.Now().UTC()) {
+				if err := db.q.MarkNodeTokenUsed(ctx, row.ID); err != nil {
+					return "", false, err
+				}
 			}
 			return row.NodeName, true, nil
 		}
 	}
 	return "", false, nil
+}
+
+func shouldMarkNodeTokenUsed(lastUsedAt sql.NullString, now time.Time) bool {
+	if !lastUsedAt.Valid || strings.TrimSpace(lastUsedAt.String) == "" {
+		return true
+	}
+	parsed, err := time.Parse(time.RFC3339Nano, lastUsedAt.String)
+	if err != nil {
+		parsed, err = time.Parse(time.RFC3339, lastUsedAt.String)
+		if err != nil {
+			return true
+		}
+	}
+	return now.Sub(parsed) >= nodeTokenLastUsedUpdateInterval
 }
 
 func (db *DB) VerifyNodeToken(ctx context.Context, nodeName, rawToken string) (bool, error) {

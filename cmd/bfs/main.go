@@ -99,6 +99,7 @@ func runServer(ctx context.Context) error {
 		logger.Warn().Msg("admin API authentication disabled by --allow-insecure-admin")
 	}
 	router := api.NewRouter(api.Options{
+		Logger:             &logger,
 		MaintenanceContext: ctx,
 		ClientIPSource:     source,
 		TrustedProxyCIDRs:  proxyCIDRs,

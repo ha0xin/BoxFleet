@@ -247,6 +247,64 @@ func (q *Queries) ListProxyAccessesByNodeName(ctx context.Context, nodeName stri
 	return items, nil
 }
 
+const listProxyAccessesByUserID = `-- name: ListProxyAccessesByUserID :many
+SELECT id, proxy_id, proxy_user_id, proxy_user_name, node_id, node_name, node_public_host, proxy_name, protocol, listen, listen_port, transport, proxy_traffic_multiplier, proxy_enabled, settings_json, auth_name, enabled, quota_bytes, traffic_multiplier, credential_json, proxy_user_status, node_status, deleted_at, proxy_deleted_at, proxy_user_deleted_at, node_deleted_at, created_at, updated_at
+FROM proxy_access_details
+WHERE proxy_user_id = ?1
+`
+
+func (q *Queries) ListProxyAccessesByUserID(ctx context.Context, proxyUserID string) ([]ProxyAccessDetail, error) {
+	rows, err := q.db.QueryContext(ctx, listProxyAccessesByUserID, proxyUserID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ProxyAccessDetail
+	for rows.Next() {
+		var i ProxyAccessDetail
+		if err := rows.Scan(
+			&i.ID,
+			&i.ProxyID,
+			&i.ProxyUserID,
+			&i.ProxyUserName,
+			&i.NodeID,
+			&i.NodeName,
+			&i.NodePublicHost,
+			&i.ProxyName,
+			&i.Protocol,
+			&i.Listen,
+			&i.ListenPort,
+			&i.Transport,
+			&i.ProxyTrafficMultiplier,
+			&i.ProxyEnabled,
+			&i.SettingsJson,
+			&i.AuthName,
+			&i.Enabled,
+			&i.QuotaBytes,
+			&i.TrafficMultiplier,
+			&i.CredentialJson,
+			&i.ProxyUserStatus,
+			&i.NodeStatus,
+			&i.DeletedAt,
+			&i.ProxyDeletedAt,
+			&i.ProxyUserDeletedAt,
+			&i.NodeDeletedAt,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listProxyAccessesByUserName = `-- name: ListProxyAccessesByUserName :many
 SELECT id, proxy_id, proxy_user_id, proxy_user_name, node_id, node_name, node_public_host, proxy_name, protocol, listen, listen_port, transport, proxy_traffic_multiplier, proxy_enabled, settings_json, auth_name, enabled, quota_bytes, traffic_multiplier, credential_json, proxy_user_status, node_status, deleted_at, proxy_deleted_at, proxy_user_deleted_at, node_deleted_at, created_at, updated_at
 FROM proxy_access_details

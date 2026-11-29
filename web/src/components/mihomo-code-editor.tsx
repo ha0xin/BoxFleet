@@ -14,9 +14,7 @@ import "monaco-editor/editor/contrib/suggest/browser/suggestController";
 import "monaco-editor/editor/contrib/wordHighlighter/browser/wordHighlighter";
 import "monaco-editor/languages/definitions/javascript/register";
 import "monaco-editor/languages/definitions/yaml/register";
-import { javascriptDefaults } from "monaco-editor/languages/features/typescript/register";
 import EditorWorker from "monaco-editor/editor/editor.worker?worker";
-import TSWorker from "monaco-editor/language/typescript/ts.worker?worker";
 import { configureMonacoYaml, type JSONSchema } from "monaco-yaml";
 import mihomoSchema from "meta-json-schema/schemas/meta-json-schema.json";
 import { useIsDarkMode } from "./chart/use-color-mode";
@@ -37,7 +35,6 @@ function ensureMonacoConfigured() {
   environment.MonacoEnvironment = {
     getWorker: (_moduleId, label) => {
       if (label === "yaml") return new YAMLWorker();
-      if (label === "javascript" || label === "typescript") return new TSWorker();
       return new EditorWorker();
     }
   };
@@ -90,19 +87,6 @@ function ensureMonacoConfigured() {
       }
     ]
   });
-
-  javascriptDefaults.addExtraLib(
-    `type MihomoProxy = Record<string, unknown> & { name: string; type: string };
-interface MihomoConfig {
-  proxies?: MihomoProxy[];
-  "proxy-groups"?: Array<Record<string, unknown> & { name: string; type: string }>;
-  rules?: string[];
-  [key: string]: unknown;
-}
-/** Return the rewritten config synchronously. Node APIs and async results are unavailable. */
-declare function main(config: MihomoConfig): MihomoConfig;`,
-    "boxfleet://types/mihomo-rewrite.d.ts"
-  );
 }
 
 const editorOptions: monaco.editor.IStandaloneEditorConstructionOptions = {
