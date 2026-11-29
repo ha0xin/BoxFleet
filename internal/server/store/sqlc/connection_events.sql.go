@@ -10,34 +10,6 @@ import (
 	"database/sql"
 )
 
-const countConnectionEvents = `-- name: CountConnectionEvents :one
-SELECT COUNT(*)
-FROM connection_events e
-WHERE (?1 = '' OR e.node_id = ?1)
-  AND (?2 = '' OR e.proxy_user_id = ?2)
-  AND (?3 = '' OR e.bucket_start >= ?3)
-  AND (?4 = '' OR e.bucket_start <= ?4)
-`
-
-type CountConnectionEventsParams struct {
-	NodeID      interface{} `json:"node_id"`
-	ProxyUserID interface{} `json:"proxy_user_id"`
-	StartTime   interface{} `json:"start_time"`
-	EndTime     interface{} `json:"end_time"`
-}
-
-func (q *Queries) CountConnectionEvents(ctx context.Context, arg CountConnectionEventsParams) (int64, error) {
-	row := q.db.QueryRowContext(ctx, countConnectionEvents,
-		arg.NodeID,
-		arg.ProxyUserID,
-		arg.StartTime,
-		arg.EndTime,
-	)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
-}
-
 const createConnectionReport = `-- name: CreateConnectionReport :exec
 INSERT INTO connection_reports (
   id,
@@ -119,10 +91,7 @@ WHERE (connection_id = '' AND bucket_start < ?1)
    OR (connection_id <> '' AND window_end < ?1)
 `
 
-// Retention is piggy-backed on ingest exactly like DeleteLogEventsBefore;
-// there is no scheduler in this server. bucket_start leads
-// idx_connection_events_bucket_host_bytes, so the delete is a bounded range
-// scan rather than a full table scan.
+// Retention is piggy-backed on ingest; there is no scheduler in this server.
 func (q *Queries) DeleteConnectionEventsBefore(ctx context.Context, beforeTime string) error {
 	_, err := q.db.ExecContext(ctx, deleteConnectionEventsBefore, beforeTime)
 	return err
@@ -473,72 +442,6 @@ func (q *Queries) SumConnectionBytesByHost(ctx context.Context, arg SumConnectio
 		var i SumConnectionBytesByHostRow
 		if err := rows.Scan(
 			&i.TargetHost,
-			&i.UplinkBytes,
-			&i.DownlinkBytes,
-			&i.TotalBytes,
-			&i.ConnectionsOpened,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const sumConnectionBytesByUser = `-- name: SumConnectionBytesByUser :many
-SELECT
-  COALESCE(u.name, '') AS user_name,
-  CAST(SUM(e.uplink_bytes) AS INTEGER) AS uplink_bytes,
-  CAST(SUM(e.downlink_bytes) AS INTEGER) AS downlink_bytes,
-  CAST(SUM(e.uplink_bytes + e.downlink_bytes) AS INTEGER) AS total_bytes,
-  CAST(SUM(e.connections_opened) AS INTEGER) AS connections_opened
-FROM connection_events e
-LEFT JOIN proxy_users u ON u.id = e.proxy_user_id
-WHERE e.bucket_start >= ?1
-  AND e.bucket_start <= ?2
-  AND (?3 = '' OR e.node_id = ?3)
-GROUP BY e.proxy_user_id
-ORDER BY total_bytes DESC, user_name
-LIMIT ?4
-`
-
-type SumConnectionBytesByUserParams struct {
-	StartTime string      `json:"start_time"`
-	EndTime   string      `json:"end_time"`
-	NodeID    interface{} `json:"node_id"`
-	Limit     int64       `json:"limit"`
-}
-
-type SumConnectionBytesByUserRow struct {
-	UserName          string `json:"user_name"`
-	UplinkBytes       int64  `json:"uplink_bytes"`
-	DownlinkBytes     int64  `json:"downlink_bytes"`
-	TotalBytes        int64  `json:"total_bytes"`
-	ConnectionsOpened int64  `json:"connections_opened"`
-}
-
-func (q *Queries) SumConnectionBytesByUser(ctx context.Context, arg SumConnectionBytesByUserParams) ([]SumConnectionBytesByUserRow, error) {
-	rows, err := q.db.QueryContext(ctx, sumConnectionBytesByUser,
-		arg.StartTime,
-		arg.EndTime,
-		arg.NodeID,
-		arg.Limit,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []SumConnectionBytesByUserRow
-	for rows.Next() {
-		var i SumConnectionBytesByUserRow
-		if err := rows.Scan(
-			&i.UserName,
 			&i.UplinkBytes,
 			&i.DownlinkBytes,
 			&i.TotalBytes,

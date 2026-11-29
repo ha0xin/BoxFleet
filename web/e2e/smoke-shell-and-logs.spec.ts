@@ -57,8 +57,8 @@ test("responsive shell, theme persistence, and stream network events", async ({ 
   const trigger = page.locator('main button[aria-label*="sidebar"]').first();
   await expect(trigger).toBeVisible();
   await trigger.click();
-  await page.getByRole("link", { name: "System Logs", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "System Logs", exact: true })).toBeVisible();
+  await page.getByRole("link", { name: "Paths", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Paths", exact: true })).toBeVisible();
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
   expect(overflow).toBe(false);
   expect(pageErrors).toEqual([]);

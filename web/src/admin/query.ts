@@ -39,20 +39,11 @@ export const adminKeys = {
   mihomoProfile: (id: string) => ["admin", "mihomo-profile", id] as const,
   subscription: (kind: "mihomo-profile", id: string) => ["admin", "subscription", kind, id] as const,
   trafficUsers: ["admin", "traffic-users"] as const,
-  systemLogs: (...state: readonly unknown[]) => ["admin", "system-logs", ...state] as const,
   networkEvents: (filters: object) => ["admin", "network-events", filters] as const,
   trafficSeries: (filters: object) => ["admin", "traffic-series", filters] as const,
   networkEventSeries: (filters: object) => ["admin", "network-event-series", filters] as const,
   networkEventServices: (filters: object) => ["admin", "network-event-services", filters] as const,
   networkEventHosts: (filters: object) => ["admin", "network-event-hosts", filters] as const,
-  // Connection telemetry keys stay distinct from the network-event ones: the
-  // two producers answer different questions over different tables, and a
-  // shared key would let a journal response satisfy a stream query.
-  connectionTelemetryNodes: ["admin", "connection-telemetry-nodes"] as const,
-  connectionEvents: (filters: object) => ["admin", "connection-events", filters] as const,
-  connectionSeries: (filters: object) => ["admin", "connection-series", filters] as const,
-  connectionHosts: (filters: object) => ["admin", "connection-hosts", filters] as const,
-  serviceOverrides: ["admin", "service-overrides"] as const,
   userAccess: (name: string) => ["admin", "user-access", name] as const,
   userConnection: (name: string) => ["admin", "user-connection-info", name] as const,
   nodesPage: (...state: readonly unknown[]) => ["admin", "nodes-page", ...state] as const,

@@ -38,8 +38,6 @@ const overview: Overview = {
   ],
   users: [],
   traffic: [],
-  system_logs: [],
-  system_log_note: "",
   release: { repo: "", boxfleet_version: "1.0.0", agent_version: "1.0.0", sing_box_version: "1.13.13" }
 };
 

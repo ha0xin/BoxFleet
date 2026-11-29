@@ -153,9 +153,6 @@ func TestTelemetryRoutesAreRegistered(t *testing.T) {
 		{method: http.MethodGet, path: "/api/admin/network-events/series"},
 		{method: http.MethodGet, path: "/api/admin/network-events/services"},
 		{method: http.MethodGet, path: "/api/admin/network-events/hosts"},
-		{method: http.MethodGet, path: "/api/admin/service-overrides"},
-		{method: http.MethodPut, path: "/api/admin/service-overrides"},
-		{method: http.MethodDelete, path: "/api/admin/service-overrides/example.com"},
 	}
 	for _, route := range routes {
 		rec := httptest.NewRecorder()

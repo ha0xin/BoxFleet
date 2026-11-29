@@ -279,37 +279,6 @@ export type AdminUsersResponse = {
   offset: number;
 };
 
-// Sort keys the server whitelists. Anything else falls back to name order.
-export type AdminUserSort =
-  | "name"
-  | "display_name"
-  | "status"
-  | "traffic"
-  | "quota"
-  | "proxy_count"
-  | "expire_at"
-  | "created_at"
-  | "updated_at";
-
-export type AdminProxyCredential = {
-  id: string;
-  user_name: string;
-  node_name: string;
-  proxy_name: string;
-  protocol: string;
-  listen: string;
-  listen_port: number;
-  transport: string;
-  auth_name: string;
-  enabled: boolean;
-  quota_bytes: number;
-  traffic_multiplier?: number;
-  proxy_multiplier: number;
-  created_at: string;
-  updated_at: string;
-  deleted_at: string;
-};
-
 export type UserConnectionInfo = {
   user: string;
   nodes: Array<{
@@ -546,153 +515,10 @@ export type NetworkEventHostsResponse = {
   truncated: boolean;
 };
 
-// Connection telemetry — the second network-event producer, sing-box 1.14's
-// daemon gRPC stream. It is opt-in per node and off by default: the production
-// fleet runs 1.13, where the `service.api` config block does not parse at all.
-// A node that streams produces these rows *instead of nothing*, not instead of
-// log_events, so the two sources are surfaced separately and never merged.
-//
-// Every byte figure below is an ESTIMATE. sing-box drops events silently when a
-// subscriber buffer fills, evicts its closed-connection ring at 1000 entries,
-// and resets connection ids on restart. Render them with `ConnectionCoverage`
-// alongside, and never label them "traffic" — billing reads the V2Ray counters
-// behind `/traffic/series`.
-export type ConnectionVolume = {
-  /** Sessions that opened in the bucket. Sum this, never `connections_closed`. */
-  connections_opened: number;
-  connections_closed: number;
-  uplink_bytes: number;
-  downlink_bytes: number;
-  /** Precomputed uplink + downlink so no client re-derives the ranked figure. */
-  total_bytes: number;
-  duration_ms_total: number;
-};
-
-// The collector's own loss telemetry, carried on every response with bytes.
-export type ConnectionCoverage = {
-  connections_observed: number;
-  connections_attributed: number;
-  connections_unattributed: number;
-  connections_orphaned: number;
-  stream_resets: number;
-  dropped_buckets: number;
-  bytes_observed: number;
-  bytes_attributed: number;
-  /** Attributed / observed bytes in [0,1]; an empty window reports 1. */
-  attribution_ratio: number;
-  reports: number;
-};
-
-export type ConnectionEvent = {
-  node_name: string;
-  user_name: string;
-  auth_name: string;
-  source_ip: string;
-  target_host: string;
-  target_port: number;
-  /** Sniffed name. Empty on BoxFleet's rendered config; the host is target_host. */
-  domain: string;
-  network: string;
-  ip_version: number;
-  protocol: string;
-  inbound: string;
-  inbound_type: string;
-  rule: string;
-  outbound: string;
-  outbound_type: string;
-  /** Outbound chain flattened with ">". */
-  chain: string;
-  connections_opened: number;
-  connections_closed: number;
-  uplink_bytes: number;
-  downlink_bytes: number;
-  duration_ms_total: number;
-  bucket_start: string;
-  window_start: string;
-  window_end: string;
-};
-
-export type ConnectionEventsResponse = {
-  events: ConnectionEvent[];
-  total: number;
-  limit: number;
-  offset: number;
-};
-
-export type ConnectionPoint = ConnectionVolume & { bucket_start: string };
-
-export type ConnectionSeriesResponse = {
-  bucket: SeriesBucket;
-  offset_minutes: number;
-  start: string;
-  end: string;
-  points: ConnectionPoint[];
-  totals: ConnectionVolume;
-  coverage: ConnectionCoverage;
-};
-
-export type ConnectionHostSort = "bytes" | "connections";
-
-export type ConnectionHost = ConnectionVolume & { host: string };
-
-export type ConnectionHostsResponse = {
-  sort: ConnectionHostSort;
-  hosts: ConnectionHost[];
-  /** Unclipped window totals; the share denominator, independent of `limit`. */
-  totals: ConnectionVolume;
-  distinct_hosts: number;
-  limit: number;
-  truncated: boolean;
-  coverage: ConnectionCoverage;
-};
-
-// Which nodes actually stream. The secret is a full control-plane credential
-// for sing-box's daemon API and is deliberately absent from this shape.
-export type ConnectionTelemetryNode = {
-  node_name: string;
-  listen_address: string;
-  listen_port: number;
-};
-
-export type ConnectionTelemetryNodesResponse = {
-  nodes: ConnectionTelemetryNode[];
-};
-
-export type DomainServiceOverride = {
-  suffix: string;
-  service: string;
-  label: string;
-  category: string;
-  created_at: string;
-  updated_at: string;
-};
-
-export type DomainServiceOverrideInput = {
-  suffix: string;
-  service: string;
-  label: string;
-  category: string;
-};
-
-export type AdminSettings = {
-  network_event_retention_days: number;
-};
-
-export type SystemLog = {
-  node: string;
-  service: string;
-  level: string;
-  message: string;
-  observed_at: string;
-  ingested_at: string;
-};
-
 export type Overview = {
   nodes: AdminNode[];
   users: AdminUser[];
   traffic: TrafficRow[];
-  system_logs: SystemLog[];
-  system_log_note: string;
   release: {
     repo: string;
     boxfleet_version: string;
@@ -703,29 +529,6 @@ export type Overview = {
   };
 };
 
-// `note` predates pagination and is always "" today; it stays so the overview's
-// system_log_note and this payload keep the same vocabulary.
-export type SystemLogsResponse = {
-  logs: SystemLog[];
-  // Every service that has ever reported, not just the ones on this page. Feed
-  // the service filter from here; a page of rows cannot enumerate the options,
-  // and options must not move when the filter is applied. Node options come
-  // from /api/admin/nodes for the same reason.
-  services: string[];
-  total: number;
-  limit: number;
-  offset: number;
-  note: string;
-};
-
-// Level is bucketed server-side the way the page badges it: journald levels are
-// free text, so "error" also matches "err" and "LEVEL_FATAL", and "info" is the
-// residual bucket. An omitted filter means "all"; there is no "all" sentinel,
-// because a node may legitimately be named that.
-export type SystemLogLevelFilter = "error" | "warn" | "info" | "debug";
-
-export type SystemLogSort = "observed_at" | "node" | "service" | "level" | "message" | "ingested_at";
-
 export type Page =
   | "overview"
   | "nodes"
@@ -735,7 +538,6 @@ export type Page =
   | "mihomo-profiles"
   | "traffic"
   | "network-events"
-  | "system-logs"
   | "settings";
 
 export type DeletionResourceKind = "node" | "proxy" | "user" | "path";

@@ -138,20 +138,6 @@ func (q *Queries) GetPathGroup(ctx context.Context, id string) (PathGroup, error
 	return i, err
 }
 
-const grantUserPathGroup = `-- name: GrantUserPathGroup :exec
-INSERT INTO user_path_group_grants (proxy_user_id,group_id) VALUES (?1,?2) ON CONFLICT DO NOTHING
-`
-
-type GrantUserPathGroupParams struct {
-	ProxyUserID string `json:"proxy_user_id"`
-	GroupID     string `json:"group_id"`
-}
-
-func (q *Queries) GrantUserPathGroup(ctx context.Context, arg GrantUserPathGroupParams) error {
-	_, err := q.db.ExecContext(ctx, grantUserPathGroup, arg.ProxyUserID, arg.GroupID)
-	return err
-}
-
 const hasManagedDirectGrantForProxyUser = `-- name: HasManagedDirectGrantForProxyUser :one
 SELECT EXISTS(SELECT 1 FROM direct_path_grants d
 JOIN paths p ON p.id=d.path_id JOIN endpoints e ON e.id=p.endpoint_id
@@ -247,33 +233,6 @@ func (q *Queries) ListPathGroupChanges(ctx context.Context, groupID string) ([]P
 			&i.ImpactJson,
 			&i.CreatedAt,
 		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listPathGroupGrants = `-- name: ListPathGroupGrants :many
-SELECT proxy_user_id, group_id FROM user_path_group_grants ORDER BY proxy_user_id,group_id
-`
-
-func (q *Queries) ListPathGroupGrants(ctx context.Context) ([]UserPathGroupGrant, error) {
-	rows, err := q.db.QueryContext(ctx, listPathGroupGrants)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []UserPathGroupGrant
-	for rows.Next() {
-		var i UserPathGroupGrant
-		if err := rows.Scan(&i.ProxyUserID, &i.GroupID); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -557,20 +516,6 @@ DELETE FROM path_group_members WHERE path_id=?1
 
 func (q *Queries) RemoveRetiredPathGroupSources(ctx context.Context, pathID string) error {
 	_, err := q.db.ExecContext(ctx, removeRetiredPathGroupSources, pathID)
-	return err
-}
-
-const revokeUserPathGroup = `-- name: RevokeUserPathGroup :exec
-DELETE FROM user_path_group_grants WHERE proxy_user_id=?1 AND group_id=?2
-`
-
-type RevokeUserPathGroupParams struct {
-	ProxyUserID string `json:"proxy_user_id"`
-	GroupID     string `json:"group_id"`
-}
-
-func (q *Queries) RevokeUserPathGroup(ctx context.Context, arg RevokeUserPathGroupParams) error {
-	_, err := q.db.ExecContext(ctx, revokeUserPathGroup, arg.ProxyUserID, arg.GroupID)
 	return err
 }
 

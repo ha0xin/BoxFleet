@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
-	"time"
 
 	"github.com/haoxin/boxfleet/internal/server/db"
 )
@@ -24,22 +23,6 @@ func seedAdminUsersPageFixture(t *testing.T, ctx context.Context, store *db.DB) 
 		}
 	}
 	if err := store.SetProxyUserStatus(ctx, "carol", "disabled"); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func seedAdminSystemLogsFixture(t *testing.T, ctx context.Context, store *db.DB) {
-	t.Helper()
-	if _, err := store.CreateNode(ctx, "azus", "203.0.113.10"); err != nil {
-		t.Fatal(err)
-	}
-	base := time.Now().UTC().Truncate(time.Minute).Add(-time.Hour)
-	entries := []db.SystemLogInput{
-		{Service: "sing-box", Level: "info", RawMessage: "inbound started", ObservedAt: base.Format(time.RFC3339Nano), Cursor: "s=1;i=1"},
-		{Service: "boxfleet-agent", Level: "warning", RawMessage: "config apply pending", ObservedAt: base.Add(time.Minute).Format(time.RFC3339Nano), Cursor: "s=1;i=2"},
-		{Service: "boxfleet-agent", Level: "err", RawMessage: "heartbeat failed", ObservedAt: base.Add(2 * time.Minute).Format(time.RFC3339Nano), Cursor: "s=1;i=3"},
-	}
-	if err := store.RecordSystemLogs(ctx, db.SystemLogReport{NodeName: "azus", Entries: entries}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -150,50 +133,6 @@ func TestAdminUsersPageRowFlattensTheUserFields(t *testing.T) {
 	}
 }
 
-func TestAdminSystemLogsPageFiltersAndReportsTotal(t *testing.T) {
-	ctx := context.Background()
-	store := openAPITestDB(t)
-	seedAdminSystemLogsFixture(t, ctx, store)
-	router := NewRouter(Options{DB: store, AdminToken: "secret"})
-
-	rec := httptest.NewRecorder()
-	router.ServeHTTP(rec, adminJSONRequest(t, http.MethodGet, "/api/admin/system-logs?limit=2", nil))
-	if rec.Code != http.StatusOK {
-		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
-	}
-	var page adminSystemLogsResponse
-	if err := json.NewDecoder(rec.Body).Decode(&page); err != nil {
-		t.Fatal(err)
-	}
-	if page.Total != 3 || page.Limit != 2 || page.Offset != 0 {
-		t.Fatalf("envelope = %d/%d/%d, want 3/2/0", page.Total, page.Limit, page.Offset)
-	}
-	if len(page.Logs) != 2 || page.Logs[0].Message != "heartbeat failed" {
-		t.Fatalf("logs = %+v, want the newest two", page.Logs)
-	}
-
-	rec = httptest.NewRecorder()
-	router.ServeHTTP(rec, adminJSONRequest(t, http.MethodGet,
-		"/api/admin/system-logs?node=azus&service=boxfleet-agent&level=error", nil))
-	if rec.Code != http.StatusOK {
-		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
-	}
-	page = adminSystemLogsResponse{}
-	if err := json.NewDecoder(rec.Body).Decode(&page); err != nil {
-		t.Fatal(err)
-	}
-	if page.Total != 1 || len(page.Logs) != 1 || page.Logs[0].Message != "heartbeat failed" {
-		t.Fatalf("filtered logs = %+v (total %d)", page.Logs, page.Total)
-	}
-	if page.Logs[0].Node != "azus" {
-		t.Fatalf("node = %q, want azus", page.Logs[0].Node)
-	}
-	// Filter options must not narrow when the filter is applied.
-	if len(page.Services) != 2 || page.Services[0] != "boxfleet-agent" || page.Services[1] != "sing-box" {
-		t.Fatalf("services = %v, want the unfiltered option list", page.Services)
-	}
-}
-
 // The node status response is an adminNode, so it must carry the same
 // paused-vs-decommissioned signal the list and single-node endpoints do. A
 // hard-coded false here would read as "tokens revoked" for a healthy node.
@@ -235,19 +174,6 @@ func TestAdminNodeStatusReportsTheActiveTokenSignal(t *testing.T) {
 	}
 	if decommissioned := nodeStatus(); decommissioned.HasActiveToken {
 		t.Fatalf("has_active_token = true after revoking tokens: %+v", decommissioned)
-	}
-}
-
-func TestAdminSystemLogsRejectsAnUnknownNode(t *testing.T) {
-	ctx := context.Background()
-	store := openAPITestDB(t)
-	seedAdminSystemLogsFixture(t, ctx, store)
-	router := NewRouter(Options{DB: store, AdminToken: "secret"})
-
-	rec := httptest.NewRecorder()
-	router.ServeHTTP(rec, adminJSONRequest(t, http.MethodGet, "/api/admin/system-logs?node=missing", nil))
-	if rec.Code != http.StatusUnprocessableEntity {
-		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
 	}
 }
 

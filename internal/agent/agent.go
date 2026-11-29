@@ -16,7 +16,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
-	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -42,13 +41,9 @@ const (
 	defaultConfigFilePerm  = 0o600
 	defaultBinaryFilePerm  = 0o755
 	defaultRuntimeFilePerm = 0o644
-	journalBatchMaxEntries = 100
-	journalBatchMaxBytes   = 256 * 1024
-	journalMaxBatches      = 8
 	journalReadBufferBytes = 64 * 1024
 	journalMaxLineBytes    = 1024 * 1024
 	stderrCaptureLimit     = 4096
-	journalSinceLayout     = "2006-01-02 15:04:05"
 )
 
 type Config struct {
@@ -119,9 +114,6 @@ type State struct {
 	Sequence                  int64                `json:"sequence"`
 	LastCounters              map[string]int64     `json:"last_counters"`
 	CounterEpoch              map[string]int64     `json:"counter_epoch"`
-	LastSystemLogCursor       map[string]string    `json:"last_system_log_cursor"`
-	LastSystemLogSince        map[string]string    `json:"last_system_log_since"`
-	LastOpenRCSystemLogOffset map[string]int64     `json:"last_openrc_system_log_offset,omitempty"`
 	AppliedConfigHash         string               `json:"applied_config_hash"`
 	PendingTraffic            *model.TrafficReport `json:"pending_traffic,omitempty"`
 	// PendingConnections stages one connection telemetry report across the POST,
@@ -635,7 +627,6 @@ func (a *Agent) reportRuntimeState(ctx context.Context, response ConfigResponse)
 		// Connection telemetry is a no-op unless the node is opted in and the
 		// collector produced something, so it costs an idle node nothing.
 		{"connections", a.ReportConnections},
-		{"system logs", a.ReportSystemLogs},
 	}
 	for _, report := range reports {
 		if err := report.run(ctx); err != nil {
@@ -803,227 +794,14 @@ func (a *Agent) ReportTraffic(ctx context.Context) error {
 	return a.SaveState(state)
 }
 
-func (a *Agent) ReportSystemLogs(ctx context.Context) error {
-	if a.Config.InitSystem == InitSystemOpenRC {
-		return a.reportOpenRCSystemLogs(ctx)
-	}
-	state, err := a.LoadState()
-	if err != nil {
-		return err
-	}
-	now := time.Now().UTC().Format(time.RFC3339Nano)
-	services := []string{a.Config.AgentService, a.Config.SingBoxService}
-	for _, service := range services {
-		args := []string{"-u", service, "--no-pager", "-o", "json"}
-		if cursor := state.LastSystemLogCursor[service]; cursor != "" {
-			args = append(args, "--after-cursor", cursor)
-		} else if since := state.LastSystemLogSince[service]; since != "" {
-			args = append(args, "--since", journalSinceArg(since))
-		} else {
-			args = append(args, "-n", "50")
-		}
-		lastCursor := state.LastSystemLogCursor[service]
-		batch := newJournalBatch[model.SystemLogInput](journalBatchMaxEntries, journalBatchMaxBytes)
-		batches := 0
-		flush := func() error {
-			if batch.len() == 0 {
-				return nil
-			}
-			if err := a.postJSON(ctx, "/api/node/system-logs", model.SystemLogReport{Entries: batch.items}); err != nil {
-				return err
-			}
-			state.LastSystemLogSince[service] = now
-			state.LastSystemLogCursor[service] = lastCursor
-			if err := a.SaveState(state); err != nil {
-				return err
-			}
-			batch.reset()
-			batches++
-			return nil
-		}
-		var streamErr error
-		err := a.Runner.StreamLines(ctx, "journalctl", args, func(line string) bool {
-			line = strings.TrimSpace(line)
-			if line == "" {
-				return true
-			}
-			entry, ok := parseJournalJSONLine(line)
-			if !ok || entry.Message == "" {
-				return true
-			}
-			if entry.Cursor != "" {
-				lastCursor = entry.Cursor
-			}
-			observedAt := entry.ObservedAt
-			if observedAt == "" {
-				observedAt = now
-			}
-			batch.add(model.SystemLogInput{
-				Service:    service,
-				Level:      entry.Level,
-				RawMessage: entry.Message,
-				Cursor:     entry.Cursor,
-				ObservedAt: observedAt,
-			}, len(service)+len(entry.Level)+len(entry.Message)+len(entry.Cursor)+len(observedAt))
-			if batch.full() {
-				if streamErr = flush(); streamErr != nil {
-					return false
-				}
-				if batches >= journalMaxBatches {
-					return false
-				}
-			}
-			return true
-		})
-		if streamErr != nil {
-			return streamErr
-		}
-		if err != nil {
-			return err
-		}
-		if err := flush(); err != nil {
-			return err
-		}
-		state.LastSystemLogSince[service] = now
-		state.LastSystemLogCursor[service] = lastCursor
-	}
-	return a.SaveState(state)
-}
-
-type journalBatch[T any] struct {
-	items    []T
-	maxItems int
-	maxBytes int
-	bytes    int
-}
-
-func newJournalBatch[T any](maxItems, maxBytes int) *journalBatch[T] {
-	return &journalBatch[T]{
-		items:    make([]T, 0, maxItems),
-		maxItems: maxItems,
-		maxBytes: maxBytes,
-	}
-}
-
-func (b *journalBatch[T]) add(item T, byteSize int) {
-	b.items = append(b.items, item)
-	b.bytes += byteSize
-}
-
-func (b *journalBatch[T]) full() bool {
-	return len(b.items) >= b.maxItems || b.bytes >= b.maxBytes
-}
-
-func (b *journalBatch[T]) len() int {
-	return len(b.items)
-}
-
-func (b *journalBatch[T]) reset() {
-	b.items = b.items[:0]
-	b.bytes = 0
-}
-
-// journalSinceArg renders a stored RFC3339 timestamp as the local
-// "YYYY-MM-DD HH:MM:SS" form journalctl accepts on every systemd version. The
-// RFC3339 T/Z form is rejected before systemd v247, which would make every log
-// cycle fail on a node whose cursor was never set. Truncating to whole seconds
-// only ever re-reads entries; it never skips them.
-func journalSinceArg(value string) string {
-	parsed, err := time.Parse(time.RFC3339Nano, value)
-	if err != nil {
-		return value
-	}
-	return parsed.Local().Format(journalSinceLayout)
-}
-
-type journalEntry struct {
-	Message    string
-	Cursor     string
-	ObservedAt string
-	Level      string
-}
-
-func parseJournalJSONLine(line string) (journalEntry, bool) {
-	var raw struct {
-		Message           any    `json:"MESSAGE"`
-		Cursor            string `json:"__CURSOR"`
-		RealtimeTimestamp string `json:"__REALTIME_TIMESTAMP"`
-		Priority          string `json:"PRIORITY"`
-	}
-	if err := json.Unmarshal([]byte(line), &raw); err != nil {
-		return journalEntry{}, false
-	}
-	message := journalMessageString(raw.Message)
-	if message == "" {
-		return journalEntry{}, false
-	}
-	observedAt := ""
-	if raw.RealtimeTimestamp != "" {
-		if micros, err := strconv.ParseInt(raw.RealtimeTimestamp, 10, 64); err == nil {
-			observedAt = time.UnixMicro(micros).UTC().Format(time.RFC3339Nano)
-		}
-	}
-	return journalEntry{
-		Message:    message,
-		Cursor:     raw.Cursor,
-		ObservedAt: observedAt,
-		Level:      journaldPriorityLevel(raw.Priority),
-	}, true
-}
-
-func journaldPriorityLevel(priority string) string {
-	switch priority {
-	case "0":
-		return "emerg"
-	case "1":
-		return "alert"
-	case "2":
-		return "crit"
-	case "3":
-		return "err"
-	case "4":
-		return "warning"
-	case "5":
-		return "notice"
-	case "6":
-		return "info"
-	case "7":
-		return "debug"
-	default:
-		return ""
-	}
-}
-
-func journalMessageString(value any) string {
-	switch typed := value.(type) {
-	case string:
-		return typed
-	case []any:
-		buf := make([]byte, 0, len(typed))
-		for _, item := range typed {
-			number, ok := item.(float64)
-			if !ok || number < 0 || number > 255 {
-				return ""
-			}
-			buf = append(buf, byte(number))
-		}
-		return string(buf)
-	default:
-		return ""
-	}
-}
-
 func (a *Agent) LoadState() (State, error) {
 	raw, err := os.ReadFile(a.Config.StatePath)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return State{
-				BootID:                    uuid.NewString(),
-				LastCounters:              make(map[string]int64),
-				CounterEpoch:              make(map[string]int64),
-				LastSystemLogCursor:       make(map[string]string),
-				LastSystemLogSince:        make(map[string]string),
-				LastOpenRCSystemLogOffset: make(map[string]int64),
+				BootID:       uuid.NewString(),
+				LastCounters: make(map[string]int64),
+				CounterEpoch: make(map[string]int64),
 			}, nil
 		}
 		return State{}, err
@@ -1040,15 +818,6 @@ func (a *Agent) LoadState() (State, error) {
 	}
 	if state.CounterEpoch == nil {
 		state.CounterEpoch = make(map[string]int64)
-	}
-	if state.LastSystemLogCursor == nil {
-		state.LastSystemLogCursor = make(map[string]string)
-	}
-	if state.LastSystemLogSince == nil {
-		state.LastSystemLogSince = make(map[string]string)
-	}
-	if state.LastOpenRCSystemLogOffset == nil {
-		state.LastOpenRCSystemLogOffset = make(map[string]int64)
 	}
 	return state, nil
 }

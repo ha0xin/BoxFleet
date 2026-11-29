@@ -3,12 +3,6 @@ import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 
-import { adminMockPlugin } from "./mocks/admin";
-
-// By default `npm run dev` serves mock admin data so the UI is populated without
-// a running boxfleet-server. Set BOXFLEET_DEV_API=1 (or use `npm run dev:api`) to
-// proxy /api to a real server on :18081 instead.
-const useRealApi = process.env.BOXFLEET_DEV_API === "1";
 const apiPort = Number(process.env.BOXFLEET_E2E_SERVER_PORT ?? "18081");
 
 export default defineConfig({
@@ -16,7 +10,7 @@ export default defineConfig({
   // production asset URLs keep lazy CSS chunks and Monaco workers under that
   // runtime mount instead of leaking back to the public /admin path.
   base: "./",
-  plugins: [tailwindcss(), react(), ...(useRealApi ? [] : [adminMockPlugin()])],
+  plugins: [tailwindcss(), react()],
   resolve: {
     alias: [
       // monaco-yaml's worker manager still imports Monaco's documented ESM path;
@@ -32,11 +26,9 @@ export default defineConfig({
     outDir: "../internal/server/webui/assets/generated",
     emptyOutDir: true
   },
-  server: useRealApi
-    ? {
-        proxy: {
-          "/api": `http://127.0.0.1:${apiPort}`
-        }
-      }
-    : undefined
+  server: {
+    proxy: {
+      "/api": `http://127.0.0.1:${apiPort}`
+    }
+  }
 });

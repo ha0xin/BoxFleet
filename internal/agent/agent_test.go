@@ -140,26 +140,6 @@ func TestParseUserTrafficStat(t *testing.T) {
 	}
 }
 
-func TestParseJournalJSONLine(t *testing.T) {
-	entry, ok := parseJournalJSONLine(`{"__CURSOR":"cursor-1","__REALTIME_TIMESTAMP":"1715831731523456","MESSAGE":"inbound connection"}`)
-	if !ok {
-		t.Fatal("journal line was not parsed")
-	}
-	if entry.Cursor != "cursor-1" || entry.Message != "inbound connection" || entry.ObservedAt != "2024-05-16T03:55:31.523456Z" {
-		t.Fatalf("entry = %#v", entry)
-	}
-	if _, ok := parseJournalJSONLine(`not-json`); ok {
-		t.Fatal("invalid json parsed")
-	}
-	entry, ok = parseJournalJSONLine(`{"__CURSOR":"cursor-2","__REALTIME_TIMESTAMP":"1715831731523456","MESSAGE":[105,110,98,111,117,110,100]}`)
-	if !ok {
-		t.Fatal("journal byte-array line was not parsed")
-	}
-	if entry.Cursor != "cursor-2" || entry.Message != "inbound" {
-		t.Fatalf("entry = %#v", entry)
-	}
-}
-
 func TestExecRunnerStreamLinesDrainsLargeStderr(t *testing.T) {
 	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -783,24 +763,6 @@ func TestReadLinesSkipsOversizedLines(t *testing.T) {
 	}
 	if got := strings.Join(lines, ","); got != "first,last" {
 		t.Fatalf("lines = %q, want the oversized entry skipped", got)
-	}
-}
-
-func TestJournalSinceArgUsesSystemdAcceptedFormat(t *testing.T) {
-	t.Parallel()
-	arg := journalSinceArg("2026-07-26T05:00:00.123456789Z")
-	if strings.ContainsAny(arg, "TZ.") {
-		t.Fatalf("--since %q is not the plain systemd timestamp form", arg)
-	}
-	parsed, err := time.ParseInLocation(journalSinceLayout, arg, time.Local)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if want := time.Date(2026, 7, 26, 5, 0, 0, 0, time.UTC); !parsed.Equal(want) {
-		t.Fatalf("--since %q = %s, want %s", arg, parsed.UTC(), want)
-	}
-	if got := journalSinceArg("not-a-timestamp"); got != "not-a-timestamp" {
-		t.Fatalf("unparseable value = %q", got)
 	}
 }
 

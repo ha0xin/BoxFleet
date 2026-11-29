@@ -159,6 +159,27 @@ func (q *Queries) GetProxyAccessByIDs(ctx context.Context, arg GetProxyAccessByI
 	return i, err
 }
 
+const getProxyUserIDByNodeAuthName = `-- name: GetProxyUserIDByNodeAuthName :one
+SELECT c.proxy_user_id
+FROM proxy_accesses c
+JOIN proxies p ON p.id = c.proxy_id
+JOIN nodes n ON n.id = p.node_id
+WHERE (n.id = ?1 OR (n.name = ?1 AND n.deleted_at IS NULL))
+  AND c.auth_name = ?2
+`
+
+type GetProxyUserIDByNodeAuthNameParams struct {
+	NodeName string `json:"node_name"`
+	AuthName string `json:"auth_name"`
+}
+
+func (q *Queries) GetProxyUserIDByNodeAuthName(ctx context.Context, arg GetProxyUserIDByNodeAuthNameParams) (string, error) {
+	row := q.db.QueryRowContext(ctx, getProxyUserIDByNodeAuthName, arg.NodeName, arg.AuthName)
+	var proxy_user_id string
+	err := row.Scan(&proxy_user_id)
+	return proxy_user_id, err
+}
+
 const listProxyAccessesByNodeName = `-- name: ListProxyAccessesByNodeName :many
 SELECT d.id, d.proxy_id, d.proxy_user_id, d.proxy_user_name, d.node_id, d.node_name, d.node_public_host, d.proxy_name, d.protocol, d.listen, d.listen_port, d.transport, d.proxy_traffic_multiplier, d.proxy_enabled, d.settings_json, d.auth_name, d.enabled, d.quota_bytes, d.traffic_multiplier, d.credential_json, d.proxy_user_status, d.node_status, d.deleted_at, d.proxy_deleted_at, d.proxy_user_deleted_at, d.node_deleted_at, d.created_at, d.updated_at
 FROM proxy_access_details d
