@@ -3,16 +3,19 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/haoxin/boxfleet/internal/server/db"
 )
 
-func seedNetworkSeriesEvents(t *testing.T, ctx context.Context, store *db.DB) {
+func seedNetworkSeriesEvents(t *testing.T, ctx context.Context, store *db.DB) time.Time {
 	t.Helper()
 	seedAPITestNode(t, ctx, store)
+	base := time.Now().UTC().Truncate(24 * time.Hour).AddDate(0, 0, -1)
 	if err := store.RecordLogEvents(ctx, db.LogEventReport{
 		NodeName: "azus",
 		Events: []db.LogEventInput{{
@@ -22,8 +25,8 @@ func seedNetworkSeriesEvents(t *testing.T, ctx context.Context, store *db.DB) {
 			TargetPort:  443,
 			Action:      "connect",
 			Count:       3,
-			WindowStart: "2026-07-25T00:10:00Z",
-			WindowEnd:   "2026-07-25T00:10:00Z",
+			WindowStart: base.Add(10 * time.Minute).Format(time.RFC3339),
+			WindowEnd:   base.Add(10 * time.Minute).Format(time.RFC3339),
 		}, {
 			AuthName:    "vless-39090@alice",
 			SourceIP:    "115.27.221.55",
@@ -31,8 +34,8 @@ func seedNetworkSeriesEvents(t *testing.T, ctx context.Context, store *db.DB) {
 			TargetPort:  443,
 			Action:      "connect",
 			Count:       2,
-			WindowStart: "2026-07-25T02:40:00Z",
-			WindowEnd:   "2026-07-25T02:40:00Z",
+			WindowStart: base.Add(2*time.Hour + 40*time.Minute).Format(time.RFC3339),
+			WindowEnd:   base.Add(2*time.Hour + 40*time.Minute).Format(time.RFC3339),
 		}, {
 			AuthName:    "vless-39090@alice",
 			SourceIP:    "115.27.221.55",
@@ -40,12 +43,13 @@ func seedNetworkSeriesEvents(t *testing.T, ctx context.Context, store *db.DB) {
 			TargetPort:  443,
 			Action:      "connect",
 			Count:       7,
-			WindowStart: "2026-07-25T02:50:00Z",
-			WindowEnd:   "2026-07-25T02:50:00Z",
+			WindowStart: base.Add(2*time.Hour + 50*time.Minute).Format(time.RFC3339),
+			WindowEnd:   base.Add(2*time.Hour + 50*time.Minute).Format(time.RFC3339),
 		}},
 	}); err != nil {
 		t.Fatal(err)
 	}
+	return base
 }
 
 func adminGetJSON(t *testing.T, router http.Handler, path string, into any) {
@@ -71,14 +75,16 @@ func TestAdminNetworkEventSeriesEndpoint(t *testing.T) {
 	ctx := context.Background()
 	store := openAPITestDB(t)
 	router := NewRouter(Options{DB: store, AdminToken: "secret"})
-	seedNetworkSeriesEvents(t, ctx, store)
+	base := seedNetworkSeriesEvents(t, ctx, store)
+	start := base.Format(time.RFC3339)
+	end := base.Add(3 * time.Hour).Format(time.RFC3339)
 
 	var response adminNetworkEventSeriesResponse
-	adminGetJSON(t, router, "/api/admin/network-events/series?start=2026-07-25T00:00:00Z&end=2026-07-25T03:00:00Z", &response)
+	adminGetJSON(t, router, fmt.Sprintf("/api/admin/network-events/series?start=%s&end=%s", start, end), &response)
 	if response.Bucket != "hour" || response.Group != "total" || response.OffsetMinutes != 0 {
 		t.Fatalf("response envelope = %#v", response)
 	}
-	if response.Start != "2026-07-25T00:00:00Z" || response.End != "2026-07-25T03:00:00Z" {
+	if response.Start != start || response.End != end {
 		t.Fatalf("window echo = (%q, %q)", response.Start, response.End)
 	}
 	if len(response.Series) != 1 || response.Series[0].Key != "total" {
@@ -88,7 +94,7 @@ func TestAdminNetworkEventSeriesEndpoint(t *testing.T) {
 	if len(points) != 4 {
 		t.Fatalf("points = %#v", points)
 	}
-	if points[0].BucketStart != "2026-07-25T00:00:00Z" || points[0].Count != 3 {
+	if points[0].BucketStart != start || points[0].Count != 3 {
 		t.Fatalf("first bucket = %#v", points[0])
 	}
 	// Empty buckets are present because the server, not the client, zero-fills.
@@ -102,7 +108,7 @@ func TestAdminNetworkEventSeriesEndpoint(t *testing.T) {
 		t.Fatalf("actions = %#v", response.Actions)
 	}
 
-	adminGetJSON(t, router, "/api/admin/network-events/series?start=2026-07-25T00:00:00Z&end=2026-07-25T03:00:00Z&group=user", &response)
+	adminGetJSON(t, router, fmt.Sprintf("/api/admin/network-events/series?start=%s&end=%s&group=user", start, end), &response)
 	if response.Group != "user" || len(response.Series) != 1 || response.Series[0].Key != "alice" {
 		t.Fatalf("grouped series = %#v", response)
 	}
@@ -179,7 +185,7 @@ func TestAdminNetworkEventHostsEndpoint(t *testing.T) {
 	ctx := context.Background()
 	store := openAPITestDB(t)
 	router := NewRouter(Options{DB: store, AdminToken: "secret"})
-	seedNetworkSeriesEvents(t, ctx, store)
+	base := seedNetworkSeriesEvents(t, ctx, store)
 
 	var response adminNetworkEventHostsResponse
 	adminGetJSON(t, router, "/api/admin/network-events/hosts?service=youtube", &response)
@@ -202,7 +208,11 @@ func TestAdminNetworkEventHostsEndpoint(t *testing.T) {
 		t.Fatalf("paged response = %#v", response)
 	}
 
-	adminGetJSON(t, router, "/api/admin/network-events/hosts?node=azus&start=2026-07-25T02:45:00Z&end=2026-07-25T03:00:00Z", &response)
+	adminGetJSON(t, router, fmt.Sprintf(
+		"/api/admin/network-events/hosts?node=azus&start=%s&end=%s",
+		base.Add(2*time.Hour+45*time.Minute).Format(time.RFC3339),
+		base.Add(3*time.Hour).Format(time.RFC3339),
+	), &response)
 	if response.Total != 1 || response.Hosts[0].Host != "github.com" {
 		t.Fatalf("filtered response = %#v", response)
 	}

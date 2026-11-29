@@ -137,7 +137,7 @@ func seedSystemLogPageFixture(t *testing.T, ctx context.Context, store *DB) {
 			t.Fatal(err)
 		}
 	}
-	base := time.Date(2026, 7, 26, 12, 0, 0, 0, time.UTC)
+	base := time.Now().UTC().Truncate(time.Minute).Add(-time.Hour)
 	entries := []struct {
 		node    string
 		service string

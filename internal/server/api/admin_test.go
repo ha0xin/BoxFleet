@@ -33,7 +33,7 @@ func seedAdminSystemLogsFixture(t *testing.T, ctx context.Context, store *db.DB)
 	if _, err := store.CreateNode(ctx, "azus", "203.0.113.10"); err != nil {
 		t.Fatal(err)
 	}
-	base := time.Date(2026, 7, 26, 12, 0, 0, 0, time.UTC)
+	base := time.Now().UTC().Truncate(time.Minute).Add(-time.Hour)
 	entries := []db.SystemLogInput{
 		{Service: "sing-box", Level: "info", RawMessage: "inbound started", ObservedAt: base.Format(time.RFC3339Nano), Cursor: "s=1;i=1"},
 		{Service: "boxfleet-agent", Level: "warning", RawMessage: "config apply pending", ObservedAt: base.Add(time.Minute).Format(time.RFC3339Nano), Cursor: "s=1;i=2"},
