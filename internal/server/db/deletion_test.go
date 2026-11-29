@@ -69,7 +69,9 @@ func TestDeletionCascadeAndPreviewPreserveSharedCredentials(t *testing.T) {
 			if mode == "migration" {
 				// Seed a pre-034 database through its historical projection writer;
 				// the new public API requires the authorization-source tables.
-				grantPath = d.grantPathToUser
+				grantPath = func(ctx context.Context, userID, pathID string) (PathAccess, error) {
+					return grantLegacyPathForMigration(ctx, d, userID, pathID)
+				}
 			}
 			for _, name := range []string{"alice", "bob"} {
 				u, err := d.CreateProxyUser(ctx, CreateProxyUserParams{Name: name, GlobalQuotaBytes: 1234})

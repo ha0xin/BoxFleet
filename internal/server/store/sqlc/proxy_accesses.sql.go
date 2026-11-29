@@ -164,12 +164,10 @@ SELECT d.id, d.proxy_id, d.proxy_user_id, d.proxy_user_name, d.node_id, d.node_n
 FROM proxy_access_details d
 JOIN user_node_bindings b ON b.proxy_user_id = d.proxy_user_id AND b.node_id = d.node_id
 WHERE d.node_name = ?1
-  AND d.enabled = 1
   AND d.proxy_user_status = 'active'
   AND d.node_status = 'active'
   AND d.proxy_enabled = 1
   AND b.enabled = 1
-  AND d.deleted_at IS NULL
   AND d.proxy_deleted_at IS NULL
   AND d.proxy_user_deleted_at IS NULL
   AND d.node_deleted_at IS NULL
@@ -297,12 +295,10 @@ FROM proxy_access_details d
 JOIN user_node_bindings b ON b.proxy_user_id = d.proxy_user_id AND b.node_id = d.node_id
 WHERE d.proxy_user_name = ?1
   AND d.node_name = ?2
-  AND d.enabled = 1
   AND d.proxy_user_status = 'active'
   AND d.node_status = 'active'
   AND d.proxy_enabled = 1
   AND b.enabled = 1
-  AND d.deleted_at IS NULL
   AND d.proxy_deleted_at IS NULL
   AND d.proxy_user_deleted_at IS NULL
   AND d.node_deleted_at IS NULL
@@ -316,6 +312,128 @@ type ListProxyAccessesByUserNodeParams struct {
 
 func (q *Queries) ListProxyAccessesByUserNode(ctx context.Context, arg ListProxyAccessesByUserNodeParams) ([]ProxyAccessDetail, error) {
 	rows, err := q.db.QueryContext(ctx, listProxyAccessesByUserNode, arg.UserName, arg.NodeName)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ProxyAccessDetail
+	for rows.Next() {
+		var i ProxyAccessDetail
+		if err := rows.Scan(
+			&i.ID,
+			&i.ProxyID,
+			&i.ProxyUserID,
+			&i.ProxyUserName,
+			&i.NodeID,
+			&i.NodeName,
+			&i.NodePublicHost,
+			&i.ProxyName,
+			&i.Protocol,
+			&i.Listen,
+			&i.ListenPort,
+			&i.Transport,
+			&i.ProxyTrafficMultiplier,
+			&i.ProxyEnabled,
+			&i.SettingsJson,
+			&i.AuthName,
+			&i.Enabled,
+			&i.QuotaBytes,
+			&i.TrafficMultiplier,
+			&i.CredentialJson,
+			&i.ProxyUserStatus,
+			&i.NodeStatus,
+			&i.DeletedAt,
+			&i.ProxyDeletedAt,
+			&i.ProxyUserDeletedAt,
+			&i.NodeDeletedAt,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listRetainedProxyCredentialsByNodeName = `-- name: ListRetainedProxyCredentialsByNodeName :many
+SELECT id, proxy_id, proxy_user_id, proxy_user_name, node_id, node_name, node_public_host, proxy_name, protocol, listen, listen_port, transport, proxy_traffic_multiplier, proxy_enabled, settings_json, auth_name, enabled, quota_bytes, traffic_multiplier, credential_json, proxy_user_status, node_status, deleted_at, proxy_deleted_at, proxy_user_deleted_at, node_deleted_at, created_at, updated_at FROM proxy_access_details
+WHERE node_name = ?1
+  AND proxy_deleted_at IS NULL
+  AND proxy_user_deleted_at IS NULL
+  AND node_deleted_at IS NULL
+ORDER BY listen_port, proxy_name, proxy_user_name
+`
+
+func (q *Queries) ListRetainedProxyCredentialsByNodeName(ctx context.Context, nodeName string) ([]ProxyAccessDetail, error) {
+	rows, err := q.db.QueryContext(ctx, listRetainedProxyCredentialsByNodeName, nodeName)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ProxyAccessDetail
+	for rows.Next() {
+		var i ProxyAccessDetail
+		if err := rows.Scan(
+			&i.ID,
+			&i.ProxyID,
+			&i.ProxyUserID,
+			&i.ProxyUserName,
+			&i.NodeID,
+			&i.NodeName,
+			&i.NodePublicHost,
+			&i.ProxyName,
+			&i.Protocol,
+			&i.Listen,
+			&i.ListenPort,
+			&i.Transport,
+			&i.ProxyTrafficMultiplier,
+			&i.ProxyEnabled,
+			&i.SettingsJson,
+			&i.AuthName,
+			&i.Enabled,
+			&i.QuotaBytes,
+			&i.TrafficMultiplier,
+			&i.CredentialJson,
+			&i.ProxyUserStatus,
+			&i.NodeStatus,
+			&i.DeletedAt,
+			&i.ProxyDeletedAt,
+			&i.ProxyUserDeletedAt,
+			&i.NodeDeletedAt,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listReusableProxyCredentialsByUserID = `-- name: ListReusableProxyCredentialsByUserID :many
+SELECT id, proxy_id, proxy_user_id, proxy_user_name, node_id, node_name, node_public_host, proxy_name, protocol, listen, listen_port, transport, proxy_traffic_multiplier, proxy_enabled, settings_json, auth_name, enabled, quota_bytes, traffic_multiplier, credential_json, proxy_user_status, node_status, deleted_at, proxy_deleted_at, proxy_user_deleted_at, node_deleted_at, created_at, updated_at FROM proxy_access_details
+WHERE proxy_user_id = ?1
+  AND proxy_deleted_at IS NULL
+  AND proxy_user_deleted_at IS NULL
+  AND node_deleted_at IS NULL
+ORDER BY node_name, listen_port, proxy_name
+`
+
+func (q *Queries) ListReusableProxyCredentialsByUserID(ctx context.Context, proxyUserID string) ([]ProxyAccessDetail, error) {
+	rows, err := q.db.QueryContext(ctx, listReusableProxyCredentialsByUserID, proxyUserID)
 	if err != nil {
 		return nil, err
 	}
@@ -406,7 +524,7 @@ const rotateProxyAccessCredential = `-- name: RotateProxyAccessCredential :execr
 UPDATE proxy_accesses
 SET credential_json = ?1,
     updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-WHERE id = ?2 AND deleted_at IS NULL
+WHERE id = ?2
 `
 
 type RotateProxyAccessCredentialParams struct {

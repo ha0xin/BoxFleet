@@ -70,12 +70,10 @@ SELECT d.*
 FROM proxy_access_details d
 JOIN user_node_bindings b ON b.proxy_user_id = d.proxy_user_id AND b.node_id = d.node_id
 WHERE d.node_name = sqlc.arg(node_name)
-  AND d.enabled = 1
   AND d.proxy_user_status = 'active'
   AND d.node_status = 'active'
   AND d.proxy_enabled = 1
   AND b.enabled = 1
-  AND d.deleted_at IS NULL
   AND d.proxy_deleted_at IS NULL
   AND d.proxy_user_deleted_at IS NULL
   AND d.node_deleted_at IS NULL
@@ -87,12 +85,10 @@ FROM proxy_access_details d
 JOIN user_node_bindings b ON b.proxy_user_id = d.proxy_user_id AND b.node_id = d.node_id
 WHERE d.proxy_user_name = sqlc.arg(user_name)
   AND d.node_name = sqlc.arg(node_name)
-  AND d.enabled = 1
   AND d.proxy_user_status = 'active'
   AND d.node_status = 'active'
   AND d.proxy_enabled = 1
   AND b.enabled = 1
-  AND d.deleted_at IS NULL
   AND d.proxy_deleted_at IS NULL
   AND d.proxy_user_deleted_at IS NULL
   AND d.node_deleted_at IS NULL
@@ -112,7 +108,23 @@ ORDER BY node_name, listen_port, proxy_name;
 UPDATE proxy_accesses
 SET credential_json = sqlc.arg(credential_json),
     updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-WHERE id = sqlc.arg(id) AND deleted_at IS NULL;
+WHERE id = sqlc.arg(id);
 
 -- name: ProxyAuthNameExists :one
 SELECT EXISTS(SELECT 1 FROM proxy_accesses WHERE auth_name = sqlc.arg(auth_name));
+
+-- name: ListReusableProxyCredentialsByUserID :many
+SELECT * FROM proxy_access_details
+WHERE proxy_user_id = sqlc.arg(proxy_user_id)
+  AND proxy_deleted_at IS NULL
+  AND proxy_user_deleted_at IS NULL
+  AND node_deleted_at IS NULL
+ORDER BY node_name, listen_port, proxy_name;
+
+-- name: ListRetainedProxyCredentialsByNodeName :many
+SELECT * FROM proxy_access_details
+WHERE node_name = sqlc.arg(node_name)
+  AND proxy_deleted_at IS NULL
+  AND proxy_user_deleted_at IS NULL
+  AND node_deleted_at IS NULL
+ORDER BY listen_port, proxy_name, proxy_user_name;

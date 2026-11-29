@@ -146,7 +146,7 @@ func TestRotateUserCredentialsPreservesAccessAndTraffic(t *testing.T) {
 	}
 }
 
-func TestRotateUserCredentialsAtomicAndExcludesDeleted(t *testing.T) {
+func TestRotateUserCredentialsAtomicAndIncludesRetained(t *testing.T) {
 	ctx := context.Background()
 	d, rows := rotationFixture(t)
 	// The second write fails: the first secret must roll back too.
@@ -167,15 +167,20 @@ func TestRotateUserCredentialsAtomicAndExcludesDeleted(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n, err := d.RotateUserCredentials(ctx, "alice"); err != nil || n != 1 {
+	if n, err := d.RotateUserCredentials(ctx, "alice"); err != nil || n != 2 {
 		t.Fatalf("n=%d err=%v", n, err)
 	}
 	afterDeleted, err := d.getProxyCredentialByIDs(ctx, deleted.ProxyUserID, deleted.ProxyID)
 	if err != nil {
 		t.Fatal(err)
 	}
+	if deleted.CredentialJSON == afterDeleted.CredentialJSON {
+		t.Fatal("retained key was not rotated")
+	}
+	afterDeleted.CredentialJSON = deleted.CredentialJSON
+	afterDeleted.UpdatedAt = deleted.UpdatedAt
 	if !reflect.DeepEqual(deleted, afterDeleted) {
-		t.Fatal("changed deleted credential")
+		t.Fatal("rotation changed retained credential state")
 	}
 	if _, err := d.RotateUserCredentials(ctx, "missing"); err == nil {
 		t.Fatal("missing user accepted")

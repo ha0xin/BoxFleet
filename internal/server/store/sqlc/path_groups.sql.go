@@ -326,8 +326,12 @@ AND NOT EXISTS (
  SELECT 1 FROM path_group_members m JOIN paths p ON p.id=m.path_id
  WHERE m.group_id=g.id AND p.enabled=1 AND p.visibility='selectable'
  AND NOT EXISTS (
-  SELECT 1 FROM path_accesses a WHERE a.path_id=m.path_id
-  AND a.proxy_user_id=u.id AND a.enabled=1 AND a.deleted_at IS NULL
+  SELECT 1 FROM direct_path_grants d WHERE d.path_id=m.path_id
+  AND d.proxy_user_id=u.id AND d.enabled=1
+  UNION ALL
+  SELECT 1 FROM user_path_group_grants a JOIN path_groups other ON other.id=a.group_id
+  JOIN path_group_members member ON member.group_id=other.id
+  WHERE a.proxy_user_id=u.id AND member.path_id=m.path_id AND other.enabled=1 AND other.deleted_at IS NULL
  )
 )
 WHERE g.deleted_at IS NULL

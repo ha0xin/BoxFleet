@@ -37,7 +37,7 @@ func TestIssueVLESSRealityCredential(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	access, err := store.IssueVLESSRealityCredential(ctx, IssueCredentialParams{
+	access, err := store.IssueVLESSRealityAccess(ctx, IssueCredentialParams{
 		UserName:  "alice",
 		NodeName:  "azus",
 		ProxyName: "vless-39090",
@@ -103,7 +103,7 @@ func TestIssueVLESSRealityCredential(t *testing.T) {
 	if len(list) != 0 {
 		t.Fatalf("revoked access still renders = %#v", list)
 	}
-	reissued, err := store.IssueVLESSRealityCredential(ctx, IssueCredentialParams{
+	reissued, err := store.IssueVLESSRealityAccess(ctx, IssueCredentialParams{
 		UserName:  "alice",
 		NodeName:  "azus",
 		ProxyName: "vless-39090",
@@ -118,15 +118,15 @@ func TestIssueVLESSRealityCredential(t *testing.T) {
 	if err := json.Unmarshal([]byte(reissued.CredentialJSON), &reissuedVLESS); err != nil {
 		t.Fatal(err)
 	}
-	if reissuedVLESS.UUID == vless.UUID {
-		t.Fatalf("reissue after revoke reinstated the revoked uuid %q", vless.UUID)
+	if reissuedVLESS.UUID != vless.UUID {
+		t.Fatalf("reissue after revoke changed the retained uuid %q", vless.UUID)
 	}
 	if reissuedVLESS.Flow != VLESSRealityFlowVision {
 		t.Fatalf("reissued flow = %q", reissuedVLESS.Flow)
 	}
 }
 
-func TestReissueAfterSoftDeleteRotatesShadowsocksPassword(t *testing.T) {
+func TestReissueAfterSoftDeleteReusesShadowsocksPassword(t *testing.T) {
 	ctx := context.Background()
 	store := openTestDB(t)
 	if _, err := store.CreateProxyUser(ctx, CreateProxyUserParams{Name: "alice"}); err != nil {
@@ -170,8 +170,8 @@ func TestReissueAfterSoftDeleteRotatesShadowsocksPassword(t *testing.T) {
 	if err := json.Unmarshal([]byte(reissued.CredentialJSON), &after); err != nil {
 		t.Fatal(err)
 	}
-	if after.Password == before.Password {
-		t.Fatal("restore after soft delete reinstated the previous password")
+	if after.Password != before.Password {
+		t.Fatal("restore after soft delete changed the retained password")
 	}
 }
 

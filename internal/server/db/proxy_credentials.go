@@ -89,9 +89,8 @@ func (db *DB) IssueShadowsocks2022Credential(ctx context.Context, params IssueCr
 }
 
 // RotateUserCredentials replaces secrets in place, preserving authorization and
-// counter identities. Disabled credentials are rotated without re-enabling them;
-// deleted credentials and retired resources are excluded. Config publication is
-// deliberately left to the existing review/apply workflow.
+// counter identities and authorization. Retained keys rotate even while
+// ungranted; retired resources are excluded. Publication remains explicit.
 func (db *DB) RotateUserCredentials(ctx context.Context, userName string) (int, error) {
 	count := 0
 	err := db.withTx(ctx, func(q *store.Queries) error {
@@ -99,7 +98,7 @@ func (db *DB) RotateUserCredentials(ctx context.Context, userName string) (int, 
 		if err != nil {
 			return err
 		}
-		rows, err := q.ListProxyAccessesByUserName(ctx, user.Name)
+		rows, err := q.ListReusableProxyCredentialsByUserID(ctx, user.ID)
 		if err != nil {
 			return err
 		}
@@ -149,21 +148,17 @@ func (db *DB) issueProxyCredential(
 	if !binding.Enabled {
 		return ProxyCredential{}, fmt.Errorf("binding for user %q on node %q is disabled", user.Name, proxy.NodeName)
 	}
+	return db.ensureProxyCredential(ctx, user, proxy, generate)
+}
+
+func (db *DB) ensureProxyCredential(ctx context.Context, user ProxyUser, proxy Proxy, generate func(Proxy) (string, error)) (ProxyCredential, error) {
 	existing, err := db.getProxyCredentialByIDs(ctx, user.ID, proxy.ID)
 	if err == nil {
 		if existing.Enabled && !existing.DeletedAt.Valid {
 			return existing, nil
 		}
-		// A disabled or soft-deleted access may have been revoked because its
-		// secret leaked, and nothing in the schema separates that from a routine
-		// unused-credential disable. Restoring always mints a fresh secret so a
-		// revoked UUID/password can never be reinstated.
-		credentialJSON, err := generate(proxy)
-		if err != nil {
-			return ProxyCredential{}, err
-		}
 		if _, err := db.q.RestoreProxyAccess(ctx, store.RestoreProxyAccessParams{
-			CredentialJson: credentialJSON,
+			CredentialJson: existing.CredentialJSON,
 			ProxyUserID:    user.ID,
 			ProxyID:        proxy.ID,
 		}); err != nil {
@@ -242,12 +237,24 @@ func (db *DB) IssueShadowsocks2022Access(ctx context.Context, params IssueCreden
 }
 
 func (db *DB) SoftDeleteProxyCredential(ctx context.Context, userName, nodeName, proxyName string) (ProxyCredential, error) {
+	if !db.transactional {
+		var result ProxyCredential
+		err := db.atomic(ctx, func(tx *DB) error {
+			var e error
+			result, e = tx.SoftDeleteProxyCredential(ctx, userName, nodeName, proxyName)
+			return e
+		})
+		return result, err
+	}
 	user, err := db.GetProxyUser(ctx, userName)
 	if err != nil {
 		return ProxyCredential{}, err
 	}
 	proxy, err := db.GetProxy(ctx, nodeName, proxyName)
 	if err != nil {
+		return ProxyCredential{}, err
+	}
+	if err := db.revokeProxyPathGrants(ctx, user.ID, proxy.ID); err != nil {
 		return ProxyCredential{}, err
 	}
 	affected, err := db.q.SoftDeleteProxyAccess(ctx, store.SoftDeleteProxyAccessParams{
@@ -264,12 +271,24 @@ func (db *DB) SoftDeleteProxyCredential(ctx context.Context, userName, nodeName,
 }
 
 func (db *DB) RevokeProxyCredential(ctx context.Context, userName, nodeName, proxyName string) (ProxyCredential, error) {
+	if !db.transactional {
+		var result ProxyCredential
+		err := db.atomic(ctx, func(tx *DB) error {
+			var e error
+			result, e = tx.RevokeProxyCredential(ctx, userName, nodeName, proxyName)
+			return e
+		})
+		return result, err
+	}
 	user, err := db.GetProxyUser(ctx, userName)
 	if err != nil {
 		return ProxyCredential{}, err
 	}
 	proxy, err := db.GetProxy(ctx, nodeName, proxyName)
 	if err != nil {
+		return ProxyCredential{}, err
+	}
+	if err := db.revokeProxyPathGrants(ctx, user.ID, proxy.ID); err != nil {
 		return ProxyCredential{}, err
 	}
 	if err := db.setProxyCredentialEnabledByIDs(ctx, user.ID, proxy.ID, false); err != nil {
@@ -279,6 +298,15 @@ func (db *DB) RevokeProxyCredential(ctx context.Context, userName, nodeName, pro
 }
 
 func (db *DB) SetProxyCredentialEnabled(ctx context.Context, userName, nodeName, proxyName string, enabled bool) (ProxyCredential, error) {
+	if !db.transactional {
+		var result ProxyCredential
+		err := db.atomic(ctx, func(tx *DB) error {
+			var e error
+			result, e = tx.SetProxyCredentialEnabled(ctx, userName, nodeName, proxyName, enabled)
+			return e
+		})
+		return result, err
+	}
 	user, err := db.GetProxyUser(ctx, userName)
 	if err != nil {
 		return ProxyCredential{}, err
@@ -286,6 +314,21 @@ func (db *DB) SetProxyCredentialEnabled(ctx context.Context, userName, nodeName,
 	proxy, err := db.GetProxy(ctx, nodeName, proxyName)
 	if err != nil {
 		return ProxyCredential{}, err
+	}
+	if enabled {
+		credential, err := db.ensureProxyCredential(ctx, user, proxy, generateProxyCredential)
+		if err != nil {
+			return ProxyCredential{}, err
+		}
+		if err = db.GrantDirectPathsForCredential(ctx, credential); err != nil {
+			return ProxyCredential{}, err
+		}
+		return credential, nil
+	}
+	if !enabled {
+		if err := db.revokeProxyPathGrants(ctx, user.ID, proxy.ID); err != nil {
+			return ProxyCredential{}, err
+		}
 	}
 	if err := db.setProxyCredentialEnabledByIDs(ctx, user.ID, proxy.ID, enabled); err != nil {
 		return ProxyCredential{}, err
@@ -313,6 +356,11 @@ func (db *DB) GetProxyCredential(ctx context.Context, userName, nodeName, proxyN
 }
 
 func (db *DB) ListProxyCredentialsByNode(ctx context.Context, nodeName string) ([]ProxyCredential, error) {
+	if !db.transactional {
+		var result []ProxyCredential
+		err := db.atomic(ctx, func(tx *DB) error { var e error; result, e = tx.ListProxyCredentialsByNode(ctx, nodeName); return e })
+		return result, err
+	}
 	node, err := db.GetNode(ctx, nodeName)
 	if err != nil {
 		return nil, err
@@ -325,10 +373,19 @@ func (db *DB) ListProxyCredentialsByNode(ctx context.Context, nodeName string) (
 	for _, row := range rows {
 		out = append(out, proxyCredentialFromDetail(row))
 	}
-	return out, nil
+	return db.filterRequiredCredentials(ctx, out)
 }
 
 func (db *DB) ListProxyCredentialsByUserNode(ctx context.Context, userName, nodeName string) ([]ProxyCredential, error) {
+	if !db.transactional {
+		var result []ProxyCredential
+		err := db.atomic(ctx, func(tx *DB) error {
+			var e error
+			result, e = tx.ListProxyCredentialsByUserNode(ctx, userName, nodeName)
+			return e
+		})
+		return result, err
+	}
 	node, err := db.GetNode(ctx, nodeName)
 	if err != nil {
 		return nil, err
@@ -344,7 +401,7 @@ func (db *DB) ListProxyCredentialsByUserNode(ctx context.Context, userName, node
 	for _, row := range rows {
 		out = append(out, proxyCredentialFromDetail(row))
 	}
-	return out, nil
+	return db.filterRequiredCredentials(ctx, out)
 }
 
 func (db *DB) ListProxyCredentialsByUser(ctx context.Context, userName string) ([]ProxyCredential, error) {
@@ -371,12 +428,29 @@ func (db *DB) getProxyCredentialByIDs(ctx context.Context, userID, proxyID strin
 }
 
 func (db *DB) GetProxyCredentialByIDs(ctx context.Context, userID, proxyID string) (ProxyCredential, error) {
+	if !db.transactional {
+		var result ProxyCredential
+		err := db.atomic(ctx, func(tx *DB) error {
+			var e error
+			result, e = tx.GetProxyCredentialByIDs(ctx, userID, proxyID)
+			return e
+		})
+		return result, err
+	}
 	credential, err := db.getProxyCredentialByIDs(ctx, strings.TrimSpace(userID), strings.TrimSpace(proxyID))
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return ProxyCredential{}, fmt.Errorf("credential for user %q on proxy %q not found", userID, proxyID)
 		}
 		return ProxyCredential{}, err
+	}
+	required, err := db.requiredProxyIDs(ctx, credential.ProxyUserID)
+	if err != nil {
+		return ProxyCredential{}, err
+	}
+	credential.Enabled = required[credential.ProxyID]
+	if credential.Enabled {
+		credential.DeletedAt = sql.NullString{}
 	}
 	return credential, nil
 }

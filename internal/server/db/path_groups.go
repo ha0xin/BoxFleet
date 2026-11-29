@@ -426,8 +426,8 @@ func groupGranted(grants []store.UserPathGroupGrant, user, group string) bool {
 	return false
 }
 
-// Existing effective grants do not re-issue credentials: a membership edit must
-// not silently restore a credential or node binding disabled by an operator.
+// Rebuild the authorization projection from current selection. Previous
+// PathAccess/credential flags are outputs, not authorization inputs.
 func (db *DB) reconcilePathGrants(ctx context.Context, userID string) error {
 	user, err := db.GetProxyUser(ctx, userID)
 	if err != nil {
@@ -441,67 +441,19 @@ func (db *DB) reconcilePathGrants(ctx context.Context, userID string) error {
 	if err != nil {
 		return err
 	}
-	active := map[string]bool{}
-	previouslyRequired := map[string]bool{}
-	var collect func(string, map[string]bool, map[string]bool) error
-	collect = func(pid string, proxies, seen map[string]bool) error {
-		if seen[pid] {
-			return nil
-		}
-		seen[pid] = true
-		p, e := db.GetPath(ctx, pid)
-		if e != nil {
-			return e
-		}
-		ep, e := db.GetEndpoint(ctx, p.EndpointID)
-		if e != nil {
-			return e
-		}
-		proxies[ep.ProxyID] = true
-		if p.DialerPathID.Valid {
-			return collect(p.DialerPathID.String, proxies, seen)
-		}
-		return nil
-	}
 	for _, r := range rows {
-		if r.DeletedAt.Valid || r.Enabled != 1 {
-			continue
-		}
-		if err = collect(r.PathID, previouslyRequired, map[string]bool{}); err != nil {
-			return err
-		}
-		if containsID(desired, r.PathID) {
-			active[r.PathID] = true
-			continue
-		}
-		if _, err = db.q.SoftDeletePathAccess(ctx, store.SoftDeletePathAccessParams{PathID: r.PathID, ProxyUserID: user.ID}); err != nil {
-			return err
-		}
-	}
-	credentials, err := db.q.ListGroupUserCredentialsIncludingRevoked(ctx, user.ID)
-	if err != nil {
-		return err
-	}
-	blocked := map[string]bool{}
-	for _, c := range credentials {
-		if previouslyRequired[c.ProxyID] && (c.Enabled != 1 || c.DeletedAt.Valid) {
-			blocked[c.ProxyID] = true
+		if !containsID(desired, r.PathID) && r.Enabled == 1 && !r.DeletedAt.Valid {
+			if _, err = db.q.SoftDeletePathAccess(ctx, store.SoftDeletePathAccessParams{PathID: r.PathID, ProxyUserID: user.ID}); err != nil {
+				return err
+			}
 		}
 	}
 	for _, pid := range desired {
-		if !active[pid] {
-			required := map[string]bool{}
-			if err = collect(pid, required, map[string]bool{}); err != nil {
-				return err
-			}
-			for proxyID := range required {
-				if blocked[proxyID] {
-					return fmt.Errorf("credentials for Proxy %s were disabled; restore explicitly before extending group access", proxyID)
-				}
-			}
-			if _, err = db.grantPathToUser(ctx, user.ID, pid); err != nil {
-				return err
-			}
+		if err = db.ensurePathCredentials(ctx, user, pid); err != nil {
+			return err
+		}
+		if _, err = db.grantPathAccess(ctx, user.ID, pid); err != nil {
+			return err
 		}
 	}
 	if err = db.validatePublishedNamesForUser(ctx, user.ID, "", nil); err != nil {
