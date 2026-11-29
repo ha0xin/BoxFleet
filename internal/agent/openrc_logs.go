@@ -8,7 +8,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"time"
 
@@ -59,33 +58,6 @@ func readOpenRCLog(path string, offset int64) ([]string, int64, error) {
 		}
 	}
 	return lines, offset + consumed, nil
-}
-
-func (a *Agent) reportOpenRCNetworkLogs(ctx context.Context) error {
-	state, err := a.LoadState()
-	if err != nil {
-		return err
-	}
-	lines, next, err := readOpenRCLog(a.openRCLogPath(a.Config.SingBoxService), state.LastOpenRCLogOffset)
-	if err != nil {
-		return err
-	}
-	now := time.Now().UTC().Format(time.RFC3339Nano)
-	for start := 0; start < len(lines); start += journalBatchMaxEntries {
-		end := start + journalBatchMaxEntries
-		if end > len(lines) {
-			end = len(lines)
-		}
-		events := make([]model.LogEventInput, 0, end-start)
-		for i, line := range lines[start:end] {
-			events = append(events, model.LogEventInput{Action: "sing-box", RawMessage: line, Cursor: "openrc:" + strconv.FormatInt(state.LastOpenRCLogOffset+int64(start+i), 10), ObservedAt: now, Count: 1, WindowStart: now, WindowEnd: now})
-		}
-		if err := a.postJSON(ctx, "/api/node/logs", model.LogEventReport{Events: events}); err != nil {
-			return err
-		}
-	}
-	state.LastOpenRCLogOffset = next
-	return a.SaveState(state)
 }
 
 func (a *Agent) reportOpenRCSystemLogs(ctx context.Context) error {

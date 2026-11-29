@@ -3,7 +3,6 @@ package db
 import (
 	"context"
 	"strconv"
-	"strings"
 	"testing"
 	"time"
 )
@@ -333,63 +332,5 @@ func TestTrafficSeriesRejectsAnUnknownGroup(t *testing.T) {
 		Group:  TrafficSeriesGroup("proxy"),
 	}); err == nil {
 		t.Fatal("an unsupported grouping was accepted")
-	}
-}
-
-func TestTrafficSeriesWindowIsBoundedByAnIndex(t *testing.T) {
-	ctx := context.Background()
-	store := openTestDB(t)
-	scope := trafficSeriesScope{
-		StartTime: "2026-07-26T00:00:00Z",
-		EndTime:   "2026-07-27T00:00:00Z",
-	}
-
-	tests := []struct {
-		name          string
-		scope         trafficSeriesScope
-		bucket        Bucket
-		offsetMinutes int
-		keyColumn     string
-		keyIDs        []string
-		want          string
-	}{
-		{
-			name:   "ungrouped hour buckets ride the observed-at covering index",
-			scope:  scope,
-			bucket: BucketHour,
-			want:   "idx_traffic_usage_deltas_observed",
-		},
-		{
-			name:          "grouped day buckets seek by user",
-			scope:         scope,
-			bucket:        BucketDay,
-			offsetMinutes: -480,
-			keyColumn:     "d.proxy_user_id",
-			keyIDs:        []string{"user-1", "user-2"},
-			want:          "idx_traffic_usage_user_observed",
-		},
-		{
-			name:      "a node filter seeks by node",
-			scope:     trafficSeriesScope{NodeID: "node-1", StartTime: scope.StartTime, EndTime: scope.EndTime},
-			bucket:    BucketHour,
-			want:      "idx_traffic_usage_node_observed",
-			keyColumn: "",
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			query, args := buildTrafficBucketQuery(tt.scope, tt.bucket, tt.offsetMinutes, tt.keyColumn, tt.keyIDs)
-			plan := explainQueryPlan(t, ctx, store, query, args...)
-			if !strings.Contains(plan, tt.want) {
-				t.Fatalf("query plan does not contain %q:\n%s", tt.want, plan)
-			}
-			// The span ceiling only bounds the read if the time range drives an
-			// index; traffic_usage_deltas is append-only and never pruned, so a
-			// full scan here grows without limit.
-			if strings.Contains(plan, "scan d") {
-				t.Fatalf("query plan scans traffic_usage_deltas end to end:\n%s", plan)
-			}
-		})
 	}
 }

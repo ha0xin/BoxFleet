@@ -64,11 +64,6 @@ func TestAdminPathGroupsPreviewGrantSourcesAndRevoke(t *testing.T) {
 	if rec.Code != 200 {
 		t.Fatalf("selection %d %s", rec.Code, rec.Body.String())
 	}
-	rec = httptest.NewRecorder()
-	router.ServeHTTP(rec, adminJSONRequest(t, http.MethodPost, "/api/admin/path-groups/preview", db.PathGroupChange{Operation: "grant", GroupID: created.GroupID, UserID: u.ID}))
-	if rec.Code != http.StatusGone {
-		t.Fatalf("legacy group grant accepted: %d", rec.Code)
-	}
 	config, err := render.RenderNodeConfig(ctx, d, "azus")
 	if err != nil || !strings.Contains(string(config), "@bob-groups") {
 		t.Fatalf("group credential not rendered: %s %v", config, err)

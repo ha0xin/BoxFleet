@@ -65,9 +65,7 @@ All routes use existing admin authentication and mount:
 
 Selection batches contain 1–200 unique selectable Paths. New selections require
 enabled Paths. Validation, technical credentials, bindings and projection are
-handled in one transaction. Legacy `grant` / `revoke` group operations return 410;
-clients must use Path selection. Existing individual POST/DELETE routes remain.
+handled in one transaction. Clients update access via Path selection or
+existing individual POST/DELETE routes.
 Inventory edits retain internal preview tokens for concurrent-change checks,
 without an additional UI confirmation.
-
-Design history: [original sustained-authorization plan](path-groups-plan.md).

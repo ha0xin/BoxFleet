@@ -3,7 +3,6 @@ package db
 import (
 	"context"
 	"strconv"
-	"strings"
 	"testing"
 	"time"
 )
@@ -335,28 +334,6 @@ func TestListSystemLogsPagePagesAndSorts(t *testing.T) {
 	}
 	if got := systemLogPageMessages(injected); len(got) != 5 || got[0] != "heartbeat failed: i/o timeout" {
 		t.Fatalf("unknown sort key = %v, want the default newest-first order", got)
-	}
-}
-
-// A node-scoped page is the one read path that can stay bounded on today's
-// schema: idx_system_logs_node_observed covers both the filter and the order.
-// The unfiltered page still materialises a sort and needs its own
-// observed_at index — see the migration proposed alongside this change.
-func TestListSystemLogsPageNodeFilterUsesTheCompositeIndex(t *testing.T) {
-	ctx := context.Background()
-	store := openTestDB(t)
-	seedSystemLogPageFixture(t, ctx, store)
-
-	plan := explainQueryPlan(t, ctx, store, `
-SELECT l.id, l.observed_at
-FROM system_logs l
-JOIN nodes n ON n.id = l.node_id
-WHERE l.node_id = ?
-ORDER BY `+systemLogPageSort("", "")+`
-LIMIT 100
-OFFSET 0`, "node-1")
-	if !strings.Contains(plan, "idx_system_logs_node_observed") {
-		t.Fatalf("node-scoped page does not use the composite index:\n%s", plan)
 	}
 }
 

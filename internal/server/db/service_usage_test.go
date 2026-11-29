@@ -42,7 +42,7 @@ func TestNetworkEventHostCountsFoldCasingAndRankByConnections(t *testing.T) {
 	if hosts[1].Host != "www.youtube.com" || hosts[1].Connections != 7 {
 		t.Fatalf("second host = %#v", hosts[1])
 	}
-	if hosts[1].LastSeen != "2026-07-25T00:20:00Z" {
+	if hosts[1].LastSeen != "2026-07-25T00:20:00.000Z" {
 		t.Fatalf("last seen = %q", hosts[1].LastSeen)
 	}
 }

@@ -116,25 +116,6 @@ type TrafficDelta struct {
 	ObservedAt    string `json:"observed_at"`
 }
 
-type LogEventReport struct {
-	NodeName string          `json:"node_name"`
-	Events   []LogEventInput `json:"events"`
-}
-
-type LogEventInput struct {
-	AuthName    string `json:"auth_name"`
-	SourceIP    string `json:"source_ip"`
-	TargetHost  string `json:"target_host"`
-	TargetPort  int64  `json:"target_port"`
-	Action      string `json:"action"`
-	RawMessage  string `json:"raw_message"`
-	Count       int64  `json:"count"`
-	WindowStart string `json:"window_start"`
-	WindowEnd   string `json:"window_end"`
-	ObservedAt  string `json:"observed_at"`
-	Cursor      string `json:"cursor"`
-}
-
 type SystemLogReport struct {
 	NodeName string           `json:"node_name"`
 	Entries  []SystemLogInput `json:"entries"`

@@ -1,7 +1,21 @@
 import { useEffect, useRef } from "react";
-import * as monaco from "monaco-editor";
+import * as monaco from "monaco-editor/editor";
+import "monaco-editor/editor/browser/coreCommands";
+import "monaco-editor/editor/contrib/bracketMatching/browser/bracketMatching";
+import "monaco-editor/editor/contrib/comment/browser/comment";
+import "monaco-editor/editor/contrib/contextmenu/browser/contextmenu";
+import "monaco-editor/editor/contrib/find/browser/findController";
+import "monaco-editor/editor/contrib/folding/browser/folding";
+import "monaco-editor/editor/contrib/format/browser/formatActions";
+import "monaco-editor/editor/contrib/hover/browser/hoverContribution";
+import "monaco-editor/editor/contrib/indentation/browser/indentation";
+import "monaco-editor/editor/contrib/multicursor/browser/multicursor";
+import "monaco-editor/editor/contrib/suggest/browser/suggestController";
+import "monaco-editor/editor/contrib/wordHighlighter/browser/wordHighlighter";
+import "monaco-editor/languages/definitions/javascript/register";
+import "monaco-editor/languages/definitions/yaml/register";
+import { javascriptDefaults } from "monaco-editor/languages/features/typescript/register";
 import EditorWorker from "monaco-editor/editor/editor.worker?worker";
-import JSONWorker from "monaco-editor/language/json/json.worker?worker";
 import TSWorker from "monaco-editor/language/typescript/ts.worker?worker";
 import { configureMonacoYaml, type JSONSchema } from "monaco-yaml";
 import mihomoSchema from "meta-json-schema/schemas/meta-json-schema.json";
@@ -23,7 +37,6 @@ function ensureMonacoConfigured() {
   environment.MonacoEnvironment = {
     getWorker: (_moduleId, label) => {
       if (label === "yaml") return new YAMLWorker();
-      if (label === "json") return new JSONWorker();
       if (label === "javascript" || label === "typescript") return new TSWorker();
       return new EditorWorker();
     }
@@ -39,7 +52,30 @@ function ensureMonacoConfigured() {
     }
   };
 
-  configureMonacoYaml(monaco, {
+  // monaco-yaml@5.5 still calls the pre-0.56 createWebWorker({ label, createData })
+  // signature; adapt it to monaco-editor@0.56's { worker } descriptor.
+  const monacoForYaml = {
+    ...monaco,
+    editor: {
+      ...monaco.editor,
+      createWebWorker: <T extends object>(opts: {
+        createData?: unknown;
+        host?: monaco.editor.IInternalWebWorkerOptions["host"];
+        keepIdleModels?: boolean;
+      }) => {
+        const worker = new YAMLWorker();
+        worker.postMessage("ignore");
+        worker.postMessage(opts.createData);
+        return monaco.editor.createWebWorker<T>({
+          worker: Promise.resolve(worker),
+          host: opts.host,
+          keepIdleModels: opts.keepIdleModels
+        });
+      }
+    }
+  };
+
+  configureMonacoYaml(monacoForYaml as unknown as typeof monaco, {
     enableSchemaRequest: false,
     validate: true,
     format: { enable: true },
@@ -54,10 +90,6 @@ function ensureMonacoConfigured() {
       }
     ]
   });
-
-  const javascriptDefaults = (monaco as unknown as {
-    typescript: { javascriptDefaults: { addExtraLib: (source: string, path: string) => unknown } };
-  }).typescript.javascriptDefaults;
 
   javascriptDefaults.addExtraLib(
     `type MihomoProxy = Record<string, unknown> & { name: string; type: string };

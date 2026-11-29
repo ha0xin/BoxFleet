@@ -294,9 +294,3 @@ WHERE (connection_id = '' AND bucket_start < sqlc.arg(before_time))
 -- name: DeleteConnectionReportsBefore :exec
 DELETE FROM connection_reports
 WHERE window_end < sqlc.arg(before_time);
-
--- name: ActivateNetworkStreamSource :exec
-INSERT INTO network_event_source_intervals(node_id, started_at)
-SELECT sqlc.arg(node_id), sqlc.arg(started_at)
-WHERE EXISTS(SELECT 1 FROM node_connection_telemetry WHERE node_id=sqlc.arg(node_id) AND enabled=1)
-AND NOT EXISTS(SELECT 1 FROM network_event_source_intervals WHERE node_id=sqlc.arg(node_id) AND ended_at IS NULL);

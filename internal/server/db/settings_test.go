@@ -34,48 +34,51 @@ func TestNetworkEventRetentionSettings(t *testing.T) {
 	}
 }
 
-func TestDeleteExpiredLogEvents(t *testing.T) {
+func TestDeleteExpiredConnectionEvents(t *testing.T) {
 	ctx := context.Background()
 	store := openTestDB(t)
 	seedTrafficFixture(t, ctx, store)
-	if err := store.SetNetworkEventRetentionDays(ctx, 90); err != nil {
+	if err := store.SetConnectionEventRetentionDays(ctx, 90); err != nil {
 		t.Fatal(err)
 	}
 
 	oldEnd := time.Now().UTC().AddDate(0, 0, -120).Format(time.RFC3339)
 	recentEnd := time.Now().UTC().AddDate(0, 0, -10).Format(time.RFC3339)
-	if err := store.RecordLogEvents(ctx, LogEventReport{
-		NodeName: "azus",
-		Events: []LogEventInput{{
-			AuthName:    "vless-39090@alice",
-			SourceIP:    "115.27.221.55",
-			TargetHost:  "old.example.com",
-			TargetPort:  443,
-			Action:      "connect",
-			RawMessage:  "old event",
-			WindowStart: oldEnd,
-			WindowEnd:   oldEnd,
-			Count:       1,
+	if err := store.RecordConnectionReport(ctx, ConnectionReport{
+		NodeName:    "azus",
+		Sequence:    1,
+		AgentBootID: "retention-boot",
+		WindowStart: recentEnd,
+		WindowEnd:   recentEnd,
+		ReportedAt:  recentEnd,
+		Buckets: []ConnectionBucket{{
+			AuthName:          "vless-39090@alice",
+			SourceIP:          "115.27.221.55",
+			TargetHost:        "old.example.com",
+			TargetPort:        443,
+			ConnectionsOpened: 1,
+			BucketStart:       oldEnd,
+			WindowStart:       oldEnd,
+			WindowEnd:         oldEnd,
 		}, {
-			AuthName:    "vless-39090@alice",
-			SourceIP:    "115.27.221.55",
-			TargetHost:  "recent.example.com",
-			TargetPort:  443,
-			Action:      "connect",
-			RawMessage:  "recent event",
-			WindowStart: recentEnd,
-			WindowEnd:   recentEnd,
-			Count:       1,
+			AuthName:          "vless-39090@alice",
+			SourceIP:          "115.27.221.55",
+			TargetHost:        "recent.example.com",
+			TargetPort:        443,
+			ConnectionsOpened: 1,
+			BucketStart:       recentEnd,
+			WindowStart:       recentEnd,
+			WindowEnd:         recentEnd,
 		}},
 	}); err != nil {
 		t.Fatal(err)
 	}
 
-	logs, err := store.ListRecentLogEventsByUser(ctx, "alice", 10)
+	page, err := store.ListLogEventsPage(ctx, LogEventFilter{UserName: "alice", Limit: 10})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(logs) != 1 || logs[0].TargetHost != "recent.example.com" {
-		t.Fatalf("logs after retention cleanup = %#v", logs)
+	if page.Total != 1 || len(page.Events) != 1 || page.Events[0].TargetHost != "recent.example.com" {
+		t.Fatalf("events after retention cleanup = %#v", page)
 	}
 }

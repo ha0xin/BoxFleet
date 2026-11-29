@@ -187,23 +187,23 @@ type NetworkEventRecord struct {
 	WindowEnd         string         `json:"window_end"`
 	CreatedAt         string         `json:"created_at"`
 	Source            string         `json:"source"`
-	Domain            interface{}    `json:"domain"`
-	Network           interface{}    `json:"network"`
-	IpVersion         interface{}    `json:"ip_version"`
-	Protocol          interface{}    `json:"protocol"`
-	Inbound           interface{}    `json:"inbound"`
-	InboundType       interface{}    `json:"inbound_type"`
-	Rule              interface{}    `json:"rule"`
-	Outbound          interface{}    `json:"outbound"`
-	OutboundType      interface{}    `json:"outbound_type"`
-	Chain             interface{}    `json:"chain"`
-	UplinkBytes       interface{}    `json:"uplink_bytes"`
-	DownlinkBytes     interface{}    `json:"downlink_bytes"`
-	DurationMsTotal   interface{}    `json:"duration_ms_total"`
-	ConnectionsClosed interface{}    `json:"connections_closed"`
-	ConnectionID      interface{}    `json:"connection_id"`
+	Domain            string         `json:"domain"`
+	Network           string         `json:"network"`
+	IpVersion         int64          `json:"ip_version"`
+	Protocol          string         `json:"protocol"`
+	Inbound           string         `json:"inbound"`
+	InboundType       string         `json:"inbound_type"`
+	Rule              string         `json:"rule"`
+	Outbound          string         `json:"outbound"`
+	OutboundType      string         `json:"outbound_type"`
+	Chain             string         `json:"chain"`
+	UplinkBytes       int64          `json:"uplink_bytes"`
+	DownlinkBytes     int64          `json:"downlink_bytes"`
+	DurationMsTotal   int64          `json:"duration_ms_total"`
+	ConnectionsClosed int64          `json:"connections_closed"`
+	ConnectionID      string         `json:"connection_id"`
 	StartedAt         interface{}    `json:"started_at"`
-	EventTime         string         `json:"event_time"`
+	EventTime         interface{}    `json:"event_time"`
 }
 
 type NetworkEventSourceInterval struct {

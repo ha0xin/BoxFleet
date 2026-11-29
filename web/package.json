@@ -10,7 +10,6 @@
     "lint": "eslint .",
     "test": "vitest run src",
     "test:e2e": "playwright test",
-    "test:e2e:all": "cross-env BOXFLEET_E2E_BROWSERS=chromium,firefox,webkit playwright test",
     "preview": "vite preview --host 127.0.0.1"
   },
   "dependencies": {

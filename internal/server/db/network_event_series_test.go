@@ -2,10 +2,13 @@ package db
 
 import (
 	"context"
-	"strings"
+	"fmt"
+	"sync/atomic"
 	"testing"
 	"time"
 )
+
+var testNetworkEventSeq atomic.Int64
 
 // seedNetworkEventSeriesFixture builds two nodes and two users so every
 // grouping dimension has more than one series to rank.
@@ -61,17 +64,23 @@ func seedNetworkEventSeriesFixture(t *testing.T, ctx context.Context, store *DB)
 
 func recordNetworkEvent(t *testing.T, ctx context.Context, store *DB, nodeName, authName, host string, at string, count int64) {
 	t.Helper()
-	if err := store.RecordLogEvents(ctx, LogEventReport{
-		NodeName: nodeName,
-		Events: []LogEventInput{{
-			AuthName:    authName,
-			SourceIP:    "115.27.221.55",
-			TargetHost:  host,
-			TargetPort:  443,
-			Action:      "connect",
-			Count:       count,
-			WindowStart: at,
-			WindowEnd:   at,
+	seq := testNetworkEventSeq.Add(1)
+	if err := store.RecordConnectionReport(ctx, ConnectionReport{
+		NodeName:    nodeName,
+		Sequence:    seq,
+		AgentBootID: fmt.Sprintf("series-boot-%d", seq),
+		WindowStart: at,
+		WindowEnd:   at,
+		ReportedAt:  at,
+		Buckets: []ConnectionBucket{{
+			AuthName:          authName,
+			SourceIP:          "115.27.221.55",
+			TargetHost:        host,
+			TargetPort:        443,
+			ConnectionsOpened: count,
+			BucketStart:       at,
+			WindowStart:       at,
+			WindowEnd:         at,
 		}},
 	}); err != nil {
 		t.Fatal(err)
@@ -347,68 +356,6 @@ func TestNetworkEventSeriesRequiresAWindow(t *testing.T) {
 		Bucket:         BucketHour,
 		Group:          NetworkEventSeriesGroup("proxy"),
 	}); err == nil {
-		t.Fatal("log_events has no proxy_id, so grouping by proxy must be rejected")
-	}
-}
-
-func TestNetworkEventAggregationsUseBoundedIndexes(t *testing.T) {
-	store := openTestDB(t)
-	ctx := context.Background()
-
-	tests := []struct {
-		name  string
-		query string
-		args  []any
-		want  string
-	}{
-		{
-			name: "hour bucket aggregation uses the start-time index",
-			query: `
-SELECT ` + bucketExpr("e.window_start", BucketHour, 0) + ` AS bucket_key, SUM(e.count) AS connections
-FROM log_events e
-WHERE e.proxy_user_id IS NOT NULL
-  AND e.window_start >= ?
-  AND e.window_start < ?
-GROUP BY bucket_key`,
-			args: []any{"2026-07-25T00:00:00Z", "2026-07-25T04:00:00Z"},
-			want: "idx_log_events_event_time",
-		},
-		{
-			name: "day bucket aggregation uses the start-time index",
-			query: `
-SELECT ` + bucketExpr("e.window_start", BucketDay, -480) + ` AS bucket_key, SUM(e.count) AS connections
-FROM log_events e
-WHERE e.proxy_user_id IS NOT NULL
-  AND e.window_start >= ?
-  AND e.window_start < ?
-GROUP BY bucket_key`,
-			args: []any{"2026-07-25T00:00:00Z", "2026-07-25T04:00:00Z"},
-			want: "idx_log_events_event_time",
-		},
-		{
-			name: "host aggregation uses the start-time index",
-			query: `
-SELECT lower(e.target_host) AS host, SUM(e.count) AS connections, MAX(e.window_end) AS last_seen
-FROM log_events e
-WHERE e.proxy_user_id IS NOT NULL
-  AND e.window_start >= ?
-  AND e.window_start < ?
-GROUP BY host
-ORDER BY connections DESC, host ASC
-LIMIT ?`,
-			args: []any{"2026-07-25T00:00:00Z", "2026-07-25T04:00:00Z", 100},
-			want: "idx_log_events_event_time",
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			plan := explainQueryPlan(t, ctx, store, tt.query, tt.args...)
-			if !strings.Contains(plan, strings.ToLower(tt.want)) {
-				t.Fatalf("query plan does not contain %q:\n%s", tt.want, plan)
-			}
-			if strings.Contains(plan, "scan log_events") {
-				t.Fatalf("query plan falls back to a full table scan:\n%s", plan)
-			}
-		})
+		t.Fatal("grouping by proxy must be rejected")
 	}
 }

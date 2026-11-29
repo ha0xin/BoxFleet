@@ -171,17 +171,6 @@ func TestAdminConnectionEventsFilters(t *testing.T) {
 	}
 }
 
-func TestIntervalConnectionAnalyticsRetired(t *testing.T) {
-	store := openAPITestDB(t)
-	router := NewRouter(Options{DB: store, AdminToken: "secret"})
-	for _, path := range []string{"/api/admin/connection-events/series", "/api/admin/connection-events/hosts?group=bytes"} {
-		code, body := adminStatus(t, router, http.MethodGet, path, nil)
-		if code != http.StatusGone || !strings.Contains(string(body), "lifetime totals") {
-			t.Fatalf("%s: status=%d body=%s", path, code, body)
-		}
-	}
-}
-
 // The endpoint lists only nodes with telemetry enabled. An empty list before
 // activation is a normal response.
 func TestAdminConnectionTelemetryNodesEndpoint(t *testing.T) {
@@ -234,8 +223,6 @@ func TestAdminConnectionEndpointsRequireAdminAuth(t *testing.T) {
 	router := NewRouter(Options{DB: store, AdminToken: "secret"})
 	for _, path := range []string{
 		"/api/admin/connection-events",
-		"/api/admin/connection-events/series?start=2026-07-25T00:00:00Z&end=2026-07-25T01:00:00Z",
-		"/api/admin/connection-events/hosts",
 		"/api/admin/connection-events/nodes",
 	} {
 		req, err := http.NewRequest(http.MethodGet, path, nil)
