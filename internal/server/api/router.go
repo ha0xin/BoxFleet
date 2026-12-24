@@ -81,7 +81,8 @@ func NewRouter(options Options) http.Handler {
 	router.Post("/api/node/network-snapshot", nodeNetworkSnapshotHandler(options.DB))
 	router.Post("/api/node/traffic", nodeTrafficHandler(options.DB))
 	router.Post("/api/node/connections", nodeConnectionEventsHandler(options.DB))
-	router.Post("/api/node/system-logs", nodeSystemLogsHandler(options.DB))
+	router.Post("/api/node/logs", nodeLegacyLogsHandler(options.DB))
+	router.Post("/api/node/system-logs", nodeLegacyLogsHandler(options.DB))
 	router.Post("/api/node/operations/claim", nodeOperationClaimHandler(options.DB, operationNotifier))
 	router.Post("/api/node/operations/{operation}/lease", nodeOperationLeaseHandler(options.DB))
 	router.Post("/api/node/operations/{operation}/events", nodeOperationEventHandler(options.DB, updateCampaigns))
@@ -368,7 +369,7 @@ func nodeTrafficHandler(store *db.DB) http.HandlerFunc {
 	}
 }
 
-func nodeSystemLogsHandler(store *db.DB) http.HandlerFunc {
+func nodeLegacyLogsHandler(store *db.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		_, ok := authenticateNode(w, r, store)
 		if !ok {
@@ -378,8 +379,8 @@ func nodeSystemLogsHandler(store *db.DB) http.HandlerFunc {
 		if !decodeNodeReport(w, r, maxNodeBulkReportBytes, &payload) {
 			return
 		}
-		// Keep accepting authenticated reports as a no-op so un-upgraded agents
-		// advance their cursors instead of retrying.
+		// Keep accepting authenticated legacy journal/system log reports as a no-op
+		// so un-upgraded v0.9.0 agents advance their cursors instead of retrying.
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		_, _ = fmt.Fprintln(w, "ok")
 	}
