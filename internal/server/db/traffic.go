@@ -17,6 +17,7 @@ import (
 const (
 	SettingTrafficDeltaRetentionDays = "traffic_delta_retention_days"
 	DefaultTrafficDeltaRetentionDays = int64(180)
+	trafficDeltaPruneInterval        = 5 * time.Minute
 )
 
 type TrafficReport = model.TrafficReport
@@ -53,13 +54,15 @@ func (db *DB) RecordTrafficReport(ctx context.Context, report TrafficReport) err
 	if err != nil {
 		return err
 	}
-	retentionDays, err := db.TrafficDeltaRetentionDays(ctx)
-	if err != nil {
-		return err
-	}
 	var pruneCutoff string
-	if parsed, parseErr := time.Parse(time.RFC3339Nano, reportedAt); parseErr == nil {
-		pruneCutoff = parsed.UTC().Add(-time.Duration(retentionDays) * 24 * time.Hour).Format(time.RFC3339Nano)
+	if db.shouldPruneTrafficDeltas(time.Now().UTC()) {
+		retentionDays, err := db.TrafficDeltaRetentionDays(ctx)
+		if err != nil {
+			return err
+		}
+		if parsed, parseErr := time.Parse(time.RFC3339Nano, reportedAt); parseErr == nil {
+			pruneCutoff = parsed.UTC().Add(-time.Duration(retentionDays) * 24 * time.Hour).Format(time.RFC3339Nano)
+		}
 	}
 	return db.withTx(ctx, func(q *store.Queries) error {
 		if err := q.CreateTrafficReport(ctx, store.CreateTrafficReportParams{
@@ -136,12 +139,21 @@ func (db *DB) RecordTrafficReport(ctx context.Context, report TrafficReport) err
 			if err := q.DeleteTrafficUsageDeltasBefore(ctx, pruneCutoff); err != nil {
 				return err
 			}
-			if err := q.DeleteTrafficReportsBefore(ctx, pruneCutoff); err != nil {
-				return err
-			}
 		}
 		return nil
 	})
+}
+
+func (db *DB) shouldPruneTrafficDeltas(now time.Time) bool {
+	if db.lastTrafficDeltaPruneUnix == nil {
+		return true
+	}
+	nowUnix := now.Unix()
+	prev := db.lastTrafficDeltaPruneUnix.Load()
+	if prev != 0 && nowUnix-prev < int64(trafficDeltaPruneInterval.Seconds()) {
+		return false
+	}
+	return db.lastTrafficDeltaPruneUnix.CompareAndSwap(prev, nowUnix)
 }
 
 func isSQLiteUniqueConstraint(err error) bool {

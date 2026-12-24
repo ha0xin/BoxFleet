@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/jmoiron/sqlx"
@@ -28,6 +29,9 @@ type DB struct {
 	sql  *sql.DB
 	sqlx *sqlx.DB
 	q    *store.Queries
+	// lastTrafficDeltaPruneUnix throttles traffic_usage_deltas retention sweeps
+	// across concurrent node reports so pruning never contends on the write lock.
+	lastTrafficDeltaPruneUnix *atomic.Int64
 	// transactional is only set on a private, transaction-scoped facade.
 	transactional bool
 }
@@ -52,7 +56,7 @@ func (db *DB) withTx(ctx context.Context, fn func(*store.Queries) error) error {
 // The scoped facade never escapes the callback; it does not mutate the shared DB.
 func (db *DB) atomic(ctx context.Context, fn func(*DB) error) error {
 	return db.withTx(ctx, func(q *store.Queries) error {
-		return fn(&DB{sql: db.sql, sqlx: db.sqlx, q: q, transactional: true})
+		return fn(&DB{sql: db.sql, sqlx: db.sqlx, q: q, lastTrafficDeltaPruneUnix: db.lastTrafficDeltaPruneUnix, transactional: true})
 	})
 }
 
@@ -81,7 +85,7 @@ func OpenSQLite(path string) (*DB, error) {
 	sqlDB.SetMaxIdleConns(sqliteMaxOpenConnections)
 	sqlDB.SetConnMaxLifetime(0)
 
-	db := &DB{sql: sqlDB, sqlx: sqlx.NewDb(sqlDB, sqliteDriver), q: store.New(sqlDB)}
+	db := &DB{sql: sqlDB, sqlx: sqlx.NewDb(sqlDB, sqliteDriver), q: store.New(sqlDB), lastTrafficDeltaPruneUnix: &atomic.Int64{}}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	if err := db.configure(ctx); err != nil {
