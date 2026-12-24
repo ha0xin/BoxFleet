@@ -112,19 +112,14 @@ func (q *Queries) CreateTrafficUsageDelta(ctx context.Context, arg CreateTraffic
 	return err
 }
 
-const deleteTrafficReportsBefore = `-- name: DeleteTrafficReportsBefore :exec
-DELETE FROM traffic_reports
-WHERE reported_at < ?1
-`
-
-func (q *Queries) DeleteTrafficReportsBefore(ctx context.Context, cutoff string) error {
-	_, err := q.db.ExecContext(ctx, deleteTrafficReportsBefore, cutoff)
-	return err
-}
-
 const deleteTrafficUsageDeltasBefore = `-- name: DeleteTrafficUsageDeltasBefore :exec
 DELETE FROM traffic_usage_deltas
-WHERE observed_at < ?1
+WHERE id IN (
+  SELECT d.id
+  FROM traffic_usage_deltas d
+  WHERE d.observed_at < ?1
+  LIMIT 2000
+)
 `
 
 func (q *Queries) DeleteTrafficUsageDeltasBefore(ctx context.Context, cutoff string) error {

@@ -111,8 +111,9 @@ ORDER BY u.name, d.direction;
 
 -- name: DeleteTrafficUsageDeltasBefore :exec
 DELETE FROM traffic_usage_deltas
-WHERE observed_at < sqlc.arg(cutoff);
-
--- name: DeleteTrafficReportsBefore :exec
-DELETE FROM traffic_reports
-WHERE reported_at < sqlc.arg(cutoff);
+WHERE id IN (
+  SELECT d.id
+  FROM traffic_usage_deltas d
+  WHERE d.observed_at < sqlc.arg(cutoff)
+  LIMIT 2000
+);
