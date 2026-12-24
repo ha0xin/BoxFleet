@@ -105,28 +105,6 @@ type Endpoint struct {
 	UpdatedAt string `db:"updated_at" json:"updated_at"`
 }
 
-type LogEvent struct {
-	ID           string         `db:"id" json:"id"`
-	NodeID       string         `db:"node_id" json:"node_id"`
-	ProxyUserID  sql.NullString `db:"proxy_user_id" json:"proxy_user_id"`
-	AuthName     string         `db:"auth_name" json:"auth_name"`
-	SourceIp     string         `db:"source_ip" json:"source_ip"`
-	TargetHost   string         `db:"target_host" json:"target_host"`
-	TargetPort   int64          `db:"target_port" json:"target_port"`
-	Action       string         `db:"action" json:"action"`
-	RawMessage   string         `db:"raw_message" json:"raw_message"`
-	Count        int64          `db:"count" json:"count"`
-	AggregateKey string         `db:"aggregate_key" json:"aggregate_key"`
-	WindowStart  string         `db:"window_start" json:"window_start"`
-	WindowEnd    string         `db:"window_end" json:"window_end"`
-	CreatedAt    string         `db:"created_at" json:"created_at"`
-}
-
-type LogEventSearchDocument struct {
-	ID      int64  `db:"id" json:"id"`
-	EventID string `db:"event_id" json:"event_id"`
-}
-
 type MihomoProfile struct {
 	ID                string         `db:"id" json:"id"`
 	Name              string         `db:"name" json:"name"`
@@ -204,12 +182,6 @@ type NetworkEventRecord struct {
 	ConnectionID      string         `db:"connection_id" json:"connection_id"`
 	StartedAt         interface{}    `db:"started_at" json:"started_at"`
 	EventTime         interface{}    `db:"event_time" json:"event_time"`
-}
-
-type NetworkEventSourceInterval struct {
-	NodeID    string         `db:"node_id" json:"node_id"`
-	StartedAt string         `db:"started_at" json:"started_at"`
-	EndedAt   sql.NullString `db:"ended_at" json:"ended_at"`
 }
 
 type Node struct {
@@ -549,16 +521,6 @@ type ProxyUserMihomoProfile struct {
 	AssignedAt  string `db:"assigned_at" json:"assigned_at"`
 }
 
-type RawLogEntry struct {
-	ID            string         `db:"id" json:"id"`
-	NodeID        string         `db:"node_id" json:"node_id"`
-	JournalCursor sql.NullString `db:"journal_cursor" json:"journal_cursor"`
-	MessageHash   string         `db:"message_hash" json:"message_hash"`
-	RawMessage    string         `db:"raw_message" json:"raw_message"`
-	ObservedAt    string         `db:"observed_at" json:"observed_at"`
-	IngestedAt    string         `db:"ingested_at" json:"ingested_at"`
-}
-
 type RouteProfile struct {
 	ID               string         `db:"id" json:"id"`
 	Name             string         `db:"name" json:"name"`
@@ -573,18 +535,6 @@ type Setting struct {
 	Key       string `db:"key" json:"key"`
 	ValueJson string `db:"value_json" json:"value_json"`
 	UpdatedAt string `db:"updated_at" json:"updated_at"`
-}
-
-type SystemLog struct {
-	ID            string         `db:"id" json:"id"`
-	NodeID        string         `db:"node_id" json:"node_id"`
-	Service       string         `db:"service" json:"service"`
-	JournalCursor sql.NullString `db:"journal_cursor" json:"journal_cursor"`
-	MessageHash   string         `db:"message_hash" json:"message_hash"`
-	Level         string         `db:"level" json:"level"`
-	RawMessage    string         `db:"raw_message" json:"raw_message"`
-	ObservedAt    string         `db:"observed_at" json:"observed_at"`
-	IngestedAt    string         `db:"ingested_at" json:"ingested_at"`
 }
 
 type TrafficReport struct {
