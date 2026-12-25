@@ -877,8 +877,7 @@ export function TrafficPage() {
             {breakdownQuery.data?.truncated ? (
               <Banner
                 variant="alert"
-                title={`Showing the top ${BREAKDOWN_SERIES_LIMIT} ${breakdown === "node" ? "nodes" : "users"}`}
-                description="Entries beyond this ranking are excluded from the table but still counted in the chart and totals above."
+                title={`Showing top ${BREAKDOWN_SERIES_LIMIT} ${breakdown === "node" ? "nodes" : "users"}`}
               />
             ) : null}
 

@@ -12,8 +12,10 @@
 package servicecatalog
 
 import (
+	"cmp"
 	"fmt"
 	"net"
+	"slices"
 	"strings"
 	"sync"
 
@@ -28,22 +30,26 @@ const (
 	SourceCatalog      = "catalog"
 	SourcePublicSuffix = "publicsuffix"
 	SourceIP           = "ip"
+	SourceInvalid      = "invalid"
 	SourceUnknown      = "unknown"
 )
 
 // Category values assigned by the fallback chain rather than by the dataset.
 const (
 	CategoryDirectIP     = "direct-ip"
+	CategoryInvalidHost  = "invalid"
 	CategoryUnclassified = "unclassified"
 	CategoryUnknown      = "unknown"
 	CategoryCustom       = "custom"
 )
 
-// ServiceUnknown and ServiceDirectIP are synthetic service keys used when a
-// host is missing or is an unclassified IP literal.
+// ServiceUnknown, ServiceDirectIP, and ServiceInvalidHost are synthetic service
+// keys used when a host is missing, an unclassified IP literal, or a non-ICANN
+// / local / synthetic hostname.
 const (
-	ServiceUnknown  = "unknown"
-	ServiceDirectIP = "direct-ip"
+	ServiceUnknown     = "unknown"
+	ServiceDirectIP    = "direct-ip"
+	ServiceInvalidHost = "invalid-host"
 )
 
 // Classification is the result of resolving one host.
@@ -52,6 +58,70 @@ type Classification struct {
 	Label    string
 	Category string
 	Source   string
+}
+
+// ServiceInfo describes a known service in the catalog for UI selectors.
+type ServiceInfo struct {
+	Key      string `json:"key"`
+	Label    string `json:"label"`
+	Category string `json:"category"`
+}
+
+// Services returns every distinct service defined in the catalog (plus built-in
+// public DNS resolvers, Direct IP, and any active overrides), sorted by label.
+func (c *Catalog) Services() []ServiceInfo {
+	byKey := make(map[string]ServiceInfo, 512)
+	add := func(e entry) {
+		if e.service == "" {
+			return
+		}
+		if _, exists := byKey[e.service]; !exists {
+			byKey[e.service] = ServiceInfo{Key: e.service, Label: e.label, Category: e.category}
+		}
+	}
+	for _, e := range c.overrides {
+		add(e)
+	}
+	for _, e := range c.suffixes {
+		add(e)
+	}
+	for _, e := range c.exacts {
+		add(e)
+	}
+	for _, e := range wellKnownPublicDNS {
+		add(e)
+	}
+	byKey[ServiceDirectIP] = ServiceInfo{Key: ServiceDirectIP, Label: "Direct IP", Category: CategoryDirectIP}
+	byKey[ServiceInvalidHost] = ServiceInfo{Key: ServiceInvalidHost, Label: "Invalid / Local", Category: CategoryInvalidHost}
+	out := make([]ServiceInfo, 0, len(byKey))
+	for _, info := range byKey {
+		out = append(out, info)
+	}
+	slices.SortFunc(out, func(a, b ServiceInfo) int {
+		return cmp.Or(
+			cmp.Compare(strings.ToLower(a.Label), strings.ToLower(b.Label)),
+			cmp.Compare(a.Key, b.Key),
+		)
+	})
+	return out
+}
+
+// Categories returns every distinct category present in the catalog, sorted
+// alphabetically, including synthetic fallback buckets.
+func (c *Catalog) Categories() []string {
+	seen := make(map[string]struct{}, 32)
+	for _, info := range c.Services() {
+		if info.Category != "" {
+			seen[info.Category] = struct{}{}
+		}
+	}
+	seen[CategoryUnclassified] = struct{}{}
+	out := make([]string, 0, len(seen))
+	for cat := range seen {
+		out = append(out, cat)
+	}
+	slices.Sort(out)
+	return out
 }
 
 // Override is an operator-supplied rule that takes precedence over the
@@ -200,6 +270,14 @@ func (c *Catalog) Classify(host string) Classification {
 	if found, ok := lookupSuffix(c.suffixes, name); ok {
 		return classification(found, SourceCatalog)
 	}
+	if isInvalidOrLocalHost(name) {
+		return Classification{
+			Service:  ServiceInvalidHost,
+			Label:    "Invalid / Local",
+			Category: CategoryInvalidHost,
+			Source:   SourceInvalid,
+		}
+	}
 	if etld1, err := publicsuffix.EffectiveTLDPlusOne(name); err == nil && etld1 != "" {
 		return Classification{
 			Service:  etld1,
@@ -239,15 +317,36 @@ func lookupSuffix(rules map[string]entry, name string) (entry, bool) {
 	return entry{}, false
 }
 
-// normalizeHost lowercases, removes IPv6 brackets, and drops leading and
-// trailing dots, so both "Example.COM." and the ".example.com" spelling
-// operators tend to type into an override resolve to the same key.
-// log_events.target_host is stored with its original casing, so every lookup
-// must normalize.
+// isInvalidOrLocalHost reports whether a non-IP hostname lacks a real ICANN
+// top-level domain (e.g. single-label names like "singapore2", RFC 2606/6761
+// reserved TLDs like ".invalid" / ".local" / ".internal", or synthetic probes
+// like "res.res.res.res" and "x.x.x"). Private PSL entries such as "github.io"
+// or "googleapis.com" still have an ICANN top-level label ("io", "com") and
+// return false.
+func isInvalidOrLocalHost(name string) bool {
+	dot := strings.LastIndexByte(name, '.')
+	if dot < 0 || dot == len(name)-1 {
+		return true
+	}
+	tld := name[dot+1:]
+	_, icann := publicsuffix.PublicSuffix("x." + tld)
+	return !icann
+}
+
+// normalizeHost lowercases, removes IPv6 brackets and optional ":port" suffixes,
+// and drops leading and trailing dots, so both "Example.COM." and the
+// ".example.com" spelling operators tend to type into an override resolve to
+// the same key. log_events.target_host is stored with its original casing, so
+// every lookup must normalize.
 func normalizeHost(host string) string {
 	name := strings.TrimSpace(host)
 	if len(name) > 1 && name[0] == '[' && name[len(name)-1] == ']' {
 		name = name[1 : len(name)-1]
+	}
+	if net.ParseIP(name) == nil {
+		if splitHost, _, err := net.SplitHostPort(name); err == nil && splitHost != "" {
+			name = splitHost
+		}
 	}
 	name = strings.Trim(name, ".")
 	return strings.ToLower(name)

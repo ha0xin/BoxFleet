@@ -283,3 +283,36 @@ func TestEmbeddedCatalogEnrichedServicesAndDNS(t *testing.T) {
 		assertClassification(t, got, tc.service, tc.category, SourceCatalog)
 	}
 }
+
+func TestClassifyInvalidAndLocalHosts(t *testing.T) {
+	c := Default()
+
+	invalidHosts := []string{
+		"this-url-does-not-exist-7a9c7637-d49b-4716-92d0-d76a1dd235af.invalid",
+		"disabled.invalid",
+		"res.res.res.res",
+		"x.x.x",
+		"app.xpm2",
+		"myservice.internal",
+		"singapore2",
+		"nas.local",
+		"69shuba.clm",
+	}
+	for _, host := range invalidHosts {
+		got := c.Classify(host)
+		assertClassification(t, got, ServiceInvalidHost, CategoryInvalidHost, SourceInvalid)
+		if got.Label != "Invalid / Local" {
+			t.Fatalf("host %q: got label %q, want %q", host, got.Label, "Invalid / Local")
+		}
+	}
+
+	// Hostnames with embedded ports strip the port before catalog lookup.
+	assertClassification(t, c.Classify("findervp.video.qq.com:49155"), "tencent", "platform", SourceCatalog)
+	assertClassification(t, c.Classify("www.youtube.com:443"), "youtube", "video", SourceCatalog)
+
+	// Private PSL domains (like github.io / vercel.app) have valid ICANN TLDs and
+	// must NOT be collapsed into invalid-host.
+	if got := c.Classify("example-site.vercel.app"); got.Service == ServiceInvalidHost {
+		t.Fatalf("vercel.app host misclassified as invalid: %+v", got)
+	}
+}

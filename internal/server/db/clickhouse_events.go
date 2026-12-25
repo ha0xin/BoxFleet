@@ -302,6 +302,13 @@ func buildClickHousePredicates(scope logEventScope, nodeNames, userNames map[str
 			args = append(args, t.UTC())
 		}
 	}
+	if scope.MatchedHostsActive {
+		if len(scope.MatchedHosts) == 0 {
+			return nil, nil, true
+		}
+		where = append(where, "lower(target_host) IN (?)")
+		args = append(args, scope.MatchedHosts)
+	}
 	return where, args, false
 }
 

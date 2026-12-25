@@ -322,3 +322,64 @@ func TestDomainServiceOverridesNormalizeAndValidate(t *testing.T) {
 		t.Fatal("an empty suffix must be rejected")
 	}
 }
+
+func TestNetworkEventServiceCategoryFilterAndCatalog(t *testing.T) {
+	ctx := context.Background()
+	store := openTestDB(t)
+	seedNetworkEventSeriesFixture(t, ctx, store)
+	seedServiceUsageRows(t, ctx, store)
+
+	catalog, err := store.NetworkEventServiceCatalog(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	foundAdultSvc := false
+	for _, s := range catalog.Services {
+		if s.Key == "adult" {
+			foundAdultSvc = true
+			break
+		}
+	}
+	if !foundAdultSvc {
+		t.Fatal("expected adult service in catalog metadata")
+	}
+
+	// Filtering paged events by service narrows rows to only matching hosts.
+	ytPage, err := store.ListLogEventsPage(ctx, LogEventFilter{Service: "youtube"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ytPage.Total == 0 {
+		t.Fatal("expected youtube events when filtering by service=youtube")
+	}
+	for _, ev := range ytPage.Events {
+		if ev.TargetHost == "api.github.com" {
+			t.Fatalf("unexpected non-youtube host in service=youtube filter: %+v", ev)
+		}
+	}
+
+	// Filtering by a service with no traffic returns an empty page cleanly.
+	emptyPage, err := store.ListLogEventsPage(ctx, LogEventFilter{Service: "adult"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if emptyPage.Total != 0 || len(emptyPage.Events) != 0 {
+		t.Fatalf("expected 0 events for service=adult, got total=%d rows=%d", emptyPage.Total, len(emptyPage.Events))
+	}
+
+	// All mode returns every service without folding into Other, and Query filters before limiting.
+	allRes, err := store.NetworkEventServiceUsageWithOptions(ctx, LogEventFilter{}, ServiceUsageGroupService, ServiceUsageOptions{All: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if allRes.Other.Connections != 0 || len(allRes.Rows) < 2 {
+		t.Fatalf("all mode unexpectedly folded rows: rows=%d other=%+v", len(allRes.Rows), allRes.Other)
+	}
+	qRes, err := store.NetworkEventServiceUsageWithOptions(ctx, LogEventFilter{}, ServiceUsageGroupService, ServiceUsageOptions{Limit: 1, Query: "git"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(qRes.Rows) != 1 || qRes.Rows[0].Key != "github" {
+		t.Fatalf("expected query=git to find github despite limit=1, got %+v", qRes.Rows)
+	}
+}

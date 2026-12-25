@@ -49,6 +49,7 @@ export const adminKeys = {
   networkEventSeries: (filters: object) => ["admin", "network-event-series", filters] as const,
   networkEventServices: (filters: object) => ["admin", "network-event-services", filters] as const,
   networkEventHosts: (filters: object) => ["admin", "network-event-hosts", filters] as const,
+  networkEventCatalog: ["admin", "network-event-catalog"] as const,
   activeConnections: (filters: object) => ["admin", "active-connections", filters] as const,
   userAccess: (name: string) => ["admin", "user-access", name] as const,
   userConnection: (name: string) => ["admin", "user-connection-info", name] as const,

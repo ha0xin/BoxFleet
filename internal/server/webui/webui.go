@@ -70,6 +70,7 @@ func serveIndex(root fs.FS, mountPath string, w http.ResponseWriter) {
 		return
 	}
 	html := strings.ReplaceAll(string(raw), `"/admin/`, `"`+mountPath+`/`)
+	html = strings.ReplaceAll(html, `"./assets/`, `"`+mountPath+`/assets/`)
 	setSecurityHeaders(w, true)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-cache")

@@ -1,8 +1,12 @@
+import { useEffect, useState } from "react";
 import {
   AirplaneTiltIcon,
+  BankIcon,
   ChatCircleDotsIcon,
+  ClockIcon,
   CloudIcon,
   CodeIcon,
+  DesktopIcon,
   FilmSlateIcon,
   GameControllerIcon,
   GlobeHemisphereWestIcon,
@@ -11,16 +15,21 @@ import {
   HeartIcon,
   LockKeyIcon,
   MagnifyingGlassIcon,
+  MapPinIcon,
   MusicNotesIcon,
   NewspaperIcon,
+  ProhibitIcon,
   PulseIcon,
   RobotIcon,
+  ShieldCheckIcon,
   ShieldWarningIcon,
   ShoppingBagIcon,
   SparkleIcon,
   WifiHighIcon
 } from "@phosphor-icons/react";
 
+import { useOptionalAdminApi } from "@/admin/api";
+import type { AdminRequest } from "@/admin/api";
 import { useIsDarkMode } from "./chart/use-color-mode";
 import { SERVICE_BRAND_ICONS } from "./service-icons.generated";
 
@@ -61,6 +70,12 @@ function renderFallbackIcon(serviceKey: string, category: string, className: str
     return <RobotIcon className={className} weight="duotone" />;
   }
   if (cat === "direct-ip" || key === "direct-ip") return <HardDrivesIcon className={className} weight="duotone" />;
+  if (cat === "invalid" || key === "invalid-host") return <ProhibitIcon className={className} weight="duotone" />;
+  if (key === "ntp") return <ClockIcon className={className} weight="duotone" />;
+  if (key === "ip-lookup" || key === "ipsb") return <MapPinIcon className={className} weight="duotone" />;
+  if (key === "certificate-authorities") return <ShieldCheckIcon className={className} weight="duotone" />;
+  if (key === "remote-desktop") return <DesktopIcon className={className} weight="duotone" />;
+  if (cat === "finance") return <BankIcon className={className} weight="duotone" />;
   if (cat === "dns") return <WifiHighIcon className={className} weight="duotone" />;
   if (cat === "ads" || cat === "adult" || cat === "gambling") return <ShieldWarningIcon className={className} weight="duotone" />;
   if (cat === "security") return <LockKeyIcon className={className} weight="duotone" />;
@@ -101,9 +116,102 @@ const fallbackClass: Record<ServiceIconSize, string> = {
   md: "size-5"
 };
 
+const DOMAIN_RE = /^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/;
+const IPV4_RE = /^\d{1,3}(?:\.\d{1,3}){3}$/;
+
+function looksLikePublicDomain(key: string): boolean {
+  return key.length > 0 && key.length <= 253 && DOMAIN_RE.test(key) && !IPV4_RE.test(key);
+}
+
+// Client-side micro-batcher for server-proxied favicons on unclassified domains.
+// Collects visible domains over a 40ms window and issues a single authenticated
+// request to /api/admin/network-events/favicons, keeping browser requests zero-3P.
+const dynamicFaviconCache = new Map<string, string | null>();
+const pendingFaviconHosts = new Set<string>();
+const inflightFaviconHosts = new Set<string>();
+const faviconListeners = new Map<string, Set<() => void>>();
+let flushTimer: number | null = null;
+let activeRequest: AdminRequest | null = null;
+
+function notifyFaviconHost(host: string) {
+  const listeners = faviconListeners.get(host);
+  if (!listeners) return;
+  for (const fn of listeners) fn();
+}
+
+function flushFaviconBatch() {
+  flushTimer = null;
+  const req = activeRequest;
+  if (!req || pendingFaviconHosts.size === 0) return;
+
+  const batch = Array.from(pendingFaviconHosts).slice(0, 40);
+  for (const h of batch) {
+    pendingFaviconHosts.delete(h);
+    inflightFaviconHosts.add(h);
+  }
+  if (pendingFaviconHosts.size > 0) {
+    flushTimer = window.setTimeout(flushFaviconBatch, 40);
+  }
+
+  const url = `/api/admin/network-events/favicons?hosts=${encodeURIComponent(batch.join(","))}`;
+  void req<{ icons?: Record<string, string> }>(url)
+    .then((res) => {
+      const icons = res?.icons ?? {};
+      for (const h of batch) {
+        inflightFaviconHosts.delete(h);
+        dynamicFaviconCache.set(h, icons[h] || null);
+        notifyFaviconHost(h);
+      }
+    })
+    .catch(() => {
+      for (const h of batch) {
+        inflightFaviconHosts.delete(h);
+        dynamicFaviconCache.set(h, null);
+        notifyFaviconHost(h);
+      }
+    });
+}
+
+function useDynamicFavicon(domain: string, enabled: boolean): string | null {
+  const api = useOptionalAdminApi();
+  const [, setTick] = useState(0);
+
+  useEffect(() => {
+    if (!enabled || !api?.request) return;
+    if (dynamicFaviconCache.has(domain)) return;
+
+    activeRequest = api.request;
+    let listeners = faviconListeners.get(domain);
+    if (!listeners) {
+      listeners = new Set();
+      faviconListeners.set(domain, listeners);
+    }
+    const listener = () => setTick((v) => v + 1);
+    listeners.add(listener);
+
+    if (!inflightFaviconHosts.has(domain)) {
+      pendingFaviconHosts.add(domain);
+      if (flushTimer === null) {
+        flushTimer = window.setTimeout(flushFaviconBatch, 40);
+      }
+    }
+
+    return () => {
+      listeners?.delete(listener);
+      if (listeners && listeners.size === 0) {
+        faviconListeners.delete(domain);
+      }
+    };
+  }, [api, domain, enabled]);
+
+  if (!enabled) return null;
+  return dynamicFaviconCache.get(domain) ?? null;
+}
+
 /**
- * Renders a bundled colorful brand SVG icon when the service key is known, or
- * a clean category-matched Phosphor fallback for unclassified hosts/IPs.
+ * Renders a bundled colorful brand icon when the service key is known, falls
+ * back to the server-cached favicon proxy for unclassified public domains, and
+ * uses a clean category-matched Phosphor icon otherwise.
  */
 export function ServiceIcon({
   serviceKey,
@@ -118,10 +226,13 @@ export function ServiceIcon({
 }) {
   const isDark = useIsDarkMode();
   const normalized = serviceKey.trim().toLowerCase();
-  const uri = SERVICE_BRAND_ICONS[normalized];
+  const bundledUri = SERVICE_BRAND_ICONS[normalized];
+  const shouldFetchFavicon = !bundledUri && looksLikePublicDomain(normalized);
+  const dynamicUri = useDynamicFavicon(normalized, shouldFetchFavicon);
+  const uri = bundledUri || dynamicUri;
 
   if (uri) {
-    const invert = isDark && DARK_INVERT_KEYS.has(normalized);
+    const invert = Boolean(bundledUri) && isDark && DARK_INVERT_KEYS.has(normalized);
     return (
       <span
         aria-hidden="true"

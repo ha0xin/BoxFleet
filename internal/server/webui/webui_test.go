@@ -90,36 +90,34 @@ func TestMountRootRedirectsToTrailingSlash(t *testing.T) {
 
 func TestNestedRouteLoadsInitialAssetFromHiddenMount(t *testing.T) {
 	handler := Handler("/secret/admin")
-	index := httptest.NewRecorder()
-	handler.ServeHTTP(index, httptest.NewRequest(http.MethodGet, "/secret/admin/mihomo-profiles", nil))
-	if index.Code != http.StatusOK {
-		t.Fatalf("index status = %d", index.Code)
-	}
-	start := strings.Index(index.Body.String(), `src="`)
-	if start < 0 {
-		t.Fatal("index has no script")
-	}
-	start += len(`src="`)
-	end := strings.Index(index.Body.String()[start:], `"`)
-	if end < 0 {
-		t.Fatal("script src is not terminated")
-	}
-	scriptPath := index.Body.String()[start : start+end]
-	if !strings.HasPrefix(scriptPath, "./assets/") {
-		t.Fatalf("script src = %q, want mount-relative asset", scriptPath)
-	}
+	for _, route := range []string{"/secret/admin/mihomo-profiles", "/secret/admin/nodes/node-123", "/secret/admin/network-events/?view=active"} {
+		index := httptest.NewRecorder()
+		handler.ServeHTTP(index, httptest.NewRequest(http.MethodGet, route, nil))
+		if index.Code != http.StatusOK {
+			t.Fatalf("%s: index status = %d", route, index.Code)
+		}
+		start := strings.Index(index.Body.String(), `src="`)
+		if start < 0 {
+			t.Fatalf("%s: index has no script", route)
+		}
+		start += len(`src="`)
+		end := strings.Index(index.Body.String()[start:], `"`)
+		if end < 0 {
+			t.Fatalf("%s: script src is not terminated", route)
+		}
+		scriptPath := index.Body.String()[start : start+end]
+		if !strings.HasPrefix(scriptPath, "/secret/admin/assets/") {
+			t.Fatalf("%s: script src = %q, want mount-scoped absolute asset", route, scriptPath)
+		}
 
-	asset := httptest.NewRecorder()
-	handler.ServeHTTP(asset, httptest.NewRequest(
-		http.MethodGet,
-		"/secret/admin/"+strings.TrimPrefix(scriptPath, "./"),
-		nil,
-	))
-	if asset.Code != http.StatusOK {
-		t.Fatalf("asset status = %d", asset.Code)
-	}
-	if got := asset.Header().Get("Content-Type"); !strings.Contains(got, "javascript") {
-		t.Fatalf("Content-Type = %q", got)
+		asset := httptest.NewRecorder()
+		handler.ServeHTTP(asset, httptest.NewRequest(http.MethodGet, scriptPath, nil))
+		if asset.Code != http.StatusOK {
+			t.Fatalf("%s: asset %s status = %d", route, scriptPath, asset.Code)
+		}
+		if got := asset.Header().Get("Content-Type"); !strings.Contains(got, "javascript") {
+			t.Fatalf("%s: Content-Type = %q", route, got)
+		}
 	}
 }
 

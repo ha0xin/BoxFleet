@@ -11,6 +11,7 @@
  * All icons are embedded locally as compact data:image/svg+xml URIs so the
  * admin UI makes zero third-party icon requests at runtime.
  */
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -323,20 +324,165 @@ const SIMPLE_ALIASES = {
   brave: "brave",
   typora: "typora",
   airwallex: "airwallex",
-  rhino3d: "rhinoceros"
+  rhino3d: "rhinoceros",
+  canva: "canva",
+  bbc: "bbc",
+  walmart: "walmart",
+  heroku: "heroku",
+  espn: "espn",
+  reuters: "reuters",
+  "mail-ru": "maildotru",
+  ok: "odnoklassniki",
+  "mercado-libre": "mercadolibre",
+  "huawei-cloud": "huawei"
+};
+
+// Generic functional buckets intentionally keep crisp themed Phosphor icons.
+const SKIP_GENERIC_KEYS = new Set([
+  "ads",
+  "adult",
+  "ai-services",
+  "academic-research",
+  "certificate-authorities",
+  "developer-tools",
+  "direct-ip",
+  "education",
+  "government",
+  "invalid-host",
+  "ip-lookup",
+  "ntp",
+  "remote-desktop"
+]);
+
+// Canonical homepage domains for services whose first TSV suffix is a CDN/API domain.
+const FAVICON_DOMAINS = {
+  "10jqka": "10jqka.com.cn",
+  airwallex: "airwallex.com",
+  "aliyun-drive": "alipan.com",
+  amap: "amap.com",
+  amino: "aminoapps.com",
+  axiom: "axiom.co",
+  bartender: "macbartender.com",
+  bbc: "www.bbc.co.uk",
+  bestbuy: "bestbuy.com",
+  betano: "betano.com",
+  bettertouchtool: "folivora.ai",
+  betway: "betway.com",
+  "bigo-live": "bigo.tv",
+  biorender: "biorender.com",
+  blaze: "blaze.com",
+  bloomberg: "bloomberg.com",
+  "canais-globo": "globoplay.globo.com",
+  canva: "canva.com",
+  claro: "claro.com.br",
+  cleanshot: "cleanshot.com",
+  coolapk: "coolapk.com",
+  dewu: "dewu.com",
+  "dia-browser": "diabrowser.com",
+  didi: "didiglobal.com",
+  digicert: "digicert.com",
+  directvgo: "directvgo.com",
+  discoveryplus: "discoveryplus.com",
+  dnspod: "dnspod.cn",
+  dzen: "dzen.ru",
+  economist: "economist.com",
+  embl: "ebi.ac.uk",
+  eset: "eset.com",
+  espn: "espn.com",
+  "fdj-united": "fdj.fr",
+  "generals-io": "generals.io",
+  globoplay: "globoplay.globo.com",
+  grindr: "grindr.com",
+  hcaptcha: "hcaptcha.com",
+  heroku: "heroku.com",
+  "huawei-cloud": "huaweicloud.com",
+  "io-interactive": "ioi.dk",
+  ipsb: "ip.sb",
+  iqiyi: "iqiyi.com",
+  jd: "www.jd.com",
+  keka: "keka.io",
+  kinde: "kinde.com",
+  kindle: "read.amazon.com",
+  kingsoft: "kingsoft.com",
+  kraken: "kraken.com",
+  launchdarkly: "launchdarkly.com",
+  lazada: "lazada.com",
+  lesswrong: "lesswrong.com",
+  lionsgateplus: "lionsgateplus.com",
+  looke: "looke.com.br",
+  "mahjong-soul": "mahjongsoul.yo-star.com",
+  "mail-ru": "mail.ru",
+  manus: "manus.im",
+  mathpix: "mathpix.com",
+  mathworks: "mathworks.com",
+  "mercado-libre": "mercadolibre.com",
+  minecraft: "minecraft.net",
+  msn: "msn.com",
+  netease: "163.com",
+  nodeseek: "nodeseek.com",
+  ok: "ok.ru",
+  okko: "okko.tv",
+  olvid: "olvid.io",
+  openalex: "openalex.org",
+  pinduoduo: "pinduoduo.com",
+  "plenty-of-fish": "pof.com",
+  "pluto-tv": "pluto.tv",
+  privacy: "privacy.com",
+  propublica: "propublica.org",
+  "qq-music": "y.qq.com",
+  quark: "quark.cn",
+  questionai: "questionai.com",
+  "rakuten-viki": "viki.com",
+  reuters: "reuters.com",
+  rutube: "rutube.ru",
+  shein: "shein.com",
+  "shell-shockers": "shellshock.io",
+  "super-productivity": "super-productivity.com",
+  surge: "nssurge.com",
+  "t3-code": "t3.chat",
+  temu: "temu.com",
+  "tencent-games": "game.qq.com",
+  "tencent-video": "v.qq.com",
+  typora: "typora.io",
+  "vivo-play": "vivo.com.br",
+  vkvideo: "vkvideo.ru",
+  voot: "voot.com",
+  walmart: "walmart.com",
+  wargaming: "wargaming.net",
+  warnerbrosgames: "wbgames.com",
+  wizz: "wizzapp.com",
+  wps: "wps.com",
+  wsj: "wsj.com",
+  youku: "youku.com",
+  yy: "yy.com"
 };
 
 const MAX_SVG_BYTES = 14000;
+const MAX_RASTER_BYTES = 12000;
+const MIN_RASTER_BYTES = 120;
 
-function readServiceKeys() {
+function readServiceMetadata() {
   const raw = fs.readFileSync(tsvPath, "utf8");
-  const keys = new Set(["dnspod"]);
+  const domainsByKey = new Map([["dnspod", ["dnspod.cn"]]]);
+  let currentKey = "";
   for (const line of raw.split("\n")) {
-    if (!line.startsWith("S\t")) continue;
-    const parts = line.split("\t");
-    if (parts[1]) keys.add(parts[1].trim());
+    if (line.startsWith("S\t")) {
+      const parts = line.split("\t");
+      currentKey = parts[1]?.trim() ?? "";
+      if (currentKey && !domainsByKey.has(currentKey)) {
+        domainsByKey.set(currentKey, []);
+      }
+      continue;
+    }
+    if ((line.startsWith("D\t") || line.startsWith("F\t")) && currentKey) {
+      const domain = line.slice(2).trim();
+      if (domain && domain.includes(".")) {
+        const list = domainsByKey.get(currentKey);
+        if (list && list.length < 4) list.push(domain);
+      }
+    }
   }
-  return Array.from(keys).sort();
+  return domainsByKey;
 }
 
 function sanitizeSvg(raw) {
@@ -402,9 +548,52 @@ async function fetchSvg(url) {
   }
 }
 
-async function resolveIcon(key) {
-  // Skip generic functional buckets so they keep clean semantic icons.
-  if (key === "ads" || key === "adult" || key === "privacy") return null;
+async function fetchFaviconDataUri(url, rejectedHashes) {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 8000);
+  try {
+    const resp = await fetch(url, { signal: controller.signal });
+    if (!resp.ok) return null;
+    const buf = Buffer.from(await resp.arrayBuffer());
+    if (buf.length < MIN_RASTER_BYTES || buf.length > MAX_RASTER_BYTES) return null;
+    let mime = "";
+    if (buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) {
+      mime = "image/png";
+    } else if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) {
+      mime = "image/jpeg";
+    } else {
+      return null;
+    }
+    const hash = crypto.createHash("sha256").update(buf).digest("hex");
+    if (rejectedHashes.has(hash)) return null;
+    return `data:${mime};base64,${buf.toString("base64")}`;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+async function detectDefaultFaviconHashes() {
+  const hashes = new Set();
+  for (const probe of [
+    "https://www.google.com/s2/favicons?domain=definitely-does-not-exist-boxfleet-probe.invalid&sz=64",
+    "https://www.google.com/s2/favicons?domain=example.invalid&sz=64"
+  ]) {
+    try {
+      const resp = await fetch(probe);
+      if (!resp.ok) continue;
+      const buf = Buffer.from(await resp.arrayBuffer());
+      hashes.add(crypto.createHash("sha256").update(buf).digest("hex"));
+    } catch {
+      // Ignore network errors during probe.
+    }
+  }
+  return hashes;
+}
+
+async function resolveIcon(key, tsvDomains, rejectedHashes) {
+  if (SKIP_GENERIC_KEYS.has(key)) return null;
 
   const candidates = [];
   if (LOBE_SLUGS[key]) {
@@ -425,15 +614,30 @@ async function resolveIcon(key) {
     const svg = await fetchSvg(url);
     if (svg) return { uri: toDataUri(svg), source: url };
   }
+
+  // Fallback: crisp 64px PNG official brand favicon embedded as base64 data URI.
+  const domains = [];
+  if (FAVICON_DOMAINS[key]) domains.push(FAVICON_DOMAINS[key]);
+  for (const d of tsvDomains) {
+    if (!domains.includes(d)) domains.push(d);
+  }
+  for (const domain of domains.slice(0, 3)) {
+    const url = `https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain)}&sz=64`;
+    const raster = await fetchFaviconDataUri(url, rejectedHashes);
+    if (raster) return { uri: raster, source: "favicon:" + domain };
+  }
   return null;
 }
 
 async function main() {
-  const keys = readServiceKeys();
+  const domainsByKey = readServiceMetadata();
+  const keys = Array.from(domainsByKey.keys()).sort();
+  const rejectedHashes = await detectDefaultFaviconHashes();
   const icons = {};
   let hitLobe = 0;
   let hitDash = 0;
   let hitSimple = 0;
+  let hitFavicon = 0;
   let missed = [];
 
   const concurrency = 12;
@@ -441,11 +645,12 @@ async function main() {
   async function worker() {
     while (cursor < keys.length) {
       const key = keys[cursor++];
-      const result = await resolveIcon(key);
+      const result = await resolveIcon(key, domainsByKey.get(key) ?? [], rejectedHashes);
       if (result) {
         icons[key] = result.uri;
         if (result.source.startsWith(LOBE_BASE)) hitLobe++;
         else if (result.source.startsWith(DASHBOARD_BASE)) hitDash++;
+        else if (result.source.startsWith("favicon:")) hitFavicon++;
         else hitSimple++;
       } else {
         missed.push(key);
@@ -457,7 +662,7 @@ async function main() {
   const sortedEntries = Object.entries(icons).sort(([a], [b]) => a.localeCompare(b));
   const lines = [
     "// Generated by web/scripts/fetch-service-icons.mjs — do not edit by hand.",
-    "// Colorful brand SVGs embedded as data URIs (zero runtime external requests).",
+    "// Brand SVGs and 64px PNG favicons embedded as data URIs (zero runtime external requests).",
     "export const SERVICE_BRAND_ICONS: Readonly<Record<string, string>> = {"
   ];
   for (const [key, uri] of sortedEntries) {
@@ -468,10 +673,10 @@ async function main() {
   fs.writeFileSync(outPath, lines.join("\n"), "utf8");
   const sizeKb = (fs.statSync(outPath).size / 1024).toFixed(1);
   console.log(
-    `Generated ${outPath}: ${sortedEntries.length}/${keys.length} icons (${sizeKb} KB raw) [lobe=${hitLobe}, dashboard=${hitDash}, simple=${hitSimple}, missed=${missed.length}]`
+    `Generated ${outPath}: ${sortedEntries.length}/${keys.length} icons (${sizeKb} KB raw) [lobe=${hitLobe}, dashboard=${hitDash}, simple=${hitSimple}, favicon=${hitFavicon}, missed=${missed.length}]`
   );
   if (missed.length > 0) {
-    console.log("Missed:", missed.slice(0, 30).join(", "));
+    console.log("Missed:", missed.join(", "));
   }
 }
 

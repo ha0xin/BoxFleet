@@ -1,16 +1,17 @@
 import { GearSixIcon } from "@phosphor-icons/react";
-import { lazy, Suspense, useCallback, useRef, useState, type MouseEvent } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState, type MouseEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
-import { Banner, Button, Loader, Sidebar, Text, Toasty, TooltipProvider, useSidebar } from "@cloudflare/kumo";
+import { Banner, Loader, Sidebar, Text, Toasty, TooltipProvider, useSidebar } from "@cloudflare/kumo";
 
-import { AdminApiProvider, useAdminApi } from "@/admin/api";
+import { AdminApiProvider, adminRequestPath, readAdminResponse, useAdminApi } from "@/admin/api";
 import { adminToastManager } from "@/admin/toast";
 import { adminKeys, refreshIntervals } from "@/admin/query";
 import { PublishStatusProvider } from "@/publish/publish-status";
 import { PublishDiffDialog } from "@/publish/publish-diff-dialog";
 import { adminBasename, navGroups, settingsNav } from "./navigation";
 import type { NavItem } from "./navigation";
+import { LoginPage } from "./pages/login";
 import type { Overview } from "./types";
 
 const loadNetworkEventsPage = () => import("./pages/network-events");
@@ -56,85 +57,103 @@ const TrafficPage = lazy(() => loadTrafficPage().then((module) => ({ default: mo
 const UsersPage = lazy(() => loadUsersPage().then((module) => ({ default: module.UsersPage })));
 const UserDetailPage = lazy(() => loadUserDetailPage().then((module) => ({ default: module.UserDetailPage })));
 
+type SessionState = "checking" | "authenticated" | "unauthenticated";
+
 function App() {
   const queryClient = useQueryClient();
-  const navigate = useNavigate();
-  const [activeToken, setActiveToken] = useState(() => localStorage.getItem("boxfleet.adminToken") ?? "");
-  const [tokenInput, setTokenInput] = useState(activeToken);
+  const [sessionState, setSessionState] = useState<SessionState>("checking");
+  const [authDisabled, setAuthDisabled] = useState(false);
   const [authVersion, setAuthVersion] = useState(0);
-  const [authRequired, setAuthRequired] = useState(false);
-  const authRequiredRef = useRef(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function checkSession() {
+      try {
+        const response = await fetch(adminRequestPath("/api/admin/auth/session"), {
+          credentials: "same-origin"
+        });
+        const data = await readAdminResponse<{ authenticated: boolean; auth_disabled: boolean }>(response);
+        if (cancelled) return;
+        setAuthDisabled(Boolean(data.auth_disabled));
+        setSessionState(data.authenticated ? "authenticated" : "unauthenticated");
+      } catch {
+        if (!cancelled) setSessionState("unauthenticated");
+      }
+    }
+    void checkSession();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const handleUnauthorized = useCallback(() => {
-    if (authRequiredRef.current) return;
-    authRequiredRef.current = true;
-    setAuthRequired(true);
-    navigate("/settings", { replace: true });
-  }, [navigate]);
+    queryClient.clear();
+    setSessionState("unauthenticated");
+  }, [queryClient]);
+
+  const handleAuthenticated = useCallback(() => {
+    queryClient.clear();
+    setAuthVersion((value) => value + 1);
+    setSessionState("authenticated");
+  }, [queryClient]);
 
   async function refresh() {
     await queryClient.invalidateQueries({ queryKey: adminKeys.root });
   }
 
-  function applyToken() {
-    const next = tokenInput.trim();
-    setActiveToken(next);
-    if (next) {
-      localStorage.setItem("boxfleet.adminToken", next);
-    } else {
+  async function logout() {
+    try {
+      await fetch(adminRequestPath("/api/admin/auth/logout"), {
+        method: "POST",
+        credentials: "same-origin"
+      });
+    } catch {
+      // Clear client state even if logout request fails.
+    }
+    try {
       localStorage.removeItem("boxfleet.adminToken");
+    } catch {
+      // Ignore storage restrictions.
     }
     queryClient.clear();
-    authRequiredRef.current = false;
-    setAuthRequired(false);
-    setAuthVersion((value) => value + 1);
+    setSessionState("unauthenticated");
   }
 
-  function logout() {
-    setTokenInput("");
-    setActiveToken("");
-    localStorage.removeItem("boxfleet.adminToken");
-    queryClient.clear();
-    authRequiredRef.current = true;
-    setAuthRequired(true);
-    setAuthVersion((value) => value + 1);
+  if (sessionState === "checking") {
+    return (
+      <div className="flex min-h-svh items-center justify-center bg-kumo-canvas">
+        <Loader size={20} />
+      </div>
+    );
+  }
+
+  if (sessionState === "unauthenticated") {
+    return <LoginPage onAuthenticated={handleAuthenticated} />;
   }
 
   return (
-    <AdminApiProvider token={activeToken} onUnauthorized={handleUnauthorized}>
+    <AdminApiProvider onUnauthorized={handleUnauthorized}>
       <AdminApp
-        tokenInput={tokenInput}
-        setTokenInput={setTokenInput}
-        activeToken={activeToken}
         authVersion={authVersion}
-        applyToken={applyToken}
-        logout={logout}
-        refresh={() => void refresh()}
-        authRequired={authRequired}
+        authDisabled={authDisabled}
+        logout={() => { void logout(); }}
+        refresh={() => { void refresh(); }}
       />
     </AdminApiProvider>
   );
 }
 
 function AdminApp({
-  tokenInput,
-  setTokenInput,
-  activeToken,
   authVersion,
-  applyToken,
+  authDisabled,
   logout,
-  refresh,
-  authRequired
+  refresh
 }: {
-  tokenInput: string;
-  setTokenInput: (value: string) => void;
-  activeToken: string;
   authVersion: number;
-  applyToken: () => void;
+  authDisabled: boolean;
   logout: () => void;
   refresh: () => void;
-  authRequired: boolean;
 }) {
-  const navigate = useNavigate();
   const location = useLocation();
   return (
     <TooltipProvider>
@@ -146,36 +165,7 @@ function AdminApp({
 
       <main id="main-content" tabIndex={-1} className="min-w-0 flex-1 overflow-y-auto focus:outline-none">
         <PublishStatusProvider>
-          {authRequired ? (
-            <div className="px-6 pt-6 md:px-8 lg:px-10">
-              <Banner
-                variant="error"
-                title="Admin authentication required"
-                description="The saved token was rejected. Enter a valid admin token in Settings to reconnect."
-                action={
-                  <Button
-                    variant="secondary"
-                    onClick={() => {
-                      navigate("/settings");
-                      requestAnimationFrame(() => document.getElementById("admin-token-input")?.focus());
-                    }}
-                  >
-                    Enter token
-                  </Button>
-                }
-              />
-            </div>
-          ) : null}
           <Suspense fallback={<PageLoader />}>
-            {/* Keyed by pathname so route changes replay the entrance animation;
-                search-param (filter) changes deliberately do not. Grid makes the
-                page stretch to the scroll container like it did unwrapped. */}
-            {/* grid-cols-[minmax(0,1fr)] gives the route a zero minimum. Without
-                it the grid item defaults to min-width:auto, so a wide table's
-                min-width escapes its own overflow-x container and scrolls the
-                page sideways instead — which also unpins every sticky column,
-                because the element actually scrolling is then not the one
-                sticky positions resolve against. */}
             <div key={location.pathname} className="grid min-h-full grid-cols-[minmax(0,1fr)] animate-page-enter">
               <Routes>
                 <Route path="/" element={<OverviewRoute authVersion={authVersion} />} />
@@ -194,10 +184,7 @@ function AdminApp({
                   path="/settings"
                   element={
                     <SettingsPage
-                      tokenInput={tokenInput}
-                      setTokenInput={setTokenInput}
-                      activeToken={activeToken}
-                      applyToken={applyToken}
+                      authDisabled={authDisabled}
                       logout={logout}
                       refresh={refresh}
                     />

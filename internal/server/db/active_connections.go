@@ -90,6 +90,8 @@ type ActiveConnectionFilter struct {
 	NodeName string
 	UserName string
 	Search   string
+	Service  string
+	Category string
 	Limit    int64
 }
 
@@ -390,7 +392,13 @@ func (db *DB) ListActiveConnections(ctx context.Context, filter ActiveConnection
 			UpdatedAt:   now.Format(model.ConnectionInstantLayout),
 		}, nil
 	}
-	rows, total, totalUp, totalDown := db.activeConns.Snapshot(scope.NodeID, scope.UserID, scope.Search, limit)
+	wantedService := strings.ToLower(strings.TrimSpace(filter.Service))
+	wantedCategory := strings.ToLower(strings.TrimSpace(filter.Category))
+	snapshotLimit := limit
+	if wantedService != "" || wantedCategory != "" {
+		snapshotLimit = 0
+	}
+	rows, total, totalUp, totalDown := db.activeConns.Snapshot(scope.NodeID, scope.UserID, scope.Search, snapshotLimit)
 	catalog, err := db.serviceCatalog(ctx)
 	if err != nil {
 		return ActiveConnectionsPage{}, err
@@ -400,8 +408,26 @@ func (db *DB) ListActiveConnections(ctx context.Context, filter ActiveConnection
 		return ActiveConnectionsPage{}, err
 	}
 
-	out := make([]ActiveConnection, 0, len(rows))
+	if wantedService != "" || wantedCategory != "" {
+		total, totalUp, totalDown = 0, 0, 0
+	}
+	out := make([]ActiveConnection, 0, min(len(rows), limit))
 	for _, row := range rows {
+		classified := catalog.Classify(row.TargetHost)
+		if wantedService != "" && strings.ToLower(classified.Service) != wantedService {
+			continue
+		}
+		if wantedCategory != "" && strings.ToLower(classified.Category) != wantedCategory {
+			continue
+		}
+		if wantedService != "" || wantedCategory != "" {
+			total++
+			totalUp += row.UplinkBytes
+			totalDown += row.DownlinkBytes
+			if len(out) >= limit {
+				continue
+			}
+		}
 		nodeName := row.NodeName
 		if name, ok := nodeNames[row.NodeID]; ok {
 			nodeName = name
@@ -412,7 +438,6 @@ func (db *DB) ListActiveConnections(ctx context.Context, filter ActiveConnection
 				userName = name
 			}
 		}
-		classified := catalog.Classify(row.TargetHost)
 		durationMs := row.DurationMsTotal
 		if !row.EventTime.IsZero() {
 			if elapsed := now.Sub(row.EventTime).Milliseconds(); elapsed > durationMs {

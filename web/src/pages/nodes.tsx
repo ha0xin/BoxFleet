@@ -5,6 +5,7 @@ import { useForm } from "react-hook-form";
 import { Link } from "react-router-dom";
 import { z } from "zod";
 import {
+  ArrowCircleUpIcon,
   ArrowsClockwiseIcon,
   ArrowRightIcon,
   CheckCircleIcon,
@@ -15,7 +16,7 @@ import {
   ProhibitIcon,
   TrashIcon
 } from "@phosphor-icons/react";
-import { Banner, Button, DropdownMenu, Input, Table } from "@cloudflare/kumo";
+import { Banner, Button, DropdownMenu, Input, Table, Tooltip } from "@cloudflare/kumo";
 
 import type { AdminNode, AdminNodesResponse, AdminRelease, NodeUpdateCampaignDetail } from "../types";
 import { formatRelativeTime, nodeHealth } from "./operations-common";
@@ -124,18 +125,45 @@ function nodeIsOffline(node: AdminNode) {
   return Date.now() - new Date(value).getTime() > 3 * 60 * 1000;
 }
 
-function VersionTarget({ current, target }: { current?: string; target: string }) {
+function VersionTarget({
+  current,
+  target,
+  onUpdate
+}: {
+  current?: string;
+  target: string;
+  onUpdate?: () => void;
+}) {
   const displayCurrent = current?.match(/v?\d+\.\d+\.\d+(?:-[0-9a-z.-]+)?(?:\+[0-9a-z.-]+)?/i)?.[0] ?? current;
   if (!current || versionsEqual(current, target)) {
     return <span className="block truncate text-kumo-subtle" title={current}>{displayCurrent || "n/a"}</span>;
   }
-  // `min-w-0` on both the row and its spans: the cell is a fixed-width column,
-  // so the arrow form has to be able to ellipsise rather than spill into Config.
+  const tooltip = onUpdate
+    ? `${displayCurrent} → ${target} · Click to update`
+    : `${displayCurrent} → ${target}`;
   return (
-    <span className="flex min-w-0 items-center gap-1.5 text-sm" title={`${current} → ${target}`}>
-      <span className="min-w-0 truncate text-kumo-subtle">{displayCurrent}</span>
-      <ArrowRightIcon className="size-3.5 shrink-0 text-kumo-inactive" />
-      <span className="min-w-0 truncate font-medium text-kumo-default">{target}</span>
+    <span className="inline-flex max-w-full min-w-0 items-center gap-1 text-sm">
+      <span className="min-w-0 truncate text-kumo-subtle" title={current}>{displayCurrent}</span>
+      <Tooltip
+        side="top"
+        content={tooltip}
+        render={
+          onUpdate ? (
+            <button
+              type="button"
+              onClick={onUpdate}
+              aria-label={`Update from ${displayCurrent} to ${target}`}
+              className="inline-flex shrink-0 items-center rounded text-kumo-link transition-colors hover:text-kumo-default focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kumo-brand"
+            >
+              <ArrowCircleUpIcon className="size-3.5" weight="bold" />
+            </button>
+          ) : (
+            <span className="inline-flex shrink-0 items-center text-kumo-inactive" tabIndex={0}>
+              <ArrowCircleUpIcon className="size-3.5" />
+            </span>
+          )
+        }
+      />
     </span>
   );
 }
@@ -409,10 +437,36 @@ export function NodesPage() {
                             <NodeHostCell node={node} onOpenAddresses={setAddressesNode} />
                           </Table.Cell>
                           <Table.Cell>
-                            <VersionTarget current={node.agent_version} target={release?.agent_version ?? node.agent_version ?? "n/a"} />
+                            <VersionTarget
+                              current={node.agent_version}
+                              target={release?.agent_version ?? node.agent_version ?? "n/a"}
+                              onUpdate={
+                                !node.deleted_at && (node.active_operation || updateStatus.canUpdateAgent)
+                                  ? () =>
+                                      setUpdateDialog(
+                                        node.active_operation
+                                          ? { mode: "node", node }
+                                          : { mode: "node", node, components: ["agent"] }
+                                      )
+                                  : undefined
+                              }
+                            />
                           </Table.Cell>
                           <Table.Cell>
-                            <VersionTarget current={node.sing_box_version} target={release?.sing_box_version ?? node.sing_box_version ?? "n/a"} />
+                            <VersionTarget
+                              current={node.sing_box_version}
+                              target={release?.sing_box_version ?? node.sing_box_version ?? "n/a"}
+                              onUpdate={
+                                !node.deleted_at && (node.active_operation || updateStatus.canUpdateSingBox)
+                                  ? () =>
+                                      setUpdateDialog(
+                                        node.active_operation
+                                          ? { mode: "node", node }
+                                          : { mode: "node", node, components: ["sing_box"] }
+                                      )
+                                  : undefined
+                              }
+                            />
                           </Table.Cell>
                           <Table.Cell>
                             <ConfigVersion node={node} />

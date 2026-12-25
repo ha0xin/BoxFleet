@@ -109,6 +109,21 @@ POST	generals-io	Generals.io	gaming	generals.io
 POST	pdf24	PDF24	productivity	pdf24.org
 POST	huggingface	Hugging Face	ai	hf-mirror.com
 POST	google	Google	search	google.internal
+POST	huawei-cloud	Huawei Cloud	cloud	hwdns.net,huaweicloud.com,myhuaweicloud.com
+POST	models-dev	models.dev	developer	models.dev
+POST	codetime	CodeTime	developer	codetime.dev
+POST	devmate	DevMate	developer	devmate.com
+POST	gh-proxy	GH Proxy	developer	gh-proxy.org
+POST	aldente	AlDente	productivity	apphousekitchen.com
+POST	scholarscope	ScholarScope	reference	scholarscope.online
+POST	funbridge	Funbridge	gaming	funbridge.net
+POST	miri	MIRI	reference	intelligence.org
+POST	futureoflife	Future of Life	reference	futureoflife.org
+POST	foresight	Foresight Institute	reference	foresight.org
+POST	readoor	Readoor	reference	readoor.cn
+POST	cathaypacific	Cathay Pacific	travel	cathaypacific.com,cathay.com
+POST	orca	Orca	developer	orca.dev,onorca.dev
+POST	magpie	Magpie	ai	usemagpie.ai
 
 # --- FALLBACK: Institutional TLDs & low-priority functional enrichments ---
 FALLBACK	academic-research	Academic & Research	reference	crossref.org,figshare.com

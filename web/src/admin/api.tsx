@@ -19,7 +19,7 @@ export class AdminApiError extends Error {
   }
 }
 
-function adminRequestPath(path: string): string {
+export function adminRequestPath(path: string): string {
   if (!path.startsWith("/api/admin")) return path;
   const basename = adminBasename();
   return basename === "/admin" ? path : `${basename.slice(0, -"/admin".length)}${path}`;
@@ -59,11 +59,11 @@ export async function readAdminResponse<T>(response: Response): Promise<T> {
 const AdminApiContext = createContext<{ request: AdminRequest } | null>(null);
 
 export function AdminApiProvider({
-  token,
+  token = "",
   onUnauthorized,
   children
 }: {
-  token: string;
+  token?: string;
   onUnauthorized?: () => void;
   children: ReactNode;
 }) {
@@ -80,7 +80,12 @@ export function AdminApiProvider({
     }
     let response: Response;
     try {
-      response = await fetch(adminRequestPath(path), { ...init, headers, signal });
+      response = await fetch(adminRequestPath(path), {
+        credentials: "same-origin",
+        ...init,
+        headers,
+        signal
+      });
     } catch (error) {
       if (error instanceof DOMException && error.name === "TimeoutError") {
         throw new AdminApiError(0, "The request timed out. Please try again.", { cause: error });
@@ -107,6 +112,10 @@ export function useAdminApi() {
   const value = useContext(AdminApiContext);
   if (!value) throw new Error("useAdminApi must be used inside AdminApiProvider");
   return value;
+}
+
+export function useOptionalAdminApi() {
+  return useContext(AdminApiContext);
 }
 
 export function getNodeNetwork(request: AdminRequest, id: string) {

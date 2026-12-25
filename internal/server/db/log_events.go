@@ -12,6 +12,8 @@ type LogEventFilter struct {
 	UserName string
 	Action   string
 	Search   string
+	Service  string
+	Category string
 	Start    string
 	End      string
 	Limit    int64
@@ -66,12 +68,14 @@ type LogEventDetail struct {
 // IDs. Every network-event read — the paged table, the bucketed series, the
 // service breakdown — filters through this one shape so they cannot drift.
 type logEventScope struct {
-	NodeID    string
-	UserID    string
-	Action    string
-	Search    string
-	StartTime string
-	EndTime   string
+	NodeID             string
+	UserID             string
+	Action             string
+	Search             string
+	StartTime          string
+	EndTime            string
+	MatchedHosts       []string
+	MatchedHostsActive bool
 }
 
 type logEventsPageParams struct {
@@ -102,6 +106,31 @@ func (db *DB) resolveLogEventScope(ctx context.Context, filter LogEventFilter) (
 			return logEventScope{}, err
 		}
 		scope.UserID = user.ID
+	}
+	wantedService := strings.ToLower(strings.TrimSpace(filter.Service))
+	wantedCategory := strings.ToLower(strings.TrimSpace(filter.Category))
+	if wantedService != "" || wantedCategory != "" {
+		hosts, _, err := db.networkEventHostCountsForScope(ctx, scope, networkEventHostScanCap)
+		if err != nil {
+			return logEventScope{}, err
+		}
+		catalog, err := db.serviceCatalog(ctx)
+		if err != nil {
+			return logEventScope{}, err
+		}
+		matched := make([]string, 0, 32)
+		for _, h := range hosts {
+			classified := catalog.Classify(h.Host)
+			if wantedService != "" && strings.ToLower(classified.Service) != wantedService {
+				continue
+			}
+			if wantedCategory != "" && strings.ToLower(classified.Category) != wantedCategory {
+				continue
+			}
+			matched = append(matched, h.Host)
+		}
+		scope.MatchedHosts = matched
+		scope.MatchedHostsActive = true
 	}
 	return scope, nil
 }
@@ -146,6 +175,24 @@ func buildLogEventPredicates(scope logEventScope) (searchJoin string, where []st
 	if scope.EndTime != "" {
 		where = append(where, "e.event_time < strftime('%Y-%m-%dT%H:%M:%S', ?, '+1 second') AND julianday(e.event_time) < julianday(?)")
 		args = append(args, scope.EndTime, scope.EndTime)
+	}
+	if scope.MatchedHostsActive {
+		if len(scope.MatchedHosts) == 0 {
+			where = append(where, "0")
+		} else {
+			// Chunk IN lists to stay well below SQLite's bound variable limit.
+			const chunkSize = 500
+			chunks := make([]string, 0, (len(scope.MatchedHosts)+chunkSize-1)/chunkSize)
+			for i := 0; i < len(scope.MatchedHosts); i += chunkSize {
+				end := min(i+chunkSize, len(scope.MatchedHosts))
+				part := scope.MatchedHosts[i:end]
+				chunks = append(chunks, "lower(e.target_host) IN ("+strings.Repeat("?,", len(part)-1)+"?)")
+				for _, h := range part {
+					args = append(args, h)
+				}
+			}
+			where = append(where, "("+strings.Join(chunks, " OR ")+")")
+		}
 	}
 	return searchJoin, where, args
 }

@@ -29,6 +29,7 @@ const (
 
 	serviceUsageDefaultLimit = 20
 	serviceUsageMaxLimit     = 100
+	serviceUsageAllMaxLimit  = 5000
 	serviceUsageOtherKey     = "other"
 	serviceUsageOtherLabel   = "Other"
 
@@ -94,6 +95,32 @@ type DomainServiceOverride struct {
 	UpdatedAt string
 }
 
+type ServiceUsageOptions struct {
+	Limit int64
+	All   bool
+	Query string
+}
+
+type ServiceCatalogMetadata struct {
+	CatalogVersion string                       `json:"catalog_version"`
+	Services       []servicecatalog.ServiceInfo `json:"services"`
+	Categories     []string                     `json:"categories"`
+}
+
+// NetworkEventServiceCatalog returns the active service & category metadata
+// (embedded catalog layered with any operator overrides) for filter pickers.
+func (db *DB) NetworkEventServiceCatalog(ctx context.Context) (ServiceCatalogMetadata, error) {
+	catalog, err := db.serviceCatalog(ctx)
+	if err != nil {
+		return ServiceCatalogMetadata{}, err
+	}
+	return ServiceCatalogMetadata{
+		CatalogVersion: servicecatalog.Version(),
+		Services:       catalog.Services(),
+		Categories:     catalog.Categories(),
+	}, nil
+}
+
 // NetworkEventHostCounts ranks destination hosts in the filtered window.
 //
 // lower() is mandatory: RecordLogEvents stores target_host with the casing
@@ -105,6 +132,10 @@ func (db *DB) NetworkEventHostCounts(ctx context.Context, filter LogEventFilter,
 	if err != nil {
 		return nil, false, err
 	}
+	return db.networkEventHostCountsForScope(ctx, scope, limit)
+}
+
+func (db *DB) networkEventHostCountsForScope(ctx context.Context, scope logEventScope, limit int64) ([]HostCount, bool, error) {
 	if limit <= 0 || limit > networkEventHostScanCap {
 		limit = networkEventHostScanCap
 	}
@@ -139,17 +170,26 @@ LIMIT ?`
 // categories. Classification is read-time, so an override or a dataset bump
 // retroactively reclassifies history without touching log_events.
 func (db *DB) NetworkEventServiceUsage(ctx context.Context, filter LogEventFilter, group ServiceUsageGroup, limit int64) (ServiceUsageResult, error) {
+	return db.NetworkEventServiceUsageWithOptions(ctx, filter, group, ServiceUsageOptions{Limit: limit})
+}
+
+func (db *DB) NetworkEventServiceUsageWithOptions(ctx context.Context, filter LogEventFilter, group ServiceUsageGroup, opts ServiceUsageOptions) (ServiceUsageResult, error) {
 	if group == "" {
 		group = ServiceUsageGroupService
 	}
 	if group != ServiceUsageGroupService && group != ServiceUsageGroupCategory {
 		return ServiceUsageResult{}, fmt.Errorf("unsupported service usage group %q", group)
 	}
-	if limit <= 0 {
-		limit = serviceUsageDefaultLimit
-	}
-	if limit > serviceUsageMaxLimit {
-		limit = serviceUsageMaxLimit
+	limit := opts.Limit
+	if opts.All {
+		limit = serviceUsageAllMaxLimit
+	} else {
+		if limit <= 0 {
+			limit = serviceUsageDefaultLimit
+		}
+		if limit > serviceUsageMaxLimit {
+			limit = serviceUsageMaxLimit
+		}
 	}
 	hosts, truncated, err := db.NetworkEventHostCounts(ctx, filter, networkEventHostScanCap)
 	if err != nil {
@@ -189,6 +229,18 @@ func (db *DB) NetworkEventServiceUsage(ctx context.Context, filter LogEventFilte
 			cmp.Compare(a.Key, b.Key),
 		)
 	})
+
+	if q := strings.ToLower(strings.TrimSpace(opts.Query)); q != "" {
+		filtered := make([]ServiceUsageRow, 0, len(rows))
+		for _, row := range rows {
+			if strings.Contains(strings.ToLower(row.Key), q) ||
+				strings.Contains(strings.ToLower(row.Label), q) ||
+				strings.Contains(strings.ToLower(row.Category), q) {
+				filtered = append(filtered, row)
+			}
+		}
+		rows = filtered
+	}
 
 	result.Other = ServiceUsageRow{Key: serviceUsageOtherKey, Label: serviceUsageOtherLabel}
 	if int64(len(rows)) > limit {

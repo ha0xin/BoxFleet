@@ -84,7 +84,12 @@ func adminNetworkEventServicesHandler(store *db.DB) http.HandlerFunc {
 		if !ok {
 			return
 		}
-		result, err := store.NetworkEventServiceUsage(r.Context(), filter, db.ServiceUsageGroup(group), queryBoundedLimit(r, 20, 100))
+		showAll := strings.EqualFold(strings.TrimSpace(r.URL.Query().Get("all")), "true")
+		result, err := store.NetworkEventServiceUsageWithOptions(r.Context(), filter, db.ServiceUsageGroup(group), db.ServiceUsageOptions{
+			Limit: queryBoundedLimit(r, 20, 100),
+			All:   showAll,
+			Query: strings.TrimSpace(r.URL.Query().Get("q")),
+		})
 		if err != nil {
 			writeAdminError(w, err)
 			return
@@ -100,6 +105,17 @@ func adminNetworkEventServicesHandler(store *db.DB) http.HandlerFunc {
 			Truncated:        result.Truncated,
 			CatalogVersion:   result.CatalogVersion,
 		})
+	}
+}
+
+func adminNetworkEventCatalogHandler(store *db.DB) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		catalog, err := store.NetworkEventServiceCatalog(r.Context())
+		if err != nil {
+			writeAdminError(w, err)
+			return
+		}
+		writeJSON(w, catalog)
 	}
 }
 
@@ -130,6 +146,8 @@ func adminActiveConnectionsHandler(store *db.DB) http.HandlerFunc {
 			NodeName: strings.TrimSpace(r.URL.Query().Get("node")),
 			UserName: strings.TrimSpace(r.URL.Query().Get("user")),
 			Search:   strings.TrimSpace(r.URL.Query().Get("search")),
+			Service:  strings.TrimSpace(r.URL.Query().Get("service")),
+			Category: strings.TrimSpace(r.URL.Query().Get("category")),
 			Limit:    queryBoundedLimit(r, 200, 1000),
 		})
 		if err != nil {
@@ -140,10 +158,10 @@ func adminActiveConnectionsHandler(store *db.DB) http.HandlerFunc {
 	}
 }
 
-// networkEventScopeFilter reads the six filters the /network-events table
-// endpoint reads, with byte-identical semantics. The series endpoint overwrites
-// Start and End afterwards because a zero-filled series requires both; the
-// service and host breakdowns leave them optional, matching the table.
+// networkEventScopeFilter reads the filters the /network-events table endpoint
+// reads, with byte-identical semantics. The series endpoint overwrites Start
+// and End afterwards because a zero-filled series requires both; the service
+// and host breakdowns leave them optional, matching the table.
 func networkEventScopeFilter(w http.ResponseWriter, r *http.Request) (db.LogEventFilter, bool) {
 	start, ok := queryOptionalTime(w, r, "start")
 	if !ok {
@@ -158,6 +176,8 @@ func networkEventScopeFilter(w http.ResponseWriter, r *http.Request) (db.LogEven
 		UserName: strings.TrimSpace(r.URL.Query().Get("user")),
 		Action:   strings.TrimSpace(r.URL.Query().Get("action")),
 		Search:   strings.TrimSpace(r.URL.Query().Get("search")),
+		Service:  strings.TrimSpace(r.URL.Query().Get("service")),
+		Category: strings.TrimSpace(r.URL.Query().Get("category")),
 		Start:    start,
 		End:      end,
 	}, true

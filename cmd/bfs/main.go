@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
@@ -119,6 +120,10 @@ func runServer(ctx context.Context) error {
 	if allowInsecureAdmin {
 		logger.Warn().Msg("admin API authentication disabled by --allow-insecure-admin")
 	}
+	faviconCacheDir := ""
+	if dbPath != "" && dbPath != ":memory:" {
+		faviconCacheDir = filepath.Join(filepath.Dir(dbPath), "favicons")
+	}
 	router := api.NewRouter(api.Options{
 		Logger:             &logger,
 		MaintenanceContext: ctx,
@@ -126,6 +131,7 @@ func runServer(ctx context.Context) error {
 		TrustedProxyCIDRs:  proxyCIDRs,
 		DB:                 store,
 		ArtifactDir:        artifactDir,
+		FaviconCacheDir:    faviconCacheDir,
 		AdminToken:         adminToken,
 		AdminPathToken:     adminPathToken,
 		AllowInsecureAdmin: allowInsecureAdmin,

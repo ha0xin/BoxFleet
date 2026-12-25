@@ -14,11 +14,13 @@ import { z } from "zod";
 import {
   ArrowClockwiseIcon,
   ArrowLeftIcon,
+  ArrowSquareOutIcon,
   CalendarBlankIcon,
   FunnelIcon,
   PauseIcon,
   PlayIcon,
-  WarningCircleIcon
+  WarningCircleIcon,
+  XIcon
 } from "@phosphor-icons/react";
 import {
   Badge,
@@ -51,6 +53,7 @@ import type {
   NetworkEventSeriesResponse,
   NetworkEventsResponse,
   SeriesBucket,
+  ServiceCatalogResponse,
   ServiceUsageGroup,
   ServiceUsageResponse
 } from "../types";
@@ -66,6 +69,7 @@ import { TimeBarChart, type TimeSeries } from "@/components/chart/time-bar-chart
 import { CountryFlag } from "@/components/country-flag";
 import { NodeSelect } from "@/components/node-select";
 import { ServiceIcon } from "@/components/service-icon";
+import { CategorySelect, ServiceSelect } from "@/components/service-select";
 import { UserSelect } from "@/components/user-select";
 import { errorMessage, formatBytes } from "../utils";
 
@@ -90,21 +94,19 @@ type EventScope = {
   action?: string;
   node?: string;
   user?: string;
+  service?: string;
+  category?: string;
   start?: string;
   end?: string;
 };
 
-/**
- * The filters the connection endpoints read. Deliberately a subset of
- * `EventScope`: the stream carries no classified action, and connection_events
- * has no full-text index, so `action` and `search` would be silently ignored.
- * `host` is the drill-down the byte ranking hands back.
- */
 const filterSchema = z.object({
   search: z.string(),
   action: z.string(),
   node: z.string(),
   user: z.string(),
+  service: z.string(),
+  category: z.string(),
   range: z.enum(["1h", "24h", "7d", "30d", "custom", "all"])
 });
 
@@ -115,6 +117,8 @@ const defaultFilters: FilterValues = {
   action: "all",
   node: "all",
   user: "all",
+  service: "all",
+  category: "all",
   range: "24h"
 };
 
@@ -127,9 +131,10 @@ const DERIVED_HOUR_SPAN_MS = 48 * HOUR_MS;
  * days, which makes this a usability limit rather than the safety limit.
  */
 const HOUR_BUCKET_MAX_SPAN_MS = 7 * 24 * HOUR_MS;
-/** Available top-N page sizes for the service audit ranking (server max is 100). */
-const AUDIT_SERVICE_LIMITS = [10, 25, 50, 100] as const;
-const DEFAULT_AUDIT_SERVICE_LIMIT = 25;
+/** Available top-N page sizes for the service audit ranking ("all" disables truncation). */
+type AuditServiceLimit = 10 | 25 | 50 | 100 | "all";
+const AUDIT_SERVICE_LIMITS: readonly AuditServiceLimit[] = [10, 25, 50, 100, "all"];
+const DEFAULT_AUDIT_SERVICE_LIMIT: AuditServiceLimit = 25;
 /** Hosts requested for a service drill-down. */
 const AUDIT_HOST_ROWS = 50;
 /** Destinations requested for the connection-stream byte ranking. */
@@ -149,6 +154,8 @@ function filtersFromSearchParams(params: URLSearchParams): FilterValues {
     action: params.get("action") ?? "all",
     node: params.get("node") ?? "all",
     user: params.get("user") ?? "all",
+    service: params.get("service") ?? "all",
+    category: params.get("category") ?? "all",
     range: validRange(params.get("range"))
   };
 }
@@ -419,7 +426,11 @@ export function ServiceAuditPanel({
   breakdown,
   onBreakdownChange,
   service,
-  onServiceChange
+  onServiceChange,
+  category = "",
+  onCategoryChange,
+  onOpenHostInLogs,
+  onOpenInLogs
 }: {
   scope: EventScope;
   scopeKey: object;
@@ -427,29 +438,58 @@ export function ServiceAuditPanel({
   onBreakdownChange: (breakdown: ServiceUsageGroup) => void;
   service: string;
   onServiceChange: (service: string) => void;
+  category?: string;
+  onCategoryChange?: (category: string) => void;
+  onOpenHostInLogs?: (host: string) => void;
+  onOpenInLogs?: (target: { service?: string; category?: string }) => void;
 }) {
   const { request } = useAdminApi();
-  const [serviceLimit, setServiceLimit] = useState<number>(DEFAULT_AUDIT_SERVICE_LIMIT);
-  const servicesPath = "/api/admin/network-events/services" + queryString({
+  const [serviceLimit, setServiceLimit] = useState<AuditServiceLimit>(DEFAULT_AUDIT_SERVICE_LIMIT);
+  const [filterInput, setFilterInput] = useState("");
+  const [debouncedQuery, setDebouncedQuery] = useState("");
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedQuery(filterInput.trim()), 180);
+    return () => window.clearTimeout(timer);
+  }, [filterInput]);
+
+  // Exclude `service` from the ranking query so the summary/label stays available
+  // while drilling into hosts, but keep `category` so category drilldown narrows services.
+  const auditScope = useMemo<EventScope>(() => ({
     ...scope,
+    service: undefined,
+    category: category || undefined
+  }), [scope, category]);
+
+  const servicesPath = "/api/admin/network-events/services" + queryString({
+    ...auditScope,
     group: breakdown,
-    limit: serviceLimit
+    limit: serviceLimit === "all" ? undefined : serviceLimit,
+    all: serviceLimit === "all" ? true : undefined,
+    q: debouncedQuery || undefined
   });
   const servicesQuery = useQuery({
     ...manualLogQueryOptions,
-    queryKey: adminKeys.networkEventServices({ ...scopeKey, group: breakdown, limit: serviceLimit }),
+    queryKey: adminKeys.networkEventServices({
+      ...scopeKey,
+      service: undefined,
+      category: category || undefined,
+      group: breakdown,
+      limit: serviceLimit,
+      q: debouncedQuery
+    }),
     queryFn: ({ signal }) => request<ServiceUsageResponse>(servicesPath, { signal }),
     placeholderData: (previous) => previous
   });
 
   const hostsPath = "/api/admin/network-events/hosts" + queryString({
-    ...scope,
+    ...auditScope,
     service: service || undefined,
     limit: AUDIT_HOST_ROWS
   });
   const hostsQuery = useQuery({
     ...manualLogQueryOptions,
-    queryKey: adminKeys.networkEventHosts({ ...scopeKey, service }),
+    queryKey: adminKeys.networkEventHosts({ ...scopeKey, category: category || undefined, service }),
     queryFn: ({ signal }) => request<NetworkEventHostsResponse>(hostsPath, { signal }),
     placeholderData: (previous) => previous,
     enabled: service !== ""
@@ -469,26 +509,84 @@ export function ServiceAuditPanel({
   const serviceLabel = usage?.rows.find((row) => row.key === service)?.label ?? service;
   const hosts = hostsQuery.data?.hosts ?? [];
 
+  const handleRowSelect = (key: string) => {
+    if (breakdown === "category") {
+      if (onCategoryChange) {
+        onCategoryChange(key);
+        onBreakdownChange("service");
+      }
+      return;
+    }
+    onServiceChange(key);
+  };
+
   return (
     <Panel>
       <PanelHeader>
-        <div>
+        <div className="flex flex-wrap items-center gap-2">
           <h2 className="text-sm font-semibold text-kumo-default">
-            {service ? `Hosts in ${serviceLabel}` : "Network activity audit"}
-          </h2>
-          <p className="text-sm text-kumo-subtle">
             {service
-              ? "Destination hosts classified into this service, ranked by connections."
-              : "Connections per destination service. Log events carry no byte counts, so this never measures volume."}
-          </p>
+              ? `Hosts in ${serviceLabel}`
+              : category
+                ? `Services in ${category}`
+                : breakdown === "category"
+                  ? "Connections by category"
+                  : "Connections by service"}
+          </h2>
+          {!service && usage ? (
+            <span className="text-xs text-kumo-subtle tabular-nums">
+              {formatCount(usage.rows.length)}
+              {usage.other && usage.other.connections > 0 ? "+" : ""}
+            </span>
+          ) : null}
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {service ? (
-            <Button size="sm" variant="secondary" icon={ArrowLeftIcon} onClick={() => onServiceChange("")}>
-              All services
-            </Button>
+            <>
+              {onOpenInLogs ? (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  icon={ArrowSquareOutIcon}
+                  onClick={() => onOpenInLogs({ service })}
+                >
+                  View in logs
+                </Button>
+              ) : null}
+              <Button size="sm" variant="secondary" icon={ArrowLeftIcon} onClick={() => onServiceChange("")}>
+                All services
+              </Button>
+            </>
           ) : (
             <>
+              {category ? (
+                <>
+                  {onOpenInLogs ? (
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      icon={ArrowSquareOutIcon}
+                      onClick={() => onOpenInLogs({ category })}
+                    >
+                      View in logs
+                    </Button>
+                  ) : null}
+                  {onCategoryChange ? (
+                    <Button size="sm" variant="secondary" icon={ArrowLeftIcon} onClick={() => onCategoryChange("")}>
+                      All categories
+                    </Button>
+                  ) : null}
+                </>
+              ) : null}
+              <Input
+                type="search"
+                size="sm"
+                placeholder={breakdown === "category" ? "Filter categories…" : "Filter services…"}
+                aria-label="Filter services or categories"
+                value={filterInput}
+                onChange={(event) => setFilterInput(event.target.value)}
+                className="w-40 sm:w-48"
+              />
               <div className="flex items-center gap-1" role="group" aria-label="Service row limit">
                 {AUDIT_SERVICE_LIMITS.map((limit) => (
                   <Button
@@ -498,7 +596,7 @@ export function ServiceAuditPanel({
                     aria-pressed={serviceLimit === limit}
                     onClick={() => setServiceLimit(limit)}
                   >
-                    Top {limit}
+                    {limit === "all" ? "All" : `Top ${limit}`}
                   </Button>
                 ))}
               </div>
@@ -515,7 +613,10 @@ export function ServiceAuditPanel({
                   size="sm"
                   variant={breakdown === "category" ? "primary" : "secondary"}
                   aria-pressed={breakdown === "category"}
-                  onClick={() => onBreakdownChange("category")}
+                  onClick={() => {
+                    if (category && onCategoryChange) onCategoryChange("");
+                    onBreakdownChange("category");
+                  }}
                 >
                   Categories
                 </Button>
@@ -555,7 +656,18 @@ export function ServiceAuditPanel({
                   {hosts.map((host) => (
                     <Table.Row key={host.host}>
                       <Table.Cell className="w-72">
-                        <span className="block truncate text-kumo-default" title={host.host}>{host.host}</span>
+                        {onOpenHostInLogs ? (
+                          <button
+                            type="button"
+                            onClick={() => onOpenHostInLogs(host.host)}
+                            className="block max-w-full truncate text-left font-mono text-xs text-kumo-default hover:underline"
+                            title={`Inspect ${host.host} in logs`}
+                          >
+                            {host.host}
+                          </button>
+                        ) : (
+                          <span className="block truncate text-kumo-default" title={host.host}>{host.host}</span>
+                        )}
                       </Table.Cell>
                       <Table.Cell className="w-36">
                         <span className="block truncate text-kumo-subtle" title={host.category}>{host.category || "n/a"}</span>
@@ -597,10 +709,10 @@ export function ServiceAuditPanel({
                   : undefined
               }
               valueFormat={formatCount}
-              maxRows={serviceLimit}
+              maxRows={serviceLimit === "all" ? Number.MAX_SAFE_INTEGER : serviceLimit}
               loading={servicesQuery.isLoading}
-              emptyLabel="No classified connections in this range"
-              onSelect={breakdown === "service" ? onServiceChange : undefined}
+              emptyLabel={debouncedQuery ? `No matches for "${debouncedQuery}"` : "No classified connections in this range"}
+              onSelect={breakdown === "service" || onCategoryChange ? handleRowSelect : undefined}
             />
           </div>
           {usage?.truncated ? (
@@ -618,18 +730,22 @@ function ActiveConnectionsPanel({
   node,
   user,
   search,
+  service,
+  category,
   nodes,
   users
 }: {
   node?: string;
   user?: string;
   search?: string;
+  service?: string;
+  category?: string;
   nodes: readonly AdminNode[];
   users: readonly AdminUser[];
 }) {
   const { request } = useAdminApi();
   const [live, setLive] = useState(true);
-  const queryParams = { node, user, search, limit: 200 };
+  const queryParams = { node, user, search, service, category, limit: 200 };
   const activeQuery = useQuery({
     queryKey: adminKeys.activeConnections(queryParams),
     queryFn: ({ signal }) =>
@@ -802,7 +918,8 @@ export function NetworkEventsPage() {
     seriesSpanMillis(timeRange.start, timeRange.end)
   );
   const breakdown = validBreakdown(searchParams.get("breakdown"));
-  const service = searchParams.get("service") ?? "";
+  const service = filters.service === "all" ? "" : filters.service;
+  const category = filters.category === "all" ? "" : filters.category;
   const viewParam = searchParams.get("view");
   const view = viewParam === "services" ? "services" : viewParam === "active" ? "active" : "logs";
 
@@ -823,13 +940,15 @@ export function NetworkEventsPage() {
     if (values.action !== "all") next.set("action", values.action);
     if (values.node !== "all") next.set("node", values.node);
     if (values.user !== "all") next.set("user", values.user);
+    if (values.service !== "all") next.set("service", values.service);
+    if (values.category !== "all") next.set("category", values.category);
     if (values.range !== "24h") next.set("range", values.range);
     if (values.range === "custom") {
       if (nextStart) next.set("start", nextStart);
       if (nextEnd) next.set("end", nextEnd);
     }
     // View preferences survive a filter change; only an explicit reset drops them.
-    for (const key of ["bucket", "breakdown", "service", "view"] as const) {
+    for (const key of ["bucket", "breakdown", "view"] as const) {
       const carried = searchParams.get(key);
       if (carried) next.set(key, carried);
     }
@@ -838,10 +957,32 @@ export function NetworkEventsPage() {
     setSearchParams(next);
   }
 
-  function setViewParam(key: "bucket" | "breakdown" | "service" | "view", value: string) {
+  function setViewParam(key: "bucket" | "breakdown" | "service" | "category" | "view", value: string) {
     const next = new URLSearchParams(searchParams);
     if (value) next.set(key, value);
     else next.delete(key);
+    setSearchParams(next);
+  }
+
+  function openHostInLogs(host: string) {
+    const next = new URLSearchParams(searchParams);
+    next.delete("view");
+    next.delete("service");
+    next.delete("offset");
+    next.set("search", host);
+    setSearchParams(next);
+  }
+
+  function openFilterInLogs(target: { service?: string; category?: string }) {
+    const next = new URLSearchParams(searchParams);
+    next.delete("view");
+    next.delete("offset");
+    if (target.service) {
+      next.set("service", target.service);
+    }
+    if (target.category) {
+      next.set("category", target.category);
+    }
     setSearchParams(next);
   }
 
@@ -890,6 +1031,8 @@ export function NetworkEventsPage() {
     action: filters.action === "all" ? undefined : filters.action,
     node: filters.node === "all" ? undefined : filters.node,
     user: filters.user === "all" ? undefined : filters.user,
+    service: filters.service === "all" ? undefined : filters.service,
+    category: filters.category === "all" ? undefined : filters.category,
     start: timeRange.start,
     end: timeRange.end
   }), [filters, timeRange.end, timeRange.start]);
@@ -903,6 +1046,8 @@ export function NetworkEventsPage() {
     action: filters.action,
     node: filters.node,
     user: filters.user,
+    service: filters.service,
+    category: filters.category,
     range: filters.range,
     start: filters.range === "custom" ? timeRange.start : undefined,
     end: filters.range === "custom" ? timeRange.end : undefined,
@@ -929,6 +1074,18 @@ export function NetworkEventsPage() {
     queryKey: adminKeys.users(false),
     queryFn: ({ signal }) => request<AdminUser[]>("/api/admin/users", { signal })
   });
+  const catalogQuery = useQuery({
+    ...manualLogQueryOptions,
+    queryKey: adminKeys.networkEventCatalog,
+    queryFn: ({ signal }) => request<ServiceCatalogResponse>("/api/admin/network-events/catalog", { signal }),
+    staleTime: 10 * 60_000
+  });
+  const catalogServices = useMemo(() => catalogQuery.data?.services ?? [], [catalogQuery.data?.services]);
+  const catalogCategories = useMemo(() => catalogQuery.data?.categories ?? [], [catalogQuery.data?.categories]);
+  const activeServiceItem = useMemo(
+    () => (service ? catalogServices.find((item) => item.key === service) : undefined),
+    [catalogServices, service]
+  );
 
   const events = useMemo(() => eventsQuery.data?.pages.flatMap((page) => page.events) ?? [], [eventsQuery.data]);
   const total = eventsQuery.data?.pages[0]?.total ?? 0;
@@ -937,6 +1094,8 @@ export function NetworkEventsPage() {
     filters.action !== "all",
     filters.node !== "all",
     filters.user !== "all",
+    filters.service !== "all",
+    filters.category !== "all",
     filters.range !== defaultFilters.range
   ].filter(Boolean).length;
 
@@ -1124,7 +1283,7 @@ export function NetworkEventsPage() {
               </div>
 
               <Collapsible.Panel className="rounded-lg bg-kumo-tint p-3">
-                <div className="grid gap-3 md:grid-cols-3">
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                   <NodeSelect
                     label="Node"
                     allowAll
@@ -1140,6 +1299,22 @@ export function NetworkEventsPage() {
                     value={formValues.user}
                     onChange={(value) => form.setValue("user", value || "all")}
                   />
+
+                  <ServiceSelect
+                    label="Service"
+                    allowAll
+                    services={catalogServices}
+                    value={formValues.service}
+                    onChange={(value) => form.setValue("service", value || "all")}
+                  />
+
+                  <CategorySelect
+                    label="Category"
+                    allowAll
+                    categories={catalogCategories}
+                    value={formValues.category}
+                    onChange={(value) => form.setValue("category", value || "all")}
+                  />
                 </div>
                 <div className="mt-3 flex justify-end gap-2">
                   <Button variant="secondary" size="sm" onClick={clearPanelFilters}>
@@ -1151,6 +1326,36 @@ export function NetworkEventsPage() {
                 </div>
               </Collapsible.Panel>
             </Collapsible.Root>
+
+            {(service || category) && view !== "services" ? (
+              <div className="flex flex-wrap items-center gap-2">
+                {service ? (
+                  <button
+                    type="button"
+                    onClick={() => setViewParam("service", "")}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-kumo-hairline bg-kumo-base px-2.5 py-1 text-xs text-kumo-default transition-colors hover:bg-kumo-tint"
+                  >
+                    <ServiceIcon
+                      serviceKey={service}
+                      category={activeServiceItem?.category}
+                      size="xs"
+                    />
+                    <span>Service: {activeServiceItem?.label ?? service}</span>
+                    <XIcon className="size-3 text-kumo-subtle" />
+                  </button>
+                ) : null}
+                {category ? (
+                  <button
+                    type="button"
+                    onClick={() => setViewParam("category", "")}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-kumo-hairline bg-kumo-base px-2.5 py-1 text-xs text-kumo-default transition-colors hover:bg-kumo-tint"
+                  >
+                    <span>Category: {category}</span>
+                    <XIcon className="size-3 text-kumo-subtle" />
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
 
             {view === "logs" ? <>
             <ActivityPanel
@@ -1219,6 +1424,10 @@ export function NetworkEventsPage() {
               onBreakdownChange={(value) => setViewParam("breakdown", value === "service" ? "" : value)}
               service={service}
               onServiceChange={(value) => setViewParam("service", value)}
+              category={category}
+              onCategoryChange={(value) => setViewParam("category", value)}
+              onOpenHostInLogs={openHostInLogs}
+              onOpenInLogs={openFilterInLogs}
             />
 
             </> : null}
@@ -1227,6 +1436,8 @@ export function NetworkEventsPage() {
                 node={scope.node}
                 user={scope.user}
                 search={scope.search}
+                service={scope.service}
+                category={scope.category}
                 nodes={nodesQuery.data ?? []}
                 users={usersQuery.data ?? []}
               />

@@ -2,15 +2,33 @@ import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   ArrowRightIcon,
+  CaretDownIcon,
+  CaretRightIcon,
   CheckCircleIcon,
   DownloadSimpleIcon,
-  WarningCircleIcon
+  WarningCircleIcon,
+  XCircleIcon
 } from "@phosphor-icons/react";
-import { Banner, Button, Checkbox, Dialog, Meter, Select, Table } from "@cloudflare/kumo";
+import {
+  Banner,
+  Button,
+  Checkbox,
+  Collapsible,
+  Dialog,
+  Loader,
+  Meter,
+  Select,
+  Table
+} from "@cloudflare/kumo";
 
 import { useAdminMutation } from "@/admin/use-admin-mutation";
 import { adminKeys } from "@/admin/query";
 import type { AdminRequest } from "@/admin/api";
+import { CountryFlag } from "@/components/country-flag";
+import { StatusBadge } from "@/components/status-badge";
+import type { StatusTone } from "@/components/status-badge";
+import { StepList } from "@/components/step-list";
+import type { StepItem, StepStatus } from "@/components/step-list";
 import type {
   AdminNode,
   AdminRelease,
@@ -19,7 +37,7 @@ import type {
   NodeOperationEvent,
   NodeUpdateCampaignDetail
 } from "@/types";
-import { formatDateTime } from "@/utils";
+import { formatRelativeDistance } from "@/utils";
 
 type UpdateComponent = "agent" | "sing_box";
 
@@ -37,7 +55,7 @@ export function phaseLabel(value: string) {
     claimed: "Claimed",
     starting: "Starting",
     downloading: "Downloading",
-    verifying: "Verifying",
+    verifying: "Verifying checksum",
     installing_agent: "Installing agent",
     restarting_agent: "Restarting agent",
     agent_confirmed: "Agent confirmed",
@@ -49,11 +67,30 @@ export function phaseLabel(value: string) {
   return labels[value] ?? value.replaceAll("_", " ");
 }
 
-function operationStatusClass(status: string) {
-  if (status === "succeeded") return "text-kumo-success";
-  if (status === "failed" || status === "expired") return "text-kumo-danger";
-  if (status === "cancelled") return "text-kumo-warning";
-  return "text-kumo-info";
+function statusTone(status: string): StatusTone {
+  if (status === "succeeded") return "success";
+  if (status === "failed" || status === "expired") return "error";
+  if (status === "cancelled" || status === "skipped") return "warning";
+  return "info";
+}
+
+function formatDurationSeconds(startIso?: string, endIso?: string): string {
+  if (!startIso || !endIso) return "";
+  const start = Date.parse(startIso);
+  const end = Date.parse(endIso);
+  if (!Number.isFinite(start) || !Number.isFinite(end) || end < start) return "";
+  const seconds = Math.max(1, Math.round((end - start) / 1000));
+  if (seconds < 60) return `${seconds}s`;
+  const mins = Math.floor(seconds / 60);
+  const rem = seconds % 60;
+  return rem > 0 ? `${mins}m ${rem}s` : `${mins}m`;
+}
+
+function formatTimeHMS(iso?: string): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
 }
 
 function latestDownloadProgress(events: NodeOperationEvent[]) {
@@ -68,54 +105,217 @@ function latestDownloadProgress(events: NodeOperationEvent[]) {
   return null;
 }
 
-function OperationProgress({ detail }: { detail: NodeOperationDetail }) {
+/**
+ * Maps a node update operation and its event stream onto a fixed, predictable
+ * step pipeline so the user sees completed, active, and upcoming steps cleanly.
+ */
+export function buildOperationSteps(operation: NodeOperation, events: NodeOperationEvent[]): StepItem[] {
+  const kind = operation.kind;
+  const templates: Array<{ id: string; label: string }> =
+    kind === "update.sing_box"
+      ? [
+          { id: "download", label: "Download sing-box" },
+          { id: "verify", label: "Verify checksum" },
+          { id: "install_sb", label: "Install & restart sing-box" }
+        ]
+      : kind === "update.bundle"
+        ? [
+            { id: "dl_agent", label: "Download & verify agent" },
+            { id: "install_agent", label: "Install agent" },
+            { id: "restart_agent", label: "Restart & confirm agent" },
+            { id: "dl_sb", label: "Download & verify sing-box" },
+            { id: "install_sb", label: "Install & restart sing-box" }
+          ]
+        : [
+            { id: "download", label: "Download agent" },
+            { id: "verify", label: "Verify checksum" },
+            { id: "install_agent", label: "Install agent" },
+            { id: "restart_agent", label: "Restart & confirm agent" }
+          ];
+
+  const sizeByStep = new Map<number, number>();
+  let activeIdx = -1;
+  let seenAgentStage = false;
+
+  const mapPhase = (phase: string): number => {
+    if (kind === "update.sing_box") {
+      if (phase === "downloading") return 0;
+      if (phase === "verifying") return 1;
+      if (phase === "installing_sing_box") return 2;
+      return -1;
+    }
+    if (kind === "update.bundle") {
+      if (phase === "installing_agent") {
+        seenAgentStage = true;
+        return 1;
+      }
+      if (phase === "restarting_agent" || phase === "agent_confirmed") {
+        seenAgentStage = true;
+        return 2;
+      }
+      if (phase === "installing_sing_box") {
+        seenAgentStage = true;
+        return 4;
+      }
+      if (phase === "downloading" || phase === "verifying") {
+        return seenAgentStage ? 3 : 0;
+      }
+      return -1;
+    }
+    if (phase === "downloading") return 0;
+    if (phase === "verifying") return 1;
+    if (phase === "installing_agent") return 2;
+    if (phase === "restarting_agent" || phase === "agent_confirmed") return 3;
+    return -1;
+  };
+
+  for (const event of events) {
+    const idx = mapPhase(event.phase);
+    if (idx >= 0) {
+      if (idx > activeIdx) activeIdx = idx;
+      const size = Number(event.details?.size);
+      if (Number.isFinite(size) && size > 0) {
+        sizeByStep.set(idx, size);
+      }
+    }
+  }
+
+  // Fallback to operation.phase if events haven't loaded yet.
+  if (activeIdx < 0 && operation.phase) {
+    activeIdx = mapPhase(operation.phase);
+  }
+
+  return templates.map((tpl, idx) => {
+    let status: StepStatus = "pending";
+    if (operation.status === "succeeded") {
+      status = "done";
+    } else if (operation.status === "failed" || operation.status === "expired" || operation.status === "cancelled") {
+      const failIdx = activeIdx >= 0 ? activeIdx : 0;
+      if (idx < failIdx) status = "done";
+      else if (idx === failIdx) status = "error";
+      else status = "pending";
+    } else if (operation.status === "running") {
+      const curIdx = activeIdx >= 0 ? activeIdx : 0;
+      if (idx < curIdx) status = "done";
+      else if (idx === curIdx) status = "active";
+      else status = "pending";
+    }
+
+    const bytes = sizeByStep.get(idx);
+    const meta = bytes ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : undefined;
+    return {
+      id: tpl.id,
+      label: tpl.label,
+      status,
+      meta
+    };
+  });
+}
+
+function OperationProgress({
+  detail,
+  showDetails,
+  onShowDetailsChange
+}: {
+  detail: NodeOperationDetail;
+  showDetails: boolean;
+  onShowDetailsChange: (open: boolean) => void;
+}) {
   const { operation, events } = detail;
-  const progress = latestDownloadProgress(events);
+  const terminal = terminalOperationStatuses.has(operation.status);
+  const progress = !terminal ? latestDownloadProgress(events) : null;
+  const steps = useMemo(() => buildOperationSteps(operation, events), [operation, events]);
+
+  const duration = terminal
+    ? formatDurationSeconds(operation.started_at || operation.requested_at, operation.finished_at || operation.updated_at)
+    : "";
+  const updatedRel = operation.updated_at
+    ? formatRelativeDistance(operation.updated_at, { pastUnderMinute: "just now" })
+    : "";
+  const metaText = [duration, updatedRel].filter(Boolean).join(" · ");
+
+  const headerConfig = (() => {
+    switch (operation.status) {
+      case "succeeded":
+        return {
+          surface: "border-kumo-success/35 bg-kumo-success-tint/50",
+          icon: <CheckCircleIcon className="size-4 shrink-0 text-kumo-success" weight="fill" />,
+          title: "Update complete",
+          titleClass: "text-kumo-success"
+        };
+      case "failed":
+      case "expired":
+        return {
+          surface: "border-kumo-danger/40 bg-kumo-danger-tint/40",
+          icon: <XCircleIcon className="size-4 shrink-0 text-kumo-danger" weight="fill" />,
+          title: operation.status === "expired" ? "Update timed out" : "Update failed",
+          titleClass: "text-kumo-danger"
+        };
+      case "cancelled":
+        return {
+          surface: "border-kumo-warning/40 bg-kumo-warning-tint/50",
+          icon: <WarningCircleIcon className="size-4 shrink-0 text-kumo-warning" weight="fill" />,
+          title: "Update cancelled",
+          titleClass: "text-kumo-warning"
+        };
+      default:
+        return {
+          surface: "border-kumo-hairline bg-kumo-recessed",
+          icon: <Loader size="sm" />,
+          title: operation.status === "queued" ? "Waiting for node…" : `${phaseLabel(operation.phase)}…`,
+          titleClass: "text-kumo-default"
+        };
+    }
+  })();
+
   return (
     <div className="flex flex-col gap-4">
-      <div className="rounded-lg border border-kumo-line bg-kumo-recessed p-4">
+      <div className={`rounded-lg border px-3.5 py-2.5 ${headerConfig.surface}`}>
         <div className="flex items-center justify-between gap-3">
-          <span className="text-sm font-medium text-kumo-default">{phaseLabel(operation.phase)}</span>
-          <span className={`text-sm font-medium ${operationStatusClass(operation.status)}`}>{operation.status}</span>
+          <span className={`inline-flex items-center gap-2 text-sm font-medium ${headerConfig.titleClass}`}>
+            {headerConfig.icon}
+            {headerConfig.title}
+          </span>
+          {metaText ? (
+            <span className="shrink-0 text-xs text-kumo-subtle tabular-nums">{metaText}</span>
+          ) : null}
         </div>
-        <p className="mt-1 text-sm text-kumo-subtle">
-          Attempt {operation.attempt || 0} · updated {formatDateTime(operation.updated_at, "n/a")}
-        </p>
+        {operation.error ? (
+          <p className="mt-1.5 text-xs leading-relaxed text-kumo-danger">{operation.error}</p>
+        ) : null}
       </div>
+
       {progress ? (
         <Meter
-          label="Download"
+          label="Downloading"
           value={progress.complete}
           max={progress.size}
           customValue={`${Math.round(progress.complete / 1024 / 1024)} / ${Math.round(progress.size / 1024 / 1024)} MiB`}
         />
       ) : null}
-      {operation.error ? <Banner variant="error" title="Update failed" description={operation.error} /> : null}
+
+      <div className="rounded-lg border border-kumo-hairline bg-kumo-base px-4 py-3.5">
+        <StepList items={steps} />
+      </div>
+
       {events.length > 0 ? (
-        <div className="max-h-56 overflow-y-auto rounded-lg border border-kumo-line">
-          <Table>
-            <Table.Header variant="compact">
-              <Table.Row>
-                <Table.Head>Stage</Table.Head>
-                <Table.Head>Message</Table.Head>
-              </Table.Row>
-            </Table.Header>
-            <Table.Body>
+        <Collapsible.Root open={showDetails} onOpenChange={onShowDetailsChange}>
+          <Collapsible.Trigger className="inline-flex items-center gap-1 rounded px-1 py-0.5 text-xs text-kumo-subtle transition-colors hover:bg-kumo-tint hover:text-kumo-default">
+            {showDetails ? <CaretDownIcon className="size-3.5" /> : <CaretRightIcon className="size-3.5" />}
+            <span>Details ({events.length})</span>
+          </Collapsible.Trigger>
+          <Collapsible.Panel>
+            <div className="mt-2 max-h-44 overflow-y-auto rounded-lg border border-kumo-hairline bg-kumo-recessed px-3 py-2 font-mono text-xs text-kumo-subtle">
               {events.map((event) => (
-                <Table.Row key={event.id}>
-                  <Table.Cell>
-                    <span className={`whitespace-nowrap text-sm font-medium ${operationStatusClass(event.status)}`}>
-                      {phaseLabel(event.phase)}
-                    </span>
-                  </Table.Cell>
-                  <Table.Cell>
-                    <span className="text-sm text-kumo-subtle">{event.error || event.message || "—"}</span>
-                  </Table.Cell>
-                </Table.Row>
+                <div key={event.id} className="flex gap-2 py-0.5 leading-snug">
+                  <span className="shrink-0 text-kumo-inactive tabular-nums">{formatTimeHMS(event.reported_at)}</span>
+                  <span className="shrink-0 text-kumo-default">{event.phase}</span>
+                  <span className="min-w-0 break-words">{event.error || event.message || ""}</span>
+                </div>
               ))}
-            </Table.Body>
-          </Table>
-        </div>
+            </div>
+          </Collapsible.Panel>
+        </Collapsible.Root>
       ) : null}
     </div>
   );
@@ -146,6 +346,7 @@ export function NodeUpdateDialog({
   ];
   const [components, setComponents] = useState<UpdateComponent[]>(defaults);
   const [operationID, setOperationID] = useState(initialOperation?.id ?? "");
+  const [showDetails, setShowDetails] = useState(false);
 
   const operationQuery = useQuery({
     queryKey: adminKeys.nodeOperation(node.name, operationID),
@@ -197,23 +398,31 @@ export function NodeUpdateDialog({
   return (
     <Dialog.Root open onOpenChange={(open) => (open ? undefined : onClose())}>
       <Dialog size="lg" className="max-h-[calc(100dvh-2rem)] overflow-y-auto p-6">
-        <Dialog.Title className="mb-4 text-xl font-semibold text-kumo-default">Update {node.name}</Dialog.Title>
+        <Dialog.Title className="mb-4 flex items-center gap-2 text-lg font-semibold text-kumo-default">
+          <CountryFlag code={node.country_code} size="xs" />
+          <span>Update {node.name}</span>
+        </Dialog.Title>
 
         {mutation.isError ? <Banner variant="error" title={mutation.error.message} className="mb-4" /> : null}
         {cancelMutation.isError ? <Banner variant="error" title={cancelMutation.error.message} className="mb-4" /> : null}
 
         {detail ? (
-          <OperationProgress detail={detail} />
+          <OperationProgress
+            detail={detail}
+            showDetails={showDetails}
+            onShowDetailsChange={setShowDetails}
+          />
         ) : (
-          <div className="flex flex-col gap-4">
+          <div className="flex flex-col gap-3">
             <Checkbox
               checked={components.includes("agent")}
               disabled={!agentOutdated || !agentSupported}
               onCheckedChange={(checked) => toggle("agent", checked)}
               label={
                 <span className="inline-flex items-center gap-2">
-                  Agent <span className="text-kumo-subtle">{node.agent_version || "unknown"}</span>
-                  <ArrowRightIcon className="size-3.5 text-kumo-inactive" /> {release.agent_version}
+                  Agent <span className="font-mono text-xs text-kumo-subtle">{node.agent_version || "unknown"}</span>
+                  <ArrowRightIcon className="size-3.5 text-kumo-inactive" />
+                  <span className="font-mono text-xs">{release.agent_version}</span>
                 </span>
               }
             />
@@ -223,56 +432,61 @@ export function NodeUpdateDialog({
               onCheckedChange={(checked) => toggle("sing_box", checked)}
               label={
                 <span className="inline-flex items-center gap-2">
-                  sing-box <span className="text-kumo-subtle">{node.sing_box_version || "unknown"}</span>
-                  <ArrowRightIcon className="size-3.5 text-kumo-inactive" /> {release.sing_box_version}
+                  sing-box <span className="font-mono text-xs text-kumo-subtle">{node.sing_box_version || "unknown"}</span>
+                  <ArrowRightIcon className="size-3.5 text-kumo-inactive" />
+                  <span className="font-mono text-xs">{release.sing_box_version}</span>
                 </span>
               }
             />
             {(agentOutdated && !agentSupported) || (singBoxOutdated && !singBoxSupported) ? (
               <Banner
                 variant="alert"
-                title="Manual component upgrade required"
-                description="This agent did not advertise every updater capability required by the outdated component."
+                title="Manual upgrade required"
               />
             ) : null}
           </div>
         )}
 
-        <div className="mt-6 flex justify-end gap-2">
-          <Button variant="ghost" onClick={onClose}>
-            {terminal ? "Done" : "Close"}
-          </Button>
-          {!detail ? (
-            <Button
-              icon={DownloadSimpleIcon}
-              loading={mutation.isPending}
-              disabled={!canSubmit}
-              onClick={() => mutation.mutate(components)}
-            >
-              Update
+        <div className="mt-5 flex items-center justify-between gap-2">
+          <div>
+            {detail && !terminal ? (
+              <Button
+                variant="secondary-destructive"
+                loading={cancelMutation.isPending}
+                disabled={detail.operation.cancel_requested}
+                onClick={() => cancelMutation.mutate()}
+              >
+                {detail.operation.cancel_requested ? "Cancelling…" : "Cancel update"}
+              </Button>
+            ) : null}
+          </div>
+          <div className="flex items-center gap-2">
+            <Button variant="secondary" onClick={onClose}>
+              {!detail ? "Cancel" : terminal ? "Done" : "Run in background"}
             </Button>
-          ) : !terminal ? (
-            <Button
-              variant="secondary-destructive"
-              loading={cancelMutation.isPending}
-              disabled={detail.operation.cancel_requested}
-              onClick={() => cancelMutation.mutate()}
-            >
-              {detail.operation.cancel_requested ? "Cancellation requested" : "Cancel safely"}
-            </Button>
-          ) : detail.operation.status === "failed" || detail.operation.status === "expired" ? (
-            <Button
-              icon={DownloadSimpleIcon}
-              loading={mutation.isPending}
-              disabled={!canSubmit}
-              onClick={() => {
-                setOperationID("");
-                mutation.mutate(components);
-              }}
-            >
-              Retry
-            </Button>
-          ) : null}
+            {!detail ? (
+              <Button
+                icon={DownloadSimpleIcon}
+                loading={mutation.isPending}
+                disabled={!canSubmit}
+                onClick={() => mutation.mutate(components)}
+              >
+                Update
+              </Button>
+            ) : detail.operation.status === "failed" || detail.operation.status === "expired" ? (
+              <Button
+                icon={DownloadSimpleIcon}
+                loading={mutation.isPending}
+                disabled={!canSubmit}
+                onClick={() => {
+                  setOperationID("");
+                  mutation.mutate(components);
+                }}
+              >
+                Retry
+              </Button>
+            ) : null}
+          </div>
         </div>
       </Dialog>
     </Dialog.Root>
@@ -351,7 +565,7 @@ export function UpdateAllDialog({
   return (
     <Dialog.Root open onOpenChange={(open) => (open ? undefined : onClose())}>
       <Dialog size="xl" className="max-h-[calc(100dvh-2rem)] overflow-y-auto p-6">
-        <Dialog.Title className="mb-4 text-xl font-semibold text-kumo-default">Update all nodes</Dialog.Title>
+        <Dialog.Title className="mb-4 text-lg font-semibold text-kumo-default">Update all nodes</Dialog.Title>
 
         {mutation.isError ? <Banner variant="error" title={mutation.error.message} className="mb-4" /> : null}
         {cancelMutation.isError ? <Banner variant="error" title={cancelMutation.error.message} className="mb-4" /> : null}
@@ -393,14 +607,12 @@ export function UpdateAllDialog({
                   {grouped.flatMap(([batch, members]) =>
                     members.map((member) => (
                       <Table.Row key={member.node_id}>
-                        <Table.Cell>{batch === 0 ? "Canary" : batch}</Table.Cell>
-                        <Table.Cell>{member.node_name}</Table.Cell>
+                        <Table.Cell className="text-kumo-subtle">{batch === 0 ? "Canary" : batch}</Table.Cell>
+                        <Table.Cell className="font-medium text-kumo-default">{member.node_name}</Table.Cell>
                         <Table.Cell className="text-kumo-subtle">{member.kind.replace("update.", "").replace("bundle", "agent + sing-box")}</Table.Cell>
                         <Table.Cell>
-                          <span className={`font-medium ${operationStatusClass(member.status)}`}>
-                            {member.status}
-                          </span>
-                          {member.error ? <span className="ml-2 text-kumo-danger">{member.error}</span> : null}
+                          <StatusBadge tone={statusTone(member.status)}>{member.status}</StatusBadge>
+                          {member.error ? <span className="ml-2 text-xs text-kumo-danger">{member.error}</span> : null}
                         </Table.Cell>
                       </Table.Row>
                     ))
@@ -432,27 +644,36 @@ export function UpdateAllDialog({
           </div>
         )}
 
-        <div className="mt-6 flex justify-end gap-2">
-          <Button variant="ghost" onClick={onClose}>
-            {terminal ? "Done" : "Close"}
-          </Button>
-          {!detail ? (
-            <Button
-              loading={mutation.isPending}
-              disabled={components.length === 0}
-              onClick={() => mutation.mutate()}
-            >
-              Start rollout
+        <div className="mt-5 flex items-center justify-between gap-2">
+          <div>
+            {detail && !terminal && detail.campaign.status !== "paused" ? (
+              <Button
+                variant="secondary-destructive"
+                loading={cancelMutation.isPending}
+                onClick={() => cancelMutation.mutate()}
+              >
+                Cancel rollout
+              </Button>
+            ) : null}
+          </div>
+          <div className="flex items-center gap-2">
+            <Button variant="secondary" onClick={onClose}>
+              {!detail ? "Cancel" : terminal ? "Done" : "Run in background"}
             </Button>
-          ) : !terminal && detail.campaign.status !== "paused" ? (
-            <Button variant="secondary-destructive" loading={cancelMutation.isPending} onClick={() => cancelMutation.mutate()}>
-              Cancel rollout
-            </Button>
-          ) : detail.campaign.status === "paused" ? (
-            <Button loading={resumeMutation.isPending} onClick={() => resumeMutation.mutate()}>
-              Retry failed batch
-            </Button>
-          ) : null}
+            {!detail ? (
+              <Button
+                loading={mutation.isPending}
+                disabled={components.length === 0}
+                onClick={() => mutation.mutate()}
+              >
+                Start rollout
+              </Button>
+            ) : detail.campaign.status === "paused" ? (
+              <Button loading={resumeMutation.isPending} onClick={() => resumeMutation.mutate()}>
+                Retry failed batch
+              </Button>
+            ) : null}
+          </div>
         </div>
       </Dialog>
     </Dialog.Root>
@@ -460,7 +681,7 @@ export function UpdateAllDialog({
 }
 
 export function versionsEqual(actual?: string, expected?: string) {
-  const normalize = (value?: string) => value?.match(/v?\d+\.\d+\.\d+(?:-[0-9a-z.-]+)?/i)?.[0]?.replace(/^v/i, "") ?? "";
+  const normalize = (value?: string) => value?.match(/v?\d+\.\d+\.\d+(?:-[0-9a-z.-]+)?(?:\+[0-9a-z.-]+)?/i)?.[0]?.replace(/^v/i, "") ?? "";
   const a = normalize(actual);
   const b = normalize(expected);
   return a !== "" && b !== "" && a === b;

@@ -496,7 +496,19 @@ export type ServiceUsageResponse = {
   catalog_version: string;
 };
 
-export type ServiceClassificationSource = "override" | "catalog" | "publicsuffix" | "ip" | "unknown";
+export type ServiceCatalogItem = {
+  key: string;
+  label: string;
+  category: string;
+};
+
+export type ServiceCatalogResponse = {
+  catalog_version: string;
+  services: ServiceCatalogItem[];
+  categories: string[];
+};
+
+export type ServiceClassificationSource = "override" | "catalog" | "publicsuffix" | "ip" | "invalid" | "unknown";
 
 export type NetworkEventHost = {
   host: string;

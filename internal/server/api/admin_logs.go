@@ -22,6 +22,8 @@ func adminNetworkEventsHandler(store *db.DB) http.HandlerFunc {
 			UserName: strings.TrimSpace(r.URL.Query().Get("user")),
 			Action:   strings.TrimSpace(r.URL.Query().Get("action")),
 			Search:   strings.TrimSpace(r.URL.Query().Get("search")),
+			Service:  strings.TrimSpace(r.URL.Query().Get("service")),
+			Category: strings.TrimSpace(r.URL.Query().Get("category")),
 			Start:    start,
 			End:      end,
 			Limit:    queryLimit(r, 100),

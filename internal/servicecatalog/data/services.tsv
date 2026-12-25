@@ -4,8 +4,8 @@
 # rules that follow belong to it.
 !version	2026-12-25
 !source	v2fly/domain-list-community@master (v2fly-domain-list-community-2c22408) + AdguardTeam/HostlistsRegistry
-!services	358
-!rules	23242
+!services	373
+!rules	23259
 S	google-antigravity	Google Antigravity	ai
 D	aicode.googleapis.com
 D	antigravity.google
@@ -10239,7 +10239,6 @@ D	huaweicloud-smn.cn
 D	huaweicloud-smn.com
 D	huaweicloud-smn.net
 D	huaweicloud.cn
-D	huaweicloud.com
 D	huaweicloudapis.cn
 D	huaweicloudapis.com
 D	huaweicloudlive.com
@@ -10623,7 +10622,6 @@ D	myhuaweicloud-koodrive.com
 D	myhuaweicloud-obs.cn
 D	myhuaweicloud-obs.com
 D	myhuaweicloud.cn
-D	myhuaweicloud.com
 D	myhwcdn.cn
 D	myhwcdn.com
 D	myhwcloudlive.com
@@ -13578,6 +13576,40 @@ S	generals-io	Generals.io	gaming
 D	generals.io
 S	pdf24	PDF24	productivity
 D	pdf24.org
+S	huawei-cloud	Huawei Cloud	cloud
+D	huaweicloud.com
+D	hwdns.net
+D	myhuaweicloud.com
+S	models-dev	models.dev	developer
+D	models.dev
+S	codetime	CodeTime	developer
+D	codetime.dev
+S	devmate	DevMate	developer
+D	devmate.com
+S	gh-proxy	GH Proxy	developer
+D	gh-proxy.org
+S	aldente	AlDente	productivity
+D	apphousekitchen.com
+S	scholarscope	ScholarScope	reference
+D	scholarscope.online
+S	funbridge	Funbridge	gaming
+D	funbridge.net
+S	miri	MIRI	reference
+D	intelligence.org
+S	futureoflife	Future of Life	reference
+D	futureoflife.org
+S	foresight	Foresight Institute	reference
+D	foresight.org
+S	readoor	Readoor	reference
+D	readoor.cn
+S	cathaypacific	Cathay Pacific	travel
+D	cathay.com
+D	cathaypacific.com
+S	orca	Orca	developer
+D	onorca.dev
+D	orca.dev
+S	magpie	Magpie	ai
+D	usemagpie.ai
 S	4chan	4chan	social
 D	4cdn.org
 D	4chan.org

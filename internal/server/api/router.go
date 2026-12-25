@@ -44,6 +44,7 @@ type Options struct {
 	MaintenanceContext context.Context
 	DB                 *db.DB
 	ArtifactDir        string
+	FaviconCacheDir    string
 	AdminToken         string
 	AdminPathToken     string
 	AllowInsecureAdmin bool
@@ -65,6 +66,8 @@ func NewRouter(options Options) http.Handler {
 	operationNotifier := newNodeOperationNotifier()
 	updateCatalog := newUpdateCatalog(options)
 	updateCampaigns := newUpdateCampaignController(options.DB, operationNotifier)
+	favicons := newFaviconCache(options.FaviconCacheDir)
+	adminAuth := newAdminAuthenticator(options.AdminToken, options.AllowInsecureAdmin)
 	var shutdownDone <-chan struct{}
 	if options.MaintenanceContext != nil {
 		shutdownDone = options.MaintenanceContext.Done()
@@ -88,9 +91,15 @@ func NewRouter(options Options) http.Handler {
 	router.Post("/api/node/operations/claim", nodeOperationClaimHandler(options.DB, operationNotifier, shutdownDone))
 	router.Post("/api/node/operations/{operation}/lease", nodeOperationLeaseHandler(options.DB))
 	router.Post("/api/node/operations/{operation}/events", nodeOperationEventHandler(options.DB, updateCampaigns))
+	router.Route(adminPrefix+"/api/admin/auth", func(r chi.Router) {
+		r.Use(adminSecurityHeadersMiddleware)
+		r.Get("/session", adminAuthSessionHandler(adminAuth))
+		r.Post("/login", adminAuthLoginHandler(adminAuth))
+		r.Post("/logout", adminAuthLogoutHandler())
+	})
 	router.Route(adminPrefix+"/api/admin", func(r chi.Router) {
 		r.Use(adminSecurityHeadersMiddleware)
-		r.Use(adminAuthMiddleware(options.AdminToken, options.AllowInsecureAdmin))
+		r.Use(adminAuth.middleware())
 		r.Get("/overview", adminOverviewHandler(options.DB, options))
 		r.Get("/release", adminReleaseHandler(options, updateCatalog))
 		r.Get("/config/changes", adminConfigChangesHandler(options.DB))
@@ -166,12 +175,17 @@ func NewRouter(options Options) http.Handler {
 		r.Get("/traffic/users", adminTrafficUsersHandler(options.DB))
 		r.Get("/network-events", adminNetworkEventsHandler(options.DB))
 		r.Post("/nodes/{node}/config/publish", adminPublishConfigHandler(options.DB))
-		registerTelemetryRoutes(r, options.DB)
+		registerTelemetryRoutes(r, options.DB, favicons)
 	})
 	if options.ArtifactDir != "" {
 		router.Handle("/artifacts/*", http.StripPrefix("/artifacts/", http.FileServer(http.Dir(options.ArtifactDir))))
 	}
 	adminMount := adminPrefix + "/admin"
+	if adminPrefix == "" {
+		router.Get("/", func(w http.ResponseWriter, r *http.Request) {
+			http.Redirect(w, r, adminMount+"/", http.StatusFound)
+		})
+	}
 	router.Handle(adminMount, webui.Handler(adminMount))
 	router.Handle(adminMount+"/*", webui.Handler(adminMount))
 	return router
