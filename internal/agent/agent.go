@@ -33,9 +33,12 @@ const (
 	DefaultConfigPath      = "/etc/boxfleet/agent.json"
 	DefaultInstallDir      = "/opt/boxfleet"
 	DefaultServiceName     = "boxfleet-sing-box.service"
-	DefaultAgentService    = "boxfleet-agent.service"
-	DefaultPollInterval    = time.Minute
-	DefaultHTTPTimeout     = 5 * time.Minute
+	DefaultAgentService      = "boxfleet-agent.service"
+	DefaultPollInterval      = time.Minute
+	DefaultTelemetryInterval = 15 * time.Second
+	DefaultHTTPTimeout       = 5 * time.Minute
+	clockSkewWarnThreshold   = 5 * time.Second
+	clockWarnCooldown        = 10 * time.Minute
 	DefaultV2RayAPIAddress = "127.0.0.1:18082"
 	defaultConfigFilePerm  = 0o600
 	defaultBinaryFilePerm  = 0o755
@@ -60,6 +63,7 @@ type Config struct {
 	AgentConfigPath     string `json:"agent_config_path"`
 	AgentService        string `json:"agent_service"`
 	PollInterval        string `json:"poll_interval"`
+	TelemetryInterval   string `json:"telemetry_interval,omitempty"`
 	StatePath           string `json:"state_path"`
 	OperationStatePath  string `json:"operation_state_path"`
 	V2RayAPIAddress     string `json:"v2ray_api_address"`
@@ -82,8 +86,13 @@ type Agent struct {
 	initialSync        bool
 	prepareInstall     func() error
 	heartbeatConfirmed atomic.Bool
+	lastClockWarnUnix  atomic.Int64
 	TrafficReporter    func(context.Context) error
 	maintenanceMu      sync.Mutex
+	// stateMu serializes LoadState/SaveState across the 1m config poll loop and
+	// the 15s telemetry reporting ticker so concurrent saves never clobber
+	// LastCounters or PendingTraffic.
+	stateMu sync.Mutex
 	// configMu guards the mutable parts of Config. Only the canonical node name
 	// changes at runtime, and it is read by every request goroutine.
 	configMu sync.RWMutex
@@ -550,8 +559,10 @@ func (a *Agent) reportRuntimeState(ctx context.Context, response ConfigResponse)
 		}
 	}
 	if response.Hash != "" {
+		a.stateMu.Lock()
 		state, err := a.LoadState()
 		if err != nil {
+			a.stateMu.Unlock()
 			fmt.Fprintf(os.Stderr, "boxfleet-agent load state failed: %v\n", err)
 			return
 		}
@@ -559,6 +570,7 @@ func (a *Agent) reportRuntimeState(ctx context.Context, response ConfigResponse)
 		if err := a.SaveState(state); err != nil {
 			fmt.Fprintf(os.Stderr, "boxfleet-agent save applied config state failed: %v\n", err)
 		}
+		a.stateMu.Unlock()
 	}
 }
 
@@ -595,6 +607,15 @@ func (a *Agent) Run(ctx context.Context) error {
 	}()
 	defer func() { cancel(); <-inventoryDone }()
 	a.poll(runCtx)
+	telemetryInterval := DefaultTelemetryInterval
+	if raw := strings.TrimSpace(a.Config.TelemetryInterval); raw != "" {
+		if parsed, parseErr := time.ParseDuration(raw); parseErr == nil && parsed > 0 {
+			telemetryInterval = parsed
+		}
+	}
+	if telemetryInterval > interval {
+		telemetryInterval = interval
+	}
 	errorsOut := make(chan error, 2)
 	go func() {
 		ticker := time.NewTicker(interval)
@@ -609,6 +630,25 @@ func (a *Agent) Run(ctx context.Context) error {
 			}
 		}
 	}()
+	if telemetryInterval < interval {
+		go func() {
+			ticker := time.NewTicker(telemetryInterval)
+			defer ticker.Stop()
+			for {
+				select {
+				case <-runCtx.Done():
+					return
+				case <-ticker.C:
+					if err := a.ReportTraffic(runCtx); err != nil && !errors.Is(err, context.Canceled) {
+						fmt.Fprintf(os.Stderr, "boxfleet-agent report traffic failed: %v\n", err)
+					}
+					if err := a.ReportConnections(runCtx); err != nil && !errors.Is(err, context.Canceled) {
+						fmt.Fprintf(os.Stderr, "boxfleet-agent report connections failed: %v\n", err)
+					}
+				}
+			}
+		}()
+	}
 	go func() { errorsOut <- a.RunOperations(runCtx) }()
 	err = <-errorsOut
 	cancel()
@@ -642,6 +682,8 @@ func (a *Agent) poll(ctx context.Context) {
 }
 
 func (a *Agent) ReportTraffic(ctx context.Context) error {
+	a.stateMu.Lock()
+	defer a.stateMu.Unlock()
 	state, err := a.LoadState()
 	if err != nil {
 		return err
@@ -793,6 +835,9 @@ func (a *Agent) ReportApplyResult(ctx context.Context, response ConfigResponse, 
 }
 
 func (a *Agent) ReportHeartbeat(ctx context.Context, response ConfigResponse, status string) error {
+	if synced, err := checkSystemClockSync(); err == nil && !synced {
+		a.warnClockIssue("system UTC clock is not NTP-synchronized; check chrony/systemd-timesyncd")
+	}
 	singBoxVersion := ""
 	if output, err := a.Runner.Output(ctx, a.Config.SingBoxPath, "version"); err == nil {
 		singBoxVersion = firstLine(string(output))
@@ -833,10 +878,42 @@ func (a *Agent) postJSON(ctx context.Context, path string, payload any) error {
 		body, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
 		return fmt.Errorf("post %s: %s: %s", path, resp.Status, strings.TrimSpace(string(body)))
 	}
+	if skew, ok := checkServerClockSkew(time.Now().UTC(), resp.Header.Get("Date")); ok {
+		absSkew := skew
+		if absSkew < 0 {
+			absSkew = -absSkew
+		}
+		if absSkew > clockSkewWarnThreshold {
+			a.warnClockIssue(fmt.Sprintf("system UTC clock differs from server by %s; enable NTP sync", skew.Truncate(time.Second)))
+		}
+	}
 	if err := a.adoptCanonicalNodeName(resp.Header.Get(model.CanonicalNodeNameHeader)); err != nil {
 		return err
 	}
 	return nil
+}
+
+func checkServerClockSkew(localNow time.Time, serverDateHeader string) (time.Duration, bool) {
+	trimmed := strings.TrimSpace(serverDateHeader)
+	if trimmed == "" {
+		return 0, false
+	}
+	serverTime, err := http.ParseTime(trimmed)
+	if err != nil {
+		return 0, false
+	}
+	return localNow.UTC().Sub(serverTime.UTC()), true
+}
+
+func (a *Agent) warnClockIssue(message string) {
+	nowUnix := time.Now().Unix()
+	prev := a.lastClockWarnUnix.Load()
+	if prev != 0 && nowUnix-prev < int64(clockWarnCooldown/time.Second) {
+		return
+	}
+	if a.lastClockWarnUnix.CompareAndSwap(prev, nowUnix) {
+		fmt.Fprintf(os.Stderr, "boxfleet-agent: WARN %s\n", message)
+	}
 }
 
 // nodeName reads the canonical node name, which the server may rename while

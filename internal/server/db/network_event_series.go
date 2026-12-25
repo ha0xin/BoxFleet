@@ -103,6 +103,13 @@ func (db *DB) NetworkEventSeries(ctx context.Context, filter NetworkEventSeriesF
 	if limit > networkEventSeriesMaxLimit {
 		limit = networkEventSeriesMaxLimit
 	}
+	if db.eventStore != nil {
+		nodeNames, userNames, err := db.loadIdentityMaps(ctx)
+		if err != nil {
+			return NetworkEventSeriesResult{}, err
+		}
+		return db.eventStore.NetworkEventSeries(ctx, scope, group, bucket, filter.OffsetMinutes, start, end, limit, nodeNames, userNames)
+	}
 
 	actions, err := db.networkEventActionCounts(ctx, scope)
 	if err != nil {

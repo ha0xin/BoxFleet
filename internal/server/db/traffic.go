@@ -54,6 +54,112 @@ func (db *DB) RecordTrafficReport(ctx context.Context, report TrafficReport) err
 	if err != nil {
 		return err
 	}
+	// Columnar (ClickHouse) path: persist minutely traffic into ClickHouse
+	// SummingMergeTree without writing to SQLite's traffic_usage_deltas, while
+	// keeping traffic_reports (idempotency) and traffic_usage_totals (40-row
+	// authoritative billing totals) inside SQLite.
+	if db.eventStore != nil {
+		if _, existingErr := db.q.GetTrafficReportBySequence(ctx, store.GetTrafficReportBySequenceParams{
+			NodeID:      node.ID,
+			AgentBootID: report.AgentBootID,
+			Sequence:    report.Sequence,
+		}); existingErr == nil {
+			return nil
+		}
+		type resolvedDelta struct {
+			proxyUserID string
+			proxyID     string
+			direction   string
+			raw         int64
+			billable    int64
+			observedAt  time.Time
+		}
+		nowTime := time.Now().UTC()
+		resolved := make([]resolvedDelta, 0, len(report.Deltas))
+		minuteRows := make([]TrafficMinuteRow, 0, len(report.Deltas))
+		for _, delta := range report.Deltas {
+			if delta.RawBytesDelta <= 0 {
+				continue
+			}
+			if delta.Direction != "uplink" && delta.Direction != "downlink" {
+				return fmt.Errorf("unsupported traffic direction %q", delta.Direction)
+			}
+			credential, err := db.q.GetTrafficCredentialByNodeAuthName(ctx, store.GetTrafficCredentialByNodeAuthNameParams{
+				NodeName: node.Name,
+				AuthName: delta.AuthName,
+			})
+			if err != nil {
+				if errors.Is(err, sql.ErrNoRows) {
+					continue
+				}
+				return err
+			}
+			obsStr := delta.ObservedAt
+			if obsStr == "" {
+				obsStr = reportedAt
+			}
+			obsTime := parseInstantOrNow(obsStr, nowTime)
+			// Guard ClickHouse partitions against an unsynchronized node clock
+			// that drifted far into the past or future.
+			if skew := nowTime.Sub(obsTime); skew > 5*time.Minute || skew < -5*time.Minute {
+				obsTime = nowTime
+			}
+			billable := int64(math.Ceil(float64(delta.RawBytesDelta) * credential.EffectiveMultiplier))
+			resolved = append(resolved, resolvedDelta{
+				proxyUserID: credential.ProxyUserID,
+				proxyID:     credential.ProxyID,
+				direction:   delta.Direction,
+				raw:         delta.RawBytesDelta,
+				billable:    billable,
+				observedAt:  obsTime,
+			})
+			row := TrafficMinuteRow{
+				BucketMinute: obsTime.Truncate(time.Minute),
+				NodeID:       node.ID,
+				ProxyUserID:  credential.ProxyUserID,
+				ProxyID:      credential.ProxyID,
+			}
+			if delta.Direction == "uplink" {
+				row.UplinkRawBytes = delta.RawBytesDelta
+				row.UplinkBillableBytes = billable
+			} else {
+				row.DownlinkRawBytes = delta.RawBytesDelta
+				row.DownlinkBillableBytes = billable
+			}
+			minuteRows = append(minuteRows, row)
+		}
+		if len(minuteRows) > 0 {
+			if err := db.eventStore.InsertTrafficMinutes(ctx, minuteRows); err != nil {
+				return err
+			}
+		}
+		return db.withTx(ctx, func(q *store.Queries) error {
+			if err := q.CreateTrafficReport(ctx, store.CreateTrafficReportParams{
+				ID:          reportID,
+				NodeID:      node.ID,
+				Sequence:    report.Sequence,
+				AgentBootID: report.AgentBootID,
+				ReportedAt:  reportedAt,
+			}); err != nil {
+				if isSQLiteUniqueConstraint(err) {
+					return nil
+				}
+				return err
+			}
+			for _, item := range resolved {
+				if err := q.UpsertTrafficUsageTotal(ctx, store.UpsertTrafficUsageTotalParams{
+					ProxyUserID:        item.proxyUserID,
+					Direction:          item.direction,
+					RawBytesDelta:      item.raw,
+					BillableBytesDelta: item.billable,
+				}); err != nil {
+					return err
+				}
+			}
+			return nil
+		})
+	}
+
 	var pruneCutoff string
 	if db.shouldPruneTrafficDeltas(time.Now().UTC()) {
 		retentionDays, err := db.TrafficDeltaRetentionDays(ctx)

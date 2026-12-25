@@ -46,6 +46,7 @@ func newServerCommand() *cobra.Command {
 	}
 	cmd.Flags().String("addr", "127.0.0.1:8080", "HTTP listen address")
 	cmd.Flags().String("db", "boxfleet.db", "SQLite database path")
+	cmd.Flags().String("clickhouse-dsn", "", "optional ClickHouse DSN for columnar connection_events telemetry")
 	cmd.Flags().String("artifact-dir", "", "directory served under /artifacts")
 	cmd.Flags().String("node-release", "", "published release supplying node artifacts (defaults to server version)")
 	cmd.Flags().String("admin-token", "", "admin API bearer token")
@@ -57,7 +58,7 @@ func newServerCommand() *cobra.Command {
 	viper.SetEnvPrefix("BOXFLEET")
 	viper.SetEnvKeyReplacer(strings.NewReplacer("-", "_"))
 	viper.AutomaticEnv()
-	for _, name := range []string{"addr", "db", "artifact-dir", "node-release", "admin-token", "admin-path-token", "allow-insecure-admin", "client-ip-source", "trusted-proxy-cidrs"} {
+	for _, name := range []string{"addr", "db", "clickhouse-dsn", "artifact-dir", "node-release", "admin-token", "admin-path-token", "allow-insecure-admin", "client-ip-source", "trusted-proxy-cidrs"} {
 		_ = viper.BindPFlag(name, cmd.Flags().Lookup(name))
 	}
 	return cmd
@@ -95,6 +96,26 @@ func runServer(ctx context.Context) error {
 		logger.Error().Err(err).Msg("migrate database")
 		return err
 	}
+	clickhouseDSN := strings.TrimSpace(viper.GetString("clickhouse-dsn"))
+	if clickhouseDSN != "" {
+		retentionDays, err := store.ConnectionEventRetentionDays(ctx)
+		if err != nil {
+			logger.Error().Err(err).Msg("read connection event retention days")
+			return err
+		}
+		chCtx, chCancel := context.WithTimeout(ctx, 15*time.Second)
+		chStore, err := db.OpenClickHouseEventStore(chCtx, clickhouseDSN, retentionDays)
+		chCancel()
+		if err != nil {
+			logger.Error().Err(err).Msg("open clickhouse event store")
+			return err
+		}
+		store.SetConnectionEventStore(chStore)
+		logger.Info().Int64("retention_days", retentionDays).Msg("clickhouse connection event store enabled")
+	}
+	store.StartConnectionEventMaintenance(ctx, func(err error) {
+		logger.Warn().Err(err).Msg("flush stale active connections")
+	})
 	if allowInsecureAdmin {
 		logger.Warn().Msg("admin API authentication disabled by --allow-insecure-admin")
 	}
@@ -154,6 +175,9 @@ func runServer(ctx context.Context) error {
 	if err := server.Shutdown(shutdownCtx); err != nil {
 		logger.Error().Err(err).Msg("graceful shutdown")
 		return err
+	}
+	if err := store.FlushActiveConnections(shutdownCtx); err != nil {
+		logger.Warn().Err(err).Msg("flush active connections on shutdown")
 	}
 	return <-serveErr
 }

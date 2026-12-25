@@ -6,7 +6,7 @@ import { seriesColors } from "./chart-palette";
 import { echarts } from "./echarts";
 import { useIsDarkMode } from "./use-color-mode";
 
-export type TimeBucket = "hour" | "day";
+export type TimeBucket = "1m" | "5m" | "hour" | "day";
 
 export type TimeSeries = {
   key: string;
@@ -24,6 +24,8 @@ export type TimeBarChartProps = {
   series: TimeSeries[];
   /** Bucket width, which decides the x-axis tick format. */
   bucket: TimeBucket;
+  /** Visual series style: stacked volume bars ("bar") or speed lines ("line"). */
+  type?: "bar" | "line";
   /** Chart height in pixels. */
   height?: number;
   loading?: boolean;
@@ -47,6 +49,7 @@ export type TimeBarChartProps = {
 export function TimeBarChart({
   series,
   bucket,
+  type = "bar",
   height = 200,
   loading = false,
   valueFormat,
@@ -66,14 +69,14 @@ export function TimeBarChart({
   }, [series, isDark]);
 
   const tickFormat = useMemo(() => {
-    const pattern = bucket === "hour" ? "HH:mm" : "MMM d";
+    const pattern = bucket === "day" ? "MMM d" : "HH:mm";
     return (value: number) => format(value, pattern);
   }, [bucket]);
 
   return (
     <TimeseriesChart
       echarts={echarts}
-      type="bar"
+      type={type}
       data={data}
       height={height}
       loading={loading}

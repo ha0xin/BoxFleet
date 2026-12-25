@@ -8,13 +8,16 @@ import {
   useReactTable
 } from "@tanstack/react-table";
 import { useForm } from "react-hook-form";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import type { DateRange } from "react-day-picker";
 import { z } from "zod";
 import {
+  ArrowClockwiseIcon,
   ArrowLeftIcon,
   CalendarBlankIcon,
   FunnelIcon,
+  PauseIcon,
+  PlayIcon,
   WarningCircleIcon
 } from "@phosphor-icons/react";
 import {
@@ -40,6 +43,7 @@ import {
 } from "date-fns";
 
 import type {
+  ActiveConnectionsResponse,
   AdminNode,
   AdminUser,
   NetworkEvent,
@@ -59,6 +63,7 @@ import { LogWorkspace, LogFieldsToggle, LogActions, LogResults, manualLogQueryOp
 import { AppPageHeader } from "@/components/app-page-header";
 import { RankedBarList, type RankedBarRow } from "@/components/chart/ranked-bar-list";
 import { TimeBarChart, type TimeSeries } from "@/components/chart/time-bar-chart";
+import { CountryFlag } from "@/components/country-flag";
 import { NodeSelect } from "@/components/node-select";
 import { ServiceIcon } from "@/components/service-icon";
 import { UserSelect } from "@/components/user-select";
@@ -609,6 +614,174 @@ export function ServiceAuditPanel({
   );
 }
 
+function ActiveConnectionsPanel({
+  node,
+  user,
+  search,
+  nodes,
+  users
+}: {
+  node?: string;
+  user?: string;
+  search?: string;
+  nodes: readonly AdminNode[];
+  users: readonly AdminUser[];
+}) {
+  const { request } = useAdminApi();
+  const [live, setLive] = useState(true);
+  const queryParams = { node, user, search, limit: 200 };
+  const activeQuery = useQuery({
+    queryKey: adminKeys.activeConnections(queryParams),
+    queryFn: ({ signal }) =>
+      request<ActiveConnectionsResponse>("/api/admin/network-events/active" + queryString(queryParams), { signal }),
+    refetchInterval: live ? 3_000 : false,
+    placeholderData: (previous) => previous
+  });
+
+  const nodeByName = useMemo(() => new Map(nodes.map((n) => [n.name, n])), [nodes]);
+  const userByName = useMemo(() => new Map(users.map((u) => [u.name, u])), [users]);
+  const data = activeQuery.data;
+  const rows = data?.connections ?? [];
+
+  return (
+    <Panel>
+      <PanelHeader>
+        <div className="flex flex-wrap items-center gap-3">
+          <h2 className="text-sm font-semibold text-kumo-default">Active connections</h2>
+          {data ? (
+            <div className="flex flex-wrap items-center gap-2 text-xs text-kumo-subtle tabular-nums">
+              <Badge variant={data.total > 0 ? "primary" : "secondary"}>{formatCount(data.total)} live</Badge>
+              <span>↑ {formatBytes(data.total_uplink_bytes)}</span>
+              <span>↓ {formatBytes(data.total_downlink_bytes)}</span>
+            </div>
+          ) : null}
+        </div>
+        <div className="flex items-center gap-1.5">
+          <Button
+            size="sm"
+            variant={live ? "primary" : "secondary"}
+            icon={live ? PauseIcon : PlayIcon}
+            onClick={() => setLive((v) => !v)}
+          >
+            {live ? "Live (3s)" : "Paused"}
+          </Button>
+          <Button
+            size="sm"
+            variant="secondary"
+            icon={ArrowClockwiseIcon}
+            loading={activeQuery.isFetching}
+            onClick={() => void activeQuery.refetch()}
+          >
+            Refresh
+          </Button>
+        </div>
+      </PanelHeader>
+
+      {activeQuery.error ? (
+        <PanelError>{errorMessage(activeQuery.error)}</PanelError>
+      ) : activeQuery.isLoading ? (
+        <div className="flex min-h-36 items-center justify-center"><Loader size={20} /></div>
+      ) : rows.length === 0 ? (
+        <PanelNotice title="No active connections reported right now" />
+      ) : (
+        <div
+          tabIndex={0}
+          role="region"
+          aria-label="Active connections"
+          className="overflow-x-auto overscroll-x-contain focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-kumo-brand"
+        >
+          <Table className="min-w-[880px] table-fixed">
+            <caption className="sr-only">Active connections</caption>
+            <Table.Header variant="compact">
+              <Table.Row>
+                <Table.Head {...({ scope: "col" } as Record<string, string>)} className="w-72">Destination</Table.Head>
+                <Table.Head {...({ scope: "col" } as Record<string, string>)} className="w-36">User</Table.Head>
+                <Table.Head {...({ scope: "col" } as Record<string, string>)} className="w-36">Node</Table.Head>
+                <Table.Head {...({ scope: "col" } as Record<string, string>)} className="w-36">Source IP</Table.Head>
+                <Table.Head {...({ scope: "col" } as Record<string, string>)} className="w-28">Protocol</Table.Head>
+                <Table.Head {...({ scope: "col" } as Record<string, string>)} className="w-24">Upload</Table.Head>
+                <Table.Head {...({ scope: "col" } as Record<string, string>)} className="w-24">Download</Table.Head>
+                <Table.Head {...({ scope: "col" } as Record<string, string>)} className="w-24">Duration</Table.Head>
+                <Table.Head {...({ scope: "col" } as Record<string, string>)} className="w-28">Outbound</Table.Head>
+              </Table.Row>
+            </Table.Header>
+            <Table.Body>
+              {rows.map((conn) => {
+                const matchedNode = nodeByName.get(conn.node_name);
+                const matchedUser = userByName.get(conn.user_name);
+                const dest = conn.target_port > 0 ? `${conn.target_host}:${conn.target_port}` : conn.target_host;
+                const proto = [conn.network, conn.protocol].filter(Boolean).join(" · ") || "—";
+                return (
+                  <Table.Row key={`${conn.node_name}:${conn.connection_id}`}>
+                    <Table.Cell className="w-72">
+                      <div className="flex min-w-0 items-center gap-2">
+                        <ServiceIcon serviceKey={conn.service} category={conn.service_category} size="xs" />
+                        <div className="min-w-0">
+                          <div className="truncate text-kumo-default" title={dest}>{dest}</div>
+                          <div className="truncate text-xs text-kumo-subtle">{conn.service_label}</div>
+                        </div>
+                      </div>
+                    </Table.Cell>
+                    <Table.Cell className="w-36">
+                      {matchedUser ? (
+                        <Link
+                          to={`/users/${encodeURIComponent(matchedUser.id)}`}
+                          className="block truncate text-kumo-default hover:underline"
+                          title={matchedUser.display_name || matchedUser.name}
+                        >
+                          {matchedUser.display_name?.trim() || matchedUser.name}
+                        </Link>
+                      ) : (
+                        <span className="block truncate text-kumo-subtle" title={conn.user_name || conn.auth_name}>
+                          {conn.user_name || conn.auth_name || "—"}
+                        </span>
+                      )}
+                    </Table.Cell>
+                    <Table.Cell className="w-36">
+                      <div className="flex min-w-0 items-center gap-1.5">
+                        <CountryFlag code={matchedNode?.country_code} size="xs" />
+                        {matchedNode ? (
+                          <Link
+                            to={`/nodes/${encodeURIComponent(matchedNode.id)}`}
+                            className="truncate text-kumo-default hover:underline"
+                            title={conn.node_name}
+                          >
+                            {conn.node_name}
+                          </Link>
+                        ) : (
+                          <span className="truncate text-kumo-subtle" title={conn.node_name}>{conn.node_name || "—"}</span>
+                        )}
+                      </div>
+                    </Table.Cell>
+                    <Table.Cell className="w-36">
+                      <span className="block truncate font-mono text-xs text-kumo-subtle" title={conn.source_ip}>{conn.source_ip || "—"}</span>
+                    </Table.Cell>
+                    <Table.Cell className="w-28">
+                      <span className="block truncate text-xs text-kumo-subtle uppercase">{proto}</span>
+                    </Table.Cell>
+                    <Table.Cell className="w-24">
+                      <span className="whitespace-nowrap text-kumo-default tabular-nums">{formatBytes(conn.uplink_bytes)}</span>
+                    </Table.Cell>
+                    <Table.Cell className="w-24">
+                      <span className="whitespace-nowrap text-kumo-default tabular-nums">{formatBytes(conn.downlink_bytes)}</span>
+                    </Table.Cell>
+                    <Table.Cell className="w-24">
+                      <span className="whitespace-nowrap text-kumo-subtle tabular-nums">{formatDurationMs(conn.duration_ms)}</span>
+                    </Table.Cell>
+                    <Table.Cell className="w-28">
+                      <span className="block truncate text-kumo-subtle" title={conn.outbound}>{conn.outbound || "—"}</span>
+                    </Table.Cell>
+                  </Table.Row>
+                );
+              })}
+            </Table.Body>
+          </Table>
+        </div>
+      )}
+    </Panel>
+  );
+}
+
 export function NetworkEventsPage() {
   const [expandedEvent, setExpandedEvent] = useState<string | null>(null);
   const { request } = useAdminApi();
@@ -630,7 +803,8 @@ export function NetworkEventsPage() {
   );
   const breakdown = validBreakdown(searchParams.get("breakdown"));
   const service = searchParams.get("service") ?? "";
-  const view = searchParams.get("view") === "services" ? "services" : "logs";
+  const viewParam = searchParams.get("view");
+  const view = viewParam === "services" ? "services" : viewParam === "active" ? "active" : "logs";
 
   const form = useForm<FilterValues>({
     resolver: zodResolver(filterSchema),
@@ -863,7 +1037,16 @@ export function NetworkEventsPage() {
         <LogWorkspace>
         <div className="flex w-full min-w-0 flex-col gap-4">
           <section className="flex flex-col gap-4">
-            <Tabs variant="underline" value={view} onValueChange={(value) => setViewParam("view", value === "logs" ? "" : value)} tabs={[{ value: "logs", label: "Logs" }, { value: "services", label: "Service activity" }]} />
+            <Tabs
+              variant="underline"
+              value={view}
+              onValueChange={(value) => setViewParam("view", value === "logs" ? "" : value)}
+              tabs={[
+                { value: "logs", label: "Logs" },
+                { value: "services", label: "Service activity" },
+                { value: "active", label: "Active" }
+              ]}
+            />
 
             <Collapsible.Root open={filterOpen} onOpenChange={setFilterOpen}>
               <div className="bf-log-toolbar flex flex-wrap items-center gap-2">
@@ -1039,6 +1222,15 @@ export function NetworkEventsPage() {
             />
 
             </> : null}
+            {view === "active" ? (
+              <ActiveConnectionsPanel
+                node={scope.node}
+                user={scope.user}
+                search={scope.search}
+                nodes={nodesQuery.data ?? []}
+                users={usersQuery.data ?? []}
+              />
+            ) : null}
           </section>
 
 

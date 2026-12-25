@@ -166,6 +166,26 @@ func (db *DB) ListLogEventsPage(ctx context.Context, filter LogEventFilter) (Log
 	if offset < 0 {
 		offset = 0
 	}
+	if db.eventStore != nil {
+		nodeNames, userNames, err := db.loadIdentityMaps(ctx)
+		if err != nil {
+			return LogEventPage{}, err
+		}
+		total, rows, err := db.eventStore.ListLogEventsPage(ctx, logEventsPageParams{
+			logEventScope: scope,
+			Offset:        offset,
+			Limit:         limit,
+		}, nodeNames, userNames)
+		if err != nil {
+			return LogEventPage{}, err
+		}
+		return LogEventPage{
+			Events: rows,
+			Total:  total,
+			Limit:  limit,
+			Offset: offset,
+		}, nil
+	}
 	total, rows, err := db.queryLogEventsPage(ctx, logEventsPageParams{
 		logEventScope: scope,
 		Offset:        offset,

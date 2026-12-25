@@ -412,7 +412,7 @@ export type NetworkEventsResponse = {
 // Bucketed telemetry. The server owns bucket derivation and zero-fill; the
 // client renders `points` as delivered and never re-buckets. Hour buckets are
 // UTC; day buckets honour the `offset_minutes` the client sends.
-export type SeriesBucket = "hour" | "day";
+export type SeriesBucket = "1m" | "5m" | "hour" | "day";
 
 export type TrafficSeriesGroup = "total" | "user" | "node";
 
@@ -514,6 +514,42 @@ export type NetworkEventHostsResponse = {
   limit: number;
   offset: number;
   truncated: boolean;
+};
+
+export type ActiveConnection = {
+  connection_id: string;
+  node_name: string;
+  user_name: string;
+  auth_name: string;
+  source_ip: string;
+  target_host: string;
+  target_port: number;
+  domain: string;
+  service: string;
+  service_label: string;
+  service_category: string;
+  network: string;
+  ip_version: number;
+  protocol: string;
+  inbound: string;
+  inbound_type: string;
+  rule: string;
+  outbound: string;
+  outbound_type: string;
+  chain: string;
+  uplink_bytes: number;
+  downlink_bytes: number;
+  duration_ms: number;
+  started_at: string;
+  last_seen_at: string;
+};
+
+export type ActiveConnectionsResponse = {
+  connections: ActiveConnection[];
+  total: number;
+  total_uplink_bytes: number;
+  total_downlink_bytes: number;
+  updated_at: string;
 };
 
 export type Overview = {

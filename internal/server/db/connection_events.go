@@ -140,7 +140,13 @@ func (db *DB) SetConnectionEventRetentionDays(ctx context.Context, days int64) e
 	if err := validateConnectionEventRetentionDays(days); err != nil {
 		return err
 	}
-	return db.setSettingInt(ctx, SettingConnectionEventRetentionDays, days)
+	if err := db.setSettingInt(ctx, SettingConnectionEventRetentionDays, days); err != nil {
+		return err
+	}
+	if db.eventStore != nil {
+		return db.eventStore.SetRetentionDays(ctx, days)
+	}
+	return nil
 }
 
 func validateConnectionEventRetentionDays(days int64) error {
@@ -366,8 +372,98 @@ func (db *DB) RecordConnectionReport(ctx context.Context, report ConnectionRepor
 		return err
 	}
 	cutoff := time.Now().UTC().AddDate(0, 0, -int(retentionDays)).Format(model.ConnectionInstantLayout)
+	nowTime := time.Now().UTC()
 
-	return db.withTx(ctx, func(q *store.Queries) error {
+	// Columnar (ClickHouse) path: hold open sessions in memory until closed or
+	// swept, batch-insert finalized rows into ClickHouse without holding a
+	// SQLite write lock, then record the idempotency receipt in SQLite.
+	if db.eventStore != nil {
+		if _, existingErr := db.q.GetConnectionReportBySequence(ctx, store.GetConnectionReportBySequenceParams{
+			NodeID:      node.ID,
+			AgentBootID: bootID,
+			Sequence:    report.Sequence,
+		}); existingErr == nil {
+			return nil
+		}
+		_, userNames, err := db.loadIdentityMaps(ctx)
+		if err != nil {
+			return err
+		}
+		userIDs := make(map[string]sql.NullString, len(buckets))
+		toInsert := make([]ConnectionEventRow, 0, len(buckets))
+		for _, raw := range buckets {
+			bucket, ok := sanitizeConnectionBucket(raw)
+			if !ok {
+				continue
+			}
+			proxyUserID, cached := userIDs[bucket.AuthName]
+			if !cached {
+				proxyUserID = sql.NullString{}
+				if bucket.AuthName != "" {
+					userID, lookupErr := db.q.GetProxyUserIDByNodeAuthName(ctx, store.GetProxyUserIDByNodeAuthNameParams{
+						NodeName: node.Name,
+						AuthName: bucket.AuthName,
+					})
+					if lookupErr == nil {
+						proxyUserID = sql.NullString{String: userID, Valid: true}
+					} else if !errors.Is(lookupErr, sql.ErrNoRows) {
+						return lookupErr
+					}
+				}
+				userIDs[bucket.AuthName] = proxyUserID
+			}
+			eventID, err := id.New("ce")
+			if err != nil {
+				return err
+			}
+			row := buildConnectionEventRow(eventID, node.ID, node.Name, proxyUserID, userNames, bucket, nowTime)
+			if db.activeConns != nil {
+				finalized, evicted := db.activeConns.Record(row)
+				if evicted != nil {
+					toInsert = append(toInsert, *evicted)
+				}
+				if finalized != nil {
+					toInsert = append(toInsert, *finalized)
+				}
+			} else {
+				toInsert = append(toInsert, row)
+			}
+		}
+		if len(toInsert) > 0 {
+			if err := db.eventStore.InsertConnectionEvents(ctx, toInsert); err != nil {
+				return err
+			}
+		}
+		return db.withTx(ctx, func(q *store.Queries) error {
+			coverage := report.Coverage
+			if err := q.CreateConnectionReport(ctx, store.CreateConnectionReportParams{
+				ID:                      reportID,
+				NodeID:                  node.ID,
+				Sequence:                report.Sequence,
+				AgentBootID:             bootID,
+				WindowStart:             windowStart,
+				WindowEnd:               windowEnd,
+				ConnectionsObserved:     clampConnectionCount(coverage.ConnectionsObserved),
+				ConnectionsAttributed:   clampConnectionCount(coverage.ConnectionsAttributed),
+				ConnectionsUnattributed: clampConnectionCount(coverage.ConnectionsUnattributed),
+				ConnectionsOrphaned:     clampConnectionCount(coverage.ConnectionsOrphaned),
+				StreamResets:            clampConnectionCount(coverage.StreamResets),
+				DroppedBuckets:          clampConnectionCount(coverage.DroppedBuckets),
+				BytesObserved:           clampConnectionBytes(coverage.BytesObserved),
+				BytesAttributed:         clampConnectionBytes(coverage.BytesAttributed),
+				ReportedAt:              reportedAt,
+			}); err != nil {
+				if isSQLiteUniqueConstraint(err) {
+					return nil
+				}
+				return err
+			}
+			return q.DeleteConnectionReportsBefore(ctx, cutoff)
+		})
+	}
+
+	var trackedRows []ConnectionEventRow
+	if err := db.withTx(ctx, func(q *store.Queries) error {
 		coverage := report.Coverage
 		if err := q.CreateConnectionReport(ctx, store.CreateConnectionReportParams{
 			ID:                      reportID,
@@ -461,6 +557,9 @@ func (db *DB) RecordConnectionReport(ctx context.Context, report ConnectionRepor
 			}); err != nil {
 				return err
 			}
+			if bucket.ConnectionID != "" {
+				trackedRows = append(trackedRows, buildConnectionEventRow(eventID, node.ID, node.Name, proxyUserID, nil, bucket, nowTime))
+			}
 		}
 		// Retention rides on ingest, as it does for log events: there is no
 		// scheduler in this server, and both deletes are leading-column range
@@ -469,7 +568,67 @@ func (db *DB) RecordConnectionReport(ctx context.Context, report ConnectionRepor
 			return err
 		}
 		return q.DeleteConnectionReportsBefore(ctx, cutoff)
-	})
+	}); err != nil {
+		return err
+	}
+	if db.activeConns != nil {
+		for _, row := range trackedRows {
+			db.activeConns.Record(row)
+		}
+	}
+	return nil
+}
+
+func buildConnectionEventRow(
+	eventID, nodeID, nodeName string,
+	proxyUserID sql.NullString,
+	userNames map[string]string,
+	bucket ConnectionBucket,
+	now time.Time,
+) ConnectionEventRow {
+	uid := nullStringValue(proxyUserID)
+	uname := ""
+	if uid != "" && userNames != nil {
+		uname = userNames[uid]
+	}
+	eventTimeStr := bucket.WindowStart
+	if bucket.ConnectionID != "" && bucket.BucketStart != "" {
+		eventTimeStr = bucket.BucketStart
+	}
+	eventTime := parseInstantOrNow(eventTimeStr, now)
+	winStart := parseInstantOrNow(bucket.WindowStart, eventTime)
+	winEnd := parseInstantOrNow(bucket.WindowEnd, winStart)
+	return ConnectionEventRow{
+		ID:                eventID,
+		EventTime:         eventTime,
+		NodeID:            nodeID,
+		NodeName:          nodeName,
+		ProxyUserID:       uid,
+		UserName:          uname,
+		AuthName:          bucket.AuthName,
+		SourceIP:          bucket.SourceIP,
+		TargetHost:        bucket.TargetHost,
+		TargetPort:        bucket.TargetPort,
+		Domain:            bucket.Domain,
+		Network:           bucket.Network,
+		IPVersion:         bucket.IPVersion,
+		Protocol:          bucket.Protocol,
+		Inbound:           bucket.Inbound,
+		InboundType:       bucket.InboundType,
+		Rule:              bucket.Rule,
+		Outbound:          bucket.Outbound,
+		OutboundType:      bucket.OutboundType,
+		Chain:             model.ConnectionChainString(bucket.Chain),
+		ConnectionID:      bucket.ConnectionID,
+		ConnectionsOpened: bucket.ConnectionsOpened,
+		ConnectionsClosed: bucket.ConnectionsClosed,
+		UplinkBytes:       bucket.UplinkBytes,
+		DownlinkBytes:     bucket.DownlinkBytes,
+		DurationMsTotal:   bucket.DurationMsTotal,
+		WindowStart:       winStart,
+		WindowEnd:         winEnd,
+		CreatedAt:         now,
+	}
 }
 
 // sanitizeConnectionBucket normalises a wire bucket and bounds every field it

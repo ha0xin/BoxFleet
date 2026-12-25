@@ -60,7 +60,7 @@ func parseSeriesParams(w http.ResponseWriter, r *http.Request) (seriesParams, bo
 	// traffic_usage_deltas and log_events are both append-only and unbounded in
 	// the traffic case, so the span ceiling is what keeps the scan finite.
 	if span > bucket.MaxSpan() {
-		writeAdminError(w, fmt.Errorf("%s buckets cover at most %d days per request", bucket, bucket.MaxSpanDays()))
+		writeAdminError(w, fmt.Errorf("%s buckets cover at most %s per request", bucket, bucket.MaxSpanLabel()))
 		return seriesParams{}, false
 	}
 	return seriesParams{
