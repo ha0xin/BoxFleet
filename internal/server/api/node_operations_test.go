@@ -485,3 +485,58 @@ func operationJSONRequest(client *http.Client, method, url, nodeToken string, bo
 	}
 	return client.Do(request)
 }
+
+func TestNodeOperationClaimExitsOnShutdownContext(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	store := openAPITestDB(t)
+	seedAPITestNode(t, ctx, store)
+	issued, err := store.IssueNodeToken(ctx, "azus")
+	if err != nil {
+		t.Fatal(err)
+	}
+	router := NewRouter(Options{
+		DB:                 store,
+		MaintenanceContext: ctx,
+		AllowInsecureAdmin: true,
+	})
+	srv := httptest.NewServer(router)
+	defer srv.Close()
+
+	body := bytes.NewBufferString(`{"wait_seconds":45,"capabilities":["operations.v1"]}`)
+	req, err := http.NewRequest(http.MethodPost, srv.URL+"/api/node/operations/claim", body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("X-BoxFleet-Node", "azus")
+	req.Header.Set("Authorization", "Bearer "+issued.Token)
+	req.Header.Set("Content-Type", "application/json")
+
+	done := make(chan int, 1)
+	go func() {
+		resp, reqErr := http.DefaultClient.Do(req)
+		if reqErr != nil {
+			t.Errorf("claim request failed: %v", reqErr)
+			done <- 0
+			return
+		}
+		defer resp.Body.Close()
+		done <- resp.StatusCode
+	}()
+
+	time.Sleep(50 * time.Millisecond)
+	start := time.Now()
+	cancel()
+
+	select {
+	case status := <-done:
+		if status != http.StatusNoContent {
+			t.Fatalf("expected 204 on shutdown, got %d", status)
+		}
+		if elapsed := time.Since(start); elapsed > 2*time.Second {
+			t.Fatalf("expected immediate wakeup, took %v", elapsed)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("claim long-poll did not exit when MaintenanceContext was cancelled")
+	}
+}

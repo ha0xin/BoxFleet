@@ -29,6 +29,7 @@
     "monaco-yaml": "^5.5.1",
     "qrcode": "^1.5.4",
     "react": "^19.1.0",
+    "react-activity-calendar": "^3.2.7",
     "react-day-picker": "^9.14.0",
     "react-dom": "^19.1.0",
     "react-hook-form": "^7.77.0",

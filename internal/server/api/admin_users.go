@@ -118,6 +118,17 @@ func adminUsersHandler(store *db.DB) http.HandlerFunc {
 	}
 }
 
+func adminUserHandler(store *db.DB) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		row, err := store.GetUserRow(r.Context(), chi.URLParam(r, "user"))
+		if err != nil {
+			writeAdminError(w, err)
+			return
+		}
+		writeJSON(w, adminUserRows([]db.ProxyUserPageRow{row})[0])
+	}
+}
+
 func adminCreateUserHandler(store *db.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		payload, ok := decodeJSON[adminUserPayload](w, r)

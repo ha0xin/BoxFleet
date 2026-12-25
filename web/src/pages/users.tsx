@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQuery } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
+import { Link } from "react-router-dom";
 import { z } from "zod";
 import {
   ArrowsClockwiseIcon,
@@ -31,6 +32,7 @@ import { AppPageHeader } from "@/components/app-page-header";
 import { RowActionsMenu } from "@/components/row-actions-menu";
 import { StatusBadge } from "@/components/status-badge";
 import type { StatusTone } from "@/components/status-badge";
+import { UserAvatar } from "@/components/user-select";
 import {
   AdminPagination,
   SortHead,
@@ -326,8 +328,21 @@ export function UsersPage() {
                       <Table.Row key={row.id}>
                         <Table.Cell sticky="left">
                           <div className="flex min-w-0 items-center gap-2">
+                            <UserAvatar name={row.name} displayName={row.display_name} size="xs" />
                             <div className="min-w-0">
-                              <Button variant="ghost" className="bf-resource-link" disabled={!!row.deleted_at} onClick={() => setDialog({ mode: "edit", user: row })} title={row.name}>{row.name}</Button>
+                              {row.deleted_at ? (
+                                <span className="block truncate text-kumo-subtle" title={row.name}>
+                                  {row.name}
+                                </span>
+                              ) : (
+                                <Link
+                                  to={`/users/${encodeURIComponent(row.id)}`}
+                                  className="bf-resource-link block truncate font-medium text-kumo-default hover:underline"
+                                  title={row.display_name ? `${row.display_name} (${row.name})` : row.name}
+                                >
+                                  {row.name}
+                                </Link>
+                              )}
                               {row.display_name ? (
                                 <div className="truncate text-sm text-kumo-subtle">{row.display_name}</div>
                               ) : null}

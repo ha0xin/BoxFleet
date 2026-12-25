@@ -102,10 +102,17 @@ func TestNetworkEventServiceUsageRollsHostsIntoServices(t *testing.T) {
 	if row := byKey["google"]; row.Connections != 5 {
 		t.Fatalf("google = %#v", row)
 	}
-	// A bare IP literal has no service; it is reported as itself under
-	// direct-ip rather than being dropped or guessed at.
-	if row := byKey["198.51.100.7"]; row.Category != servicecatalog.CategoryDirectIP || row.Connections != 1 {
+	// Plain IP literals roll up into the shared direct-ip service so they do
+	// not crowd out real services; drilling into direct-ip still lists each IP.
+	if row := byKey[servicecatalog.ServiceDirectIP]; row.Label != "Direct IP" || row.Category != servicecatalog.CategoryDirectIP || row.Connections != 1 || row.Hosts != 1 {
 		t.Fatalf("direct ip = %#v", row)
+	}
+	directHosts, err := store.NetworkEventHostUsage(ctx, LogEventFilter{}, servicecatalog.ServiceDirectIP, 10, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(directHosts.Hosts) != 1 || directHosts.Hosts[0].Host != "198.51.100.7" {
+		t.Fatalf("direct-ip hosts = %#v", directHosts.Hosts)
 	}
 	if result.Rows[0].Key != "youtube" {
 		t.Fatalf("rows are not ranked by connections: %#v", result.Rows)

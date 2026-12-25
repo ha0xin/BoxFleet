@@ -2,6 +2,7 @@ import { Fragment, useEffect, useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQuery } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
+import { Link } from "react-router-dom";
 import { z } from "zod";
 import {
   ArrowsClockwiseIcon,
@@ -23,6 +24,7 @@ import { useAdminApi } from "@/admin/api";
 import { adminKeys, queryString, refreshIntervals } from "@/admin/query";
 import { useUrlFilters } from "@/admin/use-url-filters";
 import { AppPageHeader } from "@/components/app-page-header";
+import { CountryFlag } from "@/components/country-flag";
 import { RowActionsMenu } from "@/components/row-actions-menu";
 import { StatusBadge } from "@/components/status-badge";
 import {
@@ -393,7 +395,18 @@ export function NodesPage() {
                         <Table.Row key={node.id}>
                           <Table.Cell sticky="left">
                             <div className="flex min-w-0 items-center gap-2">
-                              <Button variant="ghost" className="bf-resource-link" disabled={!!node.deleted_at} onClick={() => setDialog({ mode: "edit", node })} title={node.name}>{node.name}</Button>
+                              <CountryFlag code={node.country_code} size="xs" showFallback />
+                              {node.deleted_at ? (
+                                <span className="truncate text-kumo-subtle" title={node.name}>{node.name}</span>
+                              ) : (
+                                <Link
+                                  to={`/nodes/${encodeURIComponent(node.id)}`}
+                                  className="bf-resource-link truncate font-medium text-kumo-default hover:underline"
+                                  title={node.name}
+                                >
+                                  {node.name}
+                                </Link>
+                              )}
                             </div>
                           </Table.Cell>
                           <Table.Cell>

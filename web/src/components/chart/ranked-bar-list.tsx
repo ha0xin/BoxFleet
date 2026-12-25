@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import type { ReactNode } from "react";
 import { Empty, SkeletonLine, Tooltip } from "@cloudflare/kumo";
 
 import { formatShare } from "@/utils";
@@ -9,12 +10,20 @@ export type RankedBarRow = {
   value: number;
   /** Optional context rendered before the value, e.g. "37 hosts". */
   secondary?: string;
+  /** Optional leading icon rendered before the label. */
+  icon?: ReactNode;
 };
 
 export type RankedBarListProps = {
   rows: RankedBarRow[];
   /** Denominator for the share column; pass the unclipped total, not the sum of `rows`. */
   total: number;
+  /** Optional server-computed remainder row appended at the end as a non-clickable "Other" bar. */
+  otherRow?: {
+    label?: string;
+    value: number;
+    secondary?: string;
+  };
   valueFormat?: (value: number) => string;
   /** When provided, each row becomes a button; the folded "Other" row stays inert. */
   onSelect?: (key: string) => void;
@@ -45,6 +54,7 @@ const defaultValueFormat = (value: number) => value.toLocaleString();
 export function RankedBarList({
   rows,
   total,
+  otherRow,
   valueFormat = defaultValueFormat,
   onSelect,
   maxRows = 10,
@@ -53,14 +63,26 @@ export function RankedBarList({
 }: RankedBarListProps) {
   const ranked = useMemo(() => {
     const sorted = rows.toSorted((a, b) => b.value - a.value);
-    if (sorted.length <= maxRows) return sorted;
+    const hasServerOther = Boolean(otherRow && otherRow.value > 0);
+    if (sorted.length <= maxRows) {
+      if (!hasServerOther || !otherRow) return sorted;
+      return [
+        ...sorted,
+        {
+          key: OTHER_KEY,
+          label: otherRow.label ?? "Other",
+          value: otherRow.value,
+          secondary: otherRow.secondary
+        }
+      ];
+    }
     const rest = sorted.slice(maxRows);
-    const restValue = rest.reduce((sum, row) => sum + row.value, 0);
+    const restValue = rest.reduce((sum, row) => sum + row.value, 0) + (hasServerOther && otherRow ? otherRow.value : 0);
     return [
       ...sorted.slice(0, maxRows),
-      { key: OTHER_KEY, label: "Other", value: restValue, secondary: `${rest.length} more` }
+      { key: OTHER_KEY, label: otherRow?.label ?? "Other", value: restValue, secondary: `${rest.length} more` }
     ];
-  }, [rows, maxRows]);
+  }, [rows, maxRows, otherRow]);
 
   if (loading) {
     return (
@@ -95,8 +117,9 @@ export function RankedBarList({
               className="bf-ranked-bar-fill absolute inset-y-0.5 left-0 rounded-sm bg-kumo-info/15"
               style={{ width: `${width}%` }}
             />
-            <span className="relative min-w-0 truncate text-kumo-default">
-              {row.label}
+            <span className="relative flex min-w-0 items-center gap-2 text-kumo-default">
+              {row.icon ? <span className="shrink-0">{row.icon}</span> : null}
+              <span className="truncate">{row.label}</span>
             </span>
             <span className="relative ml-auto flex shrink-0 items-baseline gap-2 tabular-nums">
               {row.secondary ? <span className="text-xs text-kumo-subtle">{row.secondary}</span> : null}

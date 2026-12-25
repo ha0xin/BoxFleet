@@ -91,23 +91,20 @@ func TestClassifyEmptyHost(t *testing.T) {
 func TestClassifyIPLiterals(t *testing.T) {
 	c := fixtureCatalog(t)
 
-	tests := []struct {
-		host string
-		want string
-	}{
-		{"1.2.3.4", "1.2.3.4"},
-		{"192.168.0.1", "192.168.0.1"},
-		{"2001:db8::1", "2001:db8::1"},
-		{"[2001:db8::1]", "2001:db8::1"},
-		{"2001:0DB8:0000:0000:0000:0000:0000:0001", "2001:db8::1"},
-		{"::1", "::1"},
-		{"::ffff:1.2.3.4", "1.2.3.4"},
+	hosts := []string{
+		"1.2.3.4",
+		"192.168.0.1",
+		"2001:db8::1",
+		"[2001:db8::1]",
+		"2001:0DB8:0000:0000:0000:0000:0000:0001",
+		"::1",
+		"::ffff:1.2.3.4",
 	}
-	for _, tc := range tests {
-		got := c.Classify(tc.host)
-		assertClassification(t, got, tc.want, CategoryDirectIP, SourceIP)
-		if got.Label != tc.want {
-			t.Fatalf("host %q: got label %q, want %q", tc.host, got.Label, tc.want)
+	for _, host := range hosts {
+		got := c.Classify(host)
+		assertClassification(t, got, ServiceDirectIP, CategoryDirectIP, SourceIP)
+		if got.Label != "Direct IP" {
+			t.Fatalf("host %q: got label %q, want %q", host, got.Label, "Direct IP")
 		}
 	}
 }
@@ -169,7 +166,7 @@ func TestWithOverridesLongestSuffixWins(t *testing.T) {
 	assertClassification(t, derived.Classify("api.example.org"), "corp", "internal", SourceOverride)
 	assertClassification(t, derived.Classify("gw.vpn.example.org"), "corp-vpn", "internal", SourceOverride)
 	// An override never intercepts an IP literal.
-	assertClassification(t, derived.Classify("10.0.0.1"), "10.0.0.1", CategoryDirectIP, SourceIP)
+	assertClassification(t, derived.Classify("10.0.0.1"), ServiceDirectIP, CategoryDirectIP, SourceIP)
 }
 
 func TestParseRejectsMalformedDatasets(t *testing.T) {
@@ -225,5 +222,64 @@ func TestEmbeddedCatalog(t *testing.T) {
 		if got.Label == "" || got.Category == "" {
 			t.Fatalf("rule %q classifies to an empty label or category: %+v", domain, got)
 		}
+	}
+}
+
+func TestEmbeddedCatalogEnrichedServicesAndDNS(t *testing.T) {
+	c := Default()
+	cases := []struct {
+		host     string
+		service  string
+		category string
+	}{
+		{"api2.cursor.sh", "cursor", "ai"},
+		{"gemini.google.com", "google-gemini", "ai"},
+		{"api.deepseek.com", "deepseek", "ai"},
+		{"discovery-lookup.syncthing.net", "syncthing", "storage"},
+		{"app-update-1.catmjstudio.com", "mahjong-soul", "gaming"},
+		{"8.8.8.8", "google-dns", "dns"},
+		{"1.1.1.1", "cloudflare-dns", "dns"},
+		{"223.5.5.5", "alidns", "dns"},
+		{"dns.google", "google-dns", "dns"},
+		{"www.xiaohongshu.com", "xiaohongshu", "social"},
+		// Corporate dot-brand TLDs.
+		{"roaming.svc.cloud.microsoft", "microsoft", "productivity"},
+		{"res.public.onecdn.static.microsoft", "microsoft", "productivity"},
+		{"turns.goog", "google", "search"},
+		{"proxy.safebrowsing.apple", "apple", "platform"},
+		// Newly added vendor services & functional fallbacks.
+		{"cache.dciwx.com", "garmin", "platform"},
+		{"account.wps.cn", "wps", "productivity"},
+		{"x1.c.lencr.org", "letsencrypt", "security"},
+		{"cacerts.digicert.com", "digicert", "security"},
+		{"agent-gw.kimi.com", "kimi", "ai"},
+		{"qianwen.com", "qwen", "ai"},
+		{"arxiv.org", "arxiv", "reference"},
+		{"hf-mirror.com", "huggingface", "ai"},
+		{"cdn.ldstatic.com", "linuxdo", "social"},
+		{"edge.nodeseek.com", "nodeseek", "social"},
+		{"api.ipify.org", "ip-lookup", "diagnostics"},
+		// Big-tech sub-products and institutional fallbacks.
+		{"daily-cloudcode-pa.googleapis.com", "google-antigravity", "ai"},
+		{"jetski-webchannel.googleapis.com", "google-antigravity", "ai"},
+		{"imap.gmail.com", "gmail", "email"},
+		{"calendar.google.com", "google-calendar", "productivity"},
+		{"main.vscode-cdn.net", "vscode", "developer"},
+		{"outlook.office365.com", "outlook", "email"},
+		{"alibaba-cn-pvg-00001.oss-accelerate.aliyuncs.com", "alibaba-cloud", "cloud"},
+		{"badjs.weixinbridge.com", "wechat", "messaging"},
+		{"finder.video.qq.com", "wechat", "messaging"},
+		{"sec.sginput.qq.com", "sogou", "search"},
+		{"shortconn.im.qcloud.com", "tencent-cloud", "cloud"},
+		{"duckduckgo.com", "duckduckgo", "search"},
+		{"api.hcaptcha.com", "hcaptcha", "security"},
+		{"profiles.stanford.edu", "education", "education"},
+		{"www.sec.gov", "government", "reference"},
+		{"1.ntp.ubuntu.com", "ntp", "diagnostics"},
+		{"time.apple.com", "ntp", "diagnostics"},
+	}
+	for _, tc := range cases {
+		got := c.Classify(tc.host)
+		assertClassification(t, got, tc.service, tc.category, SourceCatalog)
 	}
 }

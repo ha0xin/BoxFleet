@@ -21,7 +21,6 @@ import {
   Badge,
   Button,
   Collapsible,
-  Combobox,
   DatePicker,
   Empty,
   Input,
@@ -60,6 +59,9 @@ import { LogWorkspace, LogFieldsToggle, LogActions, LogResults, manualLogQueryOp
 import { AppPageHeader } from "@/components/app-page-header";
 import { RankedBarList, type RankedBarRow } from "@/components/chart/ranked-bar-list";
 import { TimeBarChart, type TimeSeries } from "@/components/chart/time-bar-chart";
+import { NodeSelect } from "@/components/node-select";
+import { ServiceIcon } from "@/components/service-icon";
+import { UserSelect } from "@/components/user-select";
 import { errorMessage, formatBytes } from "../utils";
 
 export { seriesSpanMillis };
@@ -120,8 +122,9 @@ const DERIVED_HOUR_SPAN_MS = 48 * HOUR_MS;
  * days, which makes this a usability limit rather than the safety limit.
  */
 const HOUR_BUCKET_MAX_SPAN_MS = 7 * 24 * HOUR_MS;
-/** Services requested from the server; anything beyond lands in its `other` row. */
-const AUDIT_SERVICE_ROWS = 10;
+/** Available top-N page sizes for the service audit ranking (server max is 100). */
+const AUDIT_SERVICE_LIMITS = [10, 25, 50, 100] as const;
+const DEFAULT_AUDIT_SERVICE_LIMIT = 25;
 /** Hosts requested for a service drill-down. */
 const AUDIT_HOST_ROWS = 50;
 /** Destinations requested for the connection-stream byte ranking. */
@@ -170,6 +173,9 @@ function resolveTimeRange(filters: FilterValues, startParam: string | null, endP
 }
 
 function dateRangeFromParams(filters: FilterValues, startParam: string | null, endParam: string | null, now: Date): DateRange {
+  if (filters.range === "all") {
+    return { from: undefined, to: undefined };
+  }
   const resolved = resolveTimeRange(filters, startParam, endParam, now);
   const start = resolved.start ? parseDateParam(resolved.start) : subHours(now, 24);
   const end = resolved.end ? parseDateParam(resolved.end) : now;
@@ -418,14 +424,15 @@ export function ServiceAuditPanel({
   onServiceChange: (service: string) => void;
 }) {
   const { request } = useAdminApi();
+  const [serviceLimit, setServiceLimit] = useState<number>(DEFAULT_AUDIT_SERVICE_LIMIT);
   const servicesPath = "/api/admin/network-events/services" + queryString({
     ...scope,
     group: breakdown,
-    limit: AUDIT_SERVICE_ROWS
+    limit: serviceLimit
   });
   const servicesQuery = useQuery({
     ...manualLogQueryOptions,
-    queryKey: adminKeys.networkEventServices({ ...scopeKey, group: breakdown }),
+    queryKey: adminKeys.networkEventServices({ ...scopeKey, group: breakdown, limit: serviceLimit }),
     queryFn: ({ signal }) => request<ServiceUsageResponse>(servicesPath, { signal }),
     placeholderData: (previous) => previous
   });
@@ -449,9 +456,10 @@ export function ServiceAuditPanel({
       key: row.key,
       label: row.label,
       value: row.connections,
-      secondary: `${formatCount(row.hosts)} ${row.hosts === 1 ? "host" : "hosts"}`
+      secondary: `${formatCount(row.hosts)} ${row.hosts === 1 ? "host" : "hosts"}`,
+      icon: breakdown === "service" ? <ServiceIcon serviceKey={row.key} category={row.category} size="xs" /> : undefined
     })),
-    [usage?.rows]
+    [usage?.rows, breakdown]
   );
   const serviceLabel = usage?.rows.find((row) => row.key === service)?.label ?? service;
   const hosts = hostsQuery.data?.hosts ?? [];
@@ -469,30 +477,45 @@ export function ServiceAuditPanel({
               : "Connections per destination service. Log events carry no byte counts, so this never measures volume."}
           </p>
         </div>
-        <div className="flex items-center gap-1">
+        <div className="flex flex-wrap items-center gap-2">
           {service ? (
             <Button size="sm" variant="secondary" icon={ArrowLeftIcon} onClick={() => onServiceChange("")}>
               All services
             </Button>
           ) : (
-            <div className="flex items-center gap-1" role="group" aria-label="Audit breakdown">
-              <Button
-                size="sm"
-                variant={breakdown === "service" ? "primary" : "secondary"}
-                aria-pressed={breakdown === "service"}
-                onClick={() => onBreakdownChange("service")}
-              >
-                Services
-              </Button>
-              <Button
-                size="sm"
-                variant={breakdown === "category" ? "primary" : "secondary"}
-                aria-pressed={breakdown === "category"}
-                onClick={() => onBreakdownChange("category")}
-              >
-                Categories
-              </Button>
-            </div>
+            <>
+              <div className="flex items-center gap-1" role="group" aria-label="Service row limit">
+                {AUDIT_SERVICE_LIMITS.map((limit) => (
+                  <Button
+                    key={limit}
+                    size="sm"
+                    variant={serviceLimit === limit ? "primary" : "secondary"}
+                    aria-pressed={serviceLimit === limit}
+                    onClick={() => setServiceLimit(limit)}
+                  >
+                    Top {limit}
+                  </Button>
+                ))}
+              </div>
+              <div className="flex items-center gap-1" role="group" aria-label="Audit breakdown">
+                <Button
+                  size="sm"
+                  variant={breakdown === "service" ? "primary" : "secondary"}
+                  aria-pressed={breakdown === "service"}
+                  onClick={() => onBreakdownChange("service")}
+                >
+                  Services
+                </Button>
+                <Button
+                  size="sm"
+                  variant={breakdown === "category" ? "primary" : "secondary"}
+                  aria-pressed={breakdown === "category"}
+                  onClick={() => onBreakdownChange("category")}
+                >
+                  Categories
+                </Button>
+              </div>
+            </>
           )}
         </div>
       </PanelHeader>
@@ -559,8 +582,17 @@ export function ServiceAuditPanel({
             <RankedBarList
               rows={rows}
               total={usage?.total_connections ?? 0}
+              otherRow={
+                usage?.other && usage.other.connections > 0
+                  ? {
+                      label: usage.other.label || "Other",
+                      value: usage.other.connections,
+                      secondary: `${formatCount(usage.other.hosts)} ${usage.other.hosts === 1 ? "host" : "hosts"}`
+                    }
+                  : undefined
+              }
               valueFormat={formatCount}
-              maxRows={AUDIT_SERVICE_ROWS}
+              maxRows={serviceLimit}
               loading={servicesQuery.isLoading}
               emptyLabel="No classified connections in this range"
               onSelect={breakdown === "service" ? onServiceChange : undefined}
@@ -652,13 +684,19 @@ export function NetworkEventsPage() {
     form.setValue("range", value);
     if (value !== "custom") {
       writeParams({ ...form.getValues(), range: value }, perPage, 0, null, null);
+      setRangeOpen(false);
     }
   }
 
   function applyCustomRange() {
+    const current = form.getValues();
+    if (current.range !== "custom") {
+      writeParams(current, perPage, 0, null, null);
+      return;
+    }
     const from = draftRange.from ? startOfDay(draftRange.from).toISOString() : null;
     const to = draftRange.to ? endOfDay(draftRange.to).toISOString() : draftRange.from ? endOfDay(draftRange.from).toISOString() : null;
-    writeParams({ ...form.getValues(), range: "custom" }, perPage, 0, from, to);
+    writeParams({ ...current, range: "custom" }, perPage, 0, from, to);
   }
 
   // Dragging across the chart narrows every query on the page, not just the chart.
@@ -720,8 +758,6 @@ export function NetworkEventsPage() {
 
   const events = useMemo(() => eventsQuery.data?.pages.flatMap((page) => page.events) ?? [], [eventsQuery.data]);
   const total = eventsQuery.data?.pages[0]?.total ?? 0;
-  const nodeChoices = useMemo(() => ["all", ...(nodesQuery.data ?? []).map((node) => node.name)], [nodesQuery.data]);
-  const userChoices = useMemo(() => ["all", ...(usersQuery.data ?? []).map((user) => user.name)], [usersQuery.data]);
   const activeFilterCount = [
     filters.search.trim() !== "",
     filters.action !== "all",
@@ -906,49 +942,21 @@ export function NetworkEventsPage() {
 
               <Collapsible.Panel className="rounded-lg bg-kumo-tint p-3">
                 <div className="grid gap-3 md:grid-cols-3">
-                  <Combobox
+                  <NodeSelect
                     label="Node"
+                    allowAll
+                    nodes={nodesQuery.data ?? []}
                     value={formValues.node}
-                    onValueChange={(value) => form.setValue("node", (value as string | null) ?? "all")}
-                    items={nodeChoices}
-                  >
-                    <Combobox.TriggerValue placeholder="All nodes">
-                      {(value) => (value === "all" ? "All nodes" : value)}
-                    </Combobox.TriggerValue>
-                    <Combobox.Content>
-                      <Combobox.Input placeholder="Search nodes" />
-                      <Combobox.Empty />
-                      <Combobox.List>
-                        {(item: string) => (
-                          <Combobox.Item key={item} value={item}>
-                            {item === "all" ? "All nodes" : item}
-                          </Combobox.Item>
-                        )}
-                      </Combobox.List>
-                    </Combobox.Content>
-                  </Combobox>
+                    onChange={(value) => form.setValue("node", value || "all")}
+                  />
 
-                  <Combobox
+                  <UserSelect
                     label="User"
+                    allowAll
+                    users={usersQuery.data ?? []}
                     value={formValues.user}
-                    onValueChange={(value) => form.setValue("user", (value as string | null) ?? "all")}
-                    items={userChoices}
-                  >
-                    <Combobox.TriggerValue placeholder="All users">
-                      {(value) => (value === "all" ? "All users" : value)}
-                    </Combobox.TriggerValue>
-                    <Combobox.Content>
-                      <Combobox.Input placeholder="Search users" />
-                      <Combobox.Empty />
-                      <Combobox.List>
-                        {(item: string) => (
-                          <Combobox.Item key={item} value={item}>
-                            {item === "all" ? "All users" : item}
-                          </Combobox.Item>
-                        )}
-                      </Combobox.List>
-                    </Combobox.Content>
-                  </Combobox>
+                    onChange={(value) => form.setValue("user", value || "all")}
+                  />
                 </div>
                 <div className="mt-3 flex justify-end gap-2">
                   <Button variant="secondary" size="sm" onClick={clearPanelFilters}>

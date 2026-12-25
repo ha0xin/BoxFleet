@@ -278,6 +278,41 @@ func (db *DB) GetProxyUser(ctx context.Context, name string) (ProxyUser, error) 
 	return user, nil
 }
 
+// GetUserRow resolves a live user by ID or name and returns the same enriched
+// row (effective status, active Path count, and traffic totals) that the paged
+// inventory returns.
+func (db *DB) GetUserRow(ctx context.Context, ref string) (ProxyUserPageRow, error) {
+	user, err := db.GetProxyUser(ctx, ref)
+	if err != nil {
+		return ProxyUserPageRow{}, err
+	}
+	query := `
+SELECT
+  u.id,
+  u.name,
+  u.display_name,
+  u.status,
+  u.global_quota_bytes,
+  u.expire_at,
+  u.deleted_at,
+  u.created_at,
+  u.updated_at,
+  ` + userPathCountSQL + ` AS proxy_count,
+  ` + userEffectiveStatusSQL + ` AS effective_status,
+  COALESCE((SELECT t.raw_bytes FROM traffic_usage_totals t WHERE t.proxy_user_id = u.id AND t.direction = 'uplink'), 0) AS uplink_raw_bytes,
+  COALESCE((SELECT t.billable_bytes FROM traffic_usage_totals t WHERE t.proxy_user_id = u.id AND t.direction = 'uplink'), 0) AS uplink_billable_bytes,
+  COALESCE((SELECT t.raw_bytes FROM traffic_usage_totals t WHERE t.proxy_user_id = u.id AND t.direction = 'downlink'), 0) AS downlink_raw_bytes,
+  COALESCE((SELECT t.billable_bytes FROM traffic_usage_totals t WHERE t.proxy_user_id = u.id AND t.direction = 'downlink'), 0) AS downlink_billable_bytes
+FROM proxy_users u
+WHERE u.id = ?
+  AND u.deleted_at IS NULL`
+	var row ProxyUserPageRow
+	if err := db.sqlx.GetContext(ctx, &row, query, user.ID); err != nil {
+		return ProxyUserPageRow{}, err
+	}
+	return row, nil
+}
+
 func (db *DB) SetProxyUserStatus(ctx context.Context, name, status string) error {
 	if status != "active" && status != "disabled" {
 		return fmt.Errorf("unsupported user status %q", status)

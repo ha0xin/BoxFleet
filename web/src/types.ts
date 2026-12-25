@@ -13,6 +13,7 @@ export type AdminNode = {
   id: string;
   name: string;
   public_host: string;
+  country_code?: string;
   hosts?: AdminNodeHost[];
   status: AdminNodeStatus;
   sing_box_version: string;

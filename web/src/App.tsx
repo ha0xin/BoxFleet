@@ -16,12 +16,14 @@ import type { Overview } from "./types";
 const loadNetworkEventsPage = () => import("./pages/network-events");
 const loadMihomoProfilesPage = () => import("./pages/mihomo-profiles");
 const loadNodesPage = () => import("./pages/nodes");
+const loadNodeDetailPage = () => import("./pages/node-detail");
 const loadOverviewPage = () => import("./pages/overview");
 const loadProxiesPage = () => import("./pages/proxies");
 const loadPathsPage = () => import("./pages/paths");
 const loadSettingsPage = () => import("./pages/settings");
 const loadTrafficPage = () => import("./pages/traffic");
 const loadUsersPage = () => import("./pages/users");
+const loadUserDetailPage = () => import("./pages/user-detail");
 
 const routePreloaders: Partial<Record<string, () => Promise<unknown>>> = {
   "/": loadOverviewPage,
@@ -45,12 +47,14 @@ const MihomoConfigurationPage = lazy(() =>
   loadMihomoProfilesPage().then((module) => ({ default: module.MihomoConfigurationPage }))
 );
 const NodesPage = lazy(() => loadNodesPage().then((module) => ({ default: module.NodesPage })));
+const NodeDetailPage = lazy(() => loadNodeDetailPage().then((module) => ({ default: module.NodeDetailPage })));
 const OverviewPage = lazy(() => loadOverviewPage().then((module) => ({ default: module.OverviewPage })));
 const ProxiesPage = lazy(() => loadProxiesPage().then((module) => ({ default: module.ProxiesPage })));
 const PathsPage = lazy(() => loadPathsPage().then((module) => ({ default: module.PathsPage })));
 const SettingsPage = lazy(() => loadSettingsPage().then((module) => ({ default: module.SettingsPage })));
 const TrafficPage = lazy(() => loadTrafficPage().then((module) => ({ default: module.TrafficPage })));
 const UsersPage = lazy(() => loadUsersPage().then((module) => ({ default: module.UsersPage })));
+const UserDetailPage = lazy(() => loadUserDetailPage().then((module) => ({ default: module.UserDetailPage })));
 
 function App() {
   const queryClient = useQueryClient();
@@ -176,9 +180,11 @@ function AdminApp({
               <Routes>
                 <Route path="/" element={<OverviewRoute authVersion={authVersion} />} />
                 <Route path="/nodes" element={<NodesPage />} />
+                <Route path="/nodes/:nodeId" element={<NodeDetailPage />} />
                 <Route path="/proxies" element={<ProxiesPage />} />
                 <Route path="/paths" element={<PathsPage />} />
                 <Route path="/users" element={<UsersPage />} />
+                <Route path="/users/:userId" element={<UserDetailPage />} />
                 <Route path="/mihomo-profiles" element={<MihomoProfilesPage />} />
                 <Route path="/mihomo-profiles/new" element={<MihomoConfigurationPage />} />
                 <Route path="/mihomo-profiles/:profile/edit" element={<MihomoConfigurationPage />} />

@@ -65,7 +65,9 @@ func NewRouter(options Options) http.Handler {
 	operationNotifier := newNodeOperationNotifier()
 	updateCatalog := newUpdateCatalog(options)
 	updateCampaigns := newUpdateCampaignController(options.DB, operationNotifier)
+	var shutdownDone <-chan struct{}
 	if options.MaintenanceContext != nil {
+		shutdownDone = options.MaintenanceContext.Done()
 		go updateCampaigns.run(options.MaintenanceContext)
 	}
 	router.Get("/healthz", func(w http.ResponseWriter, r *http.Request) {
@@ -83,7 +85,7 @@ func NewRouter(options Options) http.Handler {
 	router.Post("/api/node/connections", nodeConnectionEventsHandler(options.DB))
 	router.Post("/api/node/logs", nodeLegacyLogsHandler(options.DB))
 	router.Post("/api/node/system-logs", nodeLegacyLogsHandler(options.DB))
-	router.Post("/api/node/operations/claim", nodeOperationClaimHandler(options.DB, operationNotifier))
+	router.Post("/api/node/operations/claim", nodeOperationClaimHandler(options.DB, operationNotifier, shutdownDone))
 	router.Post("/api/node/operations/{operation}/lease", nodeOperationLeaseHandler(options.DB))
 	router.Post("/api/node/operations/{operation}/events", nodeOperationEventHandler(options.DB, updateCampaigns))
 	router.Route(adminPrefix+"/api/admin", func(r chi.Router) {
@@ -132,6 +134,7 @@ func NewRouter(options Options) http.Handler {
 		r.Get("/nodes/{node}/config/render", adminRenderConfigHandler(options.DB))
 		r.Get("/users", adminUsersHandler(options.DB))
 		r.Post("/users", adminCreateUserHandler(options.DB))
+		r.Get("/users/{user}", adminUserHandler(options.DB))
 		r.Patch("/users/{user}", adminUpdateUserHandler(options.DB))
 		r.Delete("/users/{user}", adminDeleteUserHandler(options.DB))
 		r.Post("/users/{user}/restore", adminRestoreUserHandler(options.DB))

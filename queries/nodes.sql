@@ -135,3 +135,16 @@ DELETE FROM node_name_aliases WHERE node_id = sqlc.arg(node_id);
 
 -- name: GetNodeByIDIncludingDeleted :one
 SELECT * FROM nodes WHERE id = sqlc.arg(id);
+
+-- name: UpsertNodeLocation :exec
+INSERT INTO node_locations (node_id, country_code, updated_at)
+VALUES (sqlc.arg(node_id), sqlc.arg(country_code), strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+ON CONFLICT(node_id) DO UPDATE SET
+  country_code = excluded.country_code,
+  updated_at = excluded.updated_at;
+
+-- name: DeleteNodeLocation :exec
+DELETE FROM node_locations WHERE node_id = sqlc.arg(node_id);
+
+-- name: ListNodeLocations :many
+SELECT node_id, country_code FROM node_locations;

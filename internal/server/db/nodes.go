@@ -30,6 +30,7 @@ type Node struct {
 	Name           string         `db:"name"`
 	PublicHost     string         `db:"public_host"`
 	Hosts          []NodeHost     `db:"-"`
+	CountryCode    string         `db:"country_code"`
 	Status         string         `db:"status"`
 	SingBoxVersion string         `db:"sing_box_version"`
 	LastSeenAt     sql.NullString `db:"last_seen_at"`
@@ -43,8 +44,22 @@ type UpdateNodeParams struct {
 	PublicHost string
 	// Hosts, when non-empty, replaces the node's full host list. Callers that
 	// only deal with a single address may leave it nil and set PublicHost.
-	Hosts  []NodeHost
-	Status string
+	Hosts []NodeHost
+	// CountryCode, when non-nil, replaces the node's ISO 3166-1 alpha-2 country
+	// code ("" clears it). Nil preserves the existing code.
+	CountryCode *string
+	Status      string
+}
+
+func normalizeCountryCode(raw string) (string, error) {
+	code := strings.ToUpper(strings.TrimSpace(raw))
+	if code == "" {
+		return "", nil
+	}
+	if len(code) != 2 || code[0] < 'A' || code[0] > 'Z' || code[1] < 'A' || code[1] > 'Z' {
+		return "", fmt.Errorf("country_code %q must be a 2-letter ISO code", raw)
+	}
+	return code, nil
 }
 
 // normalizeNodeHosts trims, drops empty/duplicate hosts (keeping first), and
@@ -330,6 +345,14 @@ func (db *DB) UpdateNodeByName(ctx context.Context, currentName string, params U
 	if err != nil {
 		return Node{}, err
 	}
+	var nextCountryCode *string
+	if params.CountryCode != nil {
+		code, err := normalizeCountryCode(*params.CountryCode)
+		if err != nil {
+			return Node{}, err
+		}
+		nextCountryCode = &code
+	}
 	err = db.withTx(ctx, func(qtx *store.Queries) error {
 		existing, err := resolveNode(ctx, qtx, currentName, false)
 		if err != nil {
@@ -350,7 +373,19 @@ func (db *DB) UpdateNodeByName(ctx context.Context, currentName string, params U
 		if err != nil {
 			return err
 		}
-		return requireAffected(affected, "node", currentName)
+		if err := requireAffected(affected, "node", currentName); err != nil {
+			return err
+		}
+		if nextCountryCode != nil {
+			if *nextCountryCode == "" {
+				return qtx.DeleteNodeLocation(ctx, existing.ID)
+			}
+			return qtx.UpsertNodeLocation(ctx, store.UpsertNodeLocationParams{
+				NodeID:      existing.ID,
+				CountryCode: *nextCountryCode,
+			})
+		}
+		return nil
 	})
 	if err != nil {
 		return Node{}, err
@@ -462,6 +497,7 @@ func (db *DB) ListNodesPage(ctx context.Context, filter NodeFilter) (NodePage, e
 	countQuery := `
 SELECT COUNT(*)
 FROM nodes n
+LEFT JOIN node_locations nl ON nl.node_id = n.id
 WHERE ` + whereSQL
 	if err := db.sql.QueryRowContext(ctx, countQuery, args...).Scan(&total); err != nil {
 		return NodePage{}, err
@@ -475,6 +511,7 @@ SELECT
   n.name,
   n.public_host,
   n.hosts_json,
+  COALESCE(nl.country_code, '') AS country_code,
   n.status,
   n.sing_box_version,
   n.last_seen_at,
@@ -482,6 +519,7 @@ SELECT
   n.created_at,
   n.updated_at
 FROM nodes n
+LEFT JOIN node_locations nl ON nl.node_id = n.id
 WHERE ` + whereSQL + `
 ORDER BY ` + sortSQL + `
 LIMIT ?
@@ -519,8 +557,8 @@ func nodePageWhere(filter NodeFilter) ([]string, []any) {
 	}
 	if search := strings.TrimSpace(filter.Search); search != "" {
 		like := "%" + strings.ToLower(search) + "%"
-		where = append(where, `(LOWER(n.name) LIKE ? OR LOWER(n.public_host) LIKE ? OR LOWER(n.status) LIKE ? OR LOWER(n.sing_box_version) LIKE ?)`)
-		args = append(args, like, like, like, like)
+		where = append(where, `(LOWER(n.name) LIKE ? OR LOWER(n.public_host) LIKE ? OR LOWER(COALESCE(nl.country_code, '')) LIKE ? OR LOWER(n.status) LIKE ? OR LOWER(n.sing_box_version) LIKE ?)`)
+		args = append(args, like, like, like, like, like)
 	}
 	return where, args
 }
@@ -651,6 +689,20 @@ func mapNode(row store.Node) Node {
 		CreatedAt:      row.CreatedAt,
 		UpdatedAt:      row.UpdatedAt,
 	}
+}
+
+func (db *DB) ListNodeCountryCodes(ctx context.Context) (map[string]string, error) {
+	rows, err := db.q.ListNodeLocations(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]string, len(rows))
+	for _, row := range rows {
+		if row.CountryCode != "" {
+			out[row.NodeID] = row.CountryCode
+		}
+	}
+	return out, nil
 }
 
 func resolveNode(ctx context.Context, q *store.Queries, reference string, includingDeleted bool) (store.Node, error) {
