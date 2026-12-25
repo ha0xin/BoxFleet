@@ -540,3 +540,61 @@ func TestNodeOperationClaimExitsOnShutdownContext(t *testing.T) {
 		t.Fatal("claim long-poll did not exit when MaintenanceContext was cancelled")
 	}
 }
+
+func TestUpdateAllSkipsOfflineAndDisabledNodes(t *testing.T) {
+	ctx := context.Background()
+	store := openAPITestDB(t)
+	capabilities := allUpdateCapabilities()
+
+	setupNode := func(name, host string, disable bool, hbAge time.Duration) {
+		n, err := store.CreateNode(ctx, name, host)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := store.IssueNodeToken(ctx, name); err != nil {
+			t.Fatal(err)
+		}
+		if err := store.RecordHeartbeat(ctx, db.Heartbeat{
+			NodeName: name, AgentVersion: "v0.1.0", SingBoxVersion: "sing-box version 1.12.0",
+			AgentGOOS: "linux", AgentGOARCH: "amd64", Capabilities: capabilities,
+			ReportedAt: time.Now().UTC().Add(-hbAge).Format(time.RFC3339Nano),
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if disable {
+			if err := store.SetNodeStatus(ctx, n.ID, "disabled"); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+
+	setupNode("online-1", "192.0.2.1", false, 10*time.Second)
+	setupNode("offline-1", "192.0.2.2", false, 15*time.Minute)
+	setupNode("disabled-1", "192.0.2.3", true, 10*time.Second)
+
+	artifactDir, _, _ := writeTestUpdateCatalog(t)
+	server := httptest.NewServer(NewRouter(Options{
+		DB: store, ArtifactDir: artifactDir, AllowInsecureAdmin: true,
+		Version: "v0.2.0", Repo: "ha0xin/BoxFleet", SingBoxVersion: "v1.13.13",
+	}))
+	t.Cleanup(server.Close)
+
+	response, err := operationJSONRequest(server.Client(), http.MethodPost, server.URL+"/api/admin/node-updates/bulk", "", adminCreateUpdateCampaignPayload{
+		BatchSize: 2, IdempotencyKey: "campaign-skip-offline-disabled",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusCreated {
+		raw, _ := io.ReadAll(response.Body)
+		t.Fatalf("bulk update status = %d body = %s", response.StatusCode, raw)
+	}
+	var detail db.NodeUpdateCampaignDetail
+	if err := json.NewDecoder(response.Body).Decode(&detail); err != nil {
+		t.Fatal(err)
+	}
+	if len(detail.Members) != 1 || detail.Members[0].NodeName != "online-1" {
+		t.Fatalf("expected only online-1 in campaign, got %+v", detail.Members)
+	}
+}

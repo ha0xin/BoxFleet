@@ -8,7 +8,7 @@ import (
 
 const (
 	DefaultRepo           = "ha0xin/BoxFleet"
-	DefaultSingBoxVersion = "v1.14.2"
+	DefaultSingBoxVersion = "v1.14.11"
 )
 
 //go:embed install.sh.tmpl

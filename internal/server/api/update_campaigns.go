@@ -533,6 +533,12 @@ func buildUpdateCampaignMembers(
 		if !ok || node.Status == "pending" || !hasToken[node.Name] || !containsCapability(status.Capabilities, model.CapabilityOperationsV1) {
 			continue
 		}
+		online := heartbeatIsOnline(status.LatestHeartbeat.String)
+		// Fleet-wide "Update all" skips disabled and currently offline nodes up front
+		// so batches never stall for updateQueueTimeout waiting on unreachable machines.
+		if len(requested) == 0 && (node.Status == "disabled" || !online) {
+			continue
+		}
 		agentAsset, singBoxAsset, err := catalog.assetsForNode(r.Context(), r, status.AgentGOOS, status.AgentGOARCH)
 		if err != nil {
 			continue
@@ -565,7 +571,7 @@ func buildUpdateCampaignMembers(
 		raw, _ := json.Marshal(payload)
 		eligible = append(eligible, eligibleMember{
 			member: db.CreateNodeUpdateCampaignMemberParams{NodeName: node.Name, Kind: kind, Payload: raw},
-			online: heartbeatIsOnline(status.LatestHeartbeat.String), active: node.Status == "active",
+			online: online, active: node.Status == "active",
 		})
 	}
 	if len(requested) > 0 {

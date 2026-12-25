@@ -24,7 +24,7 @@ func TestInstallerPassesBootstrapOnStdinAndCleansUp(t *testing.T) {
 			}
 			agent := []byte("#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$TEST_ARGS\"\ncat > \"$TEST_BOOTSTRAP\"\n")
 			sing := []byte("fake sing-box binary")
-			assets := map[string][]byte{"boxfleet-agent-v0.8.2-linux-amd64": agent, "sing-box-v1.14.2-linux-amd64": sing}
+			assets := map[string][]byte{"boxfleet-agent-v0.8.2-linux-amd64": agent, "sing-box-" + DefaultSingBoxVersion + "-linux-amd64": sing}
 			sums := ""
 			for name, data := range assets {
 				if err := os.WriteFile(filepath.Join(fixture, name), data, 0o755); err != nil {
