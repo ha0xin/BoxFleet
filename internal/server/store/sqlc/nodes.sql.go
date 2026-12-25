@@ -66,6 +66,15 @@ func (q *Queries) DeleteNodeAliases(ctx context.Context, nodeID string) error {
 	return err
 }
 
+const deleteNodeLocation = `-- name: DeleteNodeLocation :exec
+DELETE FROM node_locations WHERE node_id = ?1
+`
+
+func (q *Queries) DeleteNodeLocation(ctx context.Context, nodeID string) error {
+	_, err := q.db.ExecContext(ctx, deleteNodeLocation, nodeID)
+	return err
+}
+
 const deleteNodeNameAlias = `-- name: DeleteNodeNameAlias :exec
 DELETE FROM node_name_aliases
 WHERE alias = ?1 AND node_id = ?2
@@ -189,6 +198,38 @@ func (q *Queries) GetNodeIDByNameOrAlias(ctx context.Context, name string) (stri
 	var id string
 	err := row.Scan(&id)
 	return id, err
+}
+
+const listNodeLocations = `-- name: ListNodeLocations :many
+SELECT node_id, country_code FROM node_locations
+`
+
+type ListNodeLocationsRow struct {
+	NodeID      string `db:"node_id" json:"node_id"`
+	CountryCode string `db:"country_code" json:"country_code"`
+}
+
+func (q *Queries) ListNodeLocations(ctx context.Context) ([]ListNodeLocationsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listNodeLocations)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListNodeLocationsRow
+	for rows.Next() {
+		var i ListNodeLocationsRow
+		if err := rows.Scan(&i.NodeID, &i.CountryCode); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listNodes = `-- name: ListNodes :many
@@ -367,4 +408,22 @@ func (q *Queries) UpdateNode(ctx context.Context, arg UpdateNodeParams) (int64, 
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const upsertNodeLocation = `-- name: UpsertNodeLocation :exec
+INSERT INTO node_locations (node_id, country_code, updated_at)
+VALUES (?1, ?2, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+ON CONFLICT(node_id) DO UPDATE SET
+  country_code = excluded.country_code,
+  updated_at = excluded.updated_at
+`
+
+type UpsertNodeLocationParams struct {
+	NodeID      string `db:"node_id" json:"node_id"`
+	CountryCode string `db:"country_code" json:"country_code"`
+}
+
+func (q *Queries) UpsertNodeLocation(ctx context.Context, arg UpsertNodeLocationParams) error {
+	_, err := q.db.ExecContext(ctx, upsertNodeLocation, arg.NodeID, arg.CountryCode)
+	return err
 }

@@ -205,7 +205,11 @@ describe("ServiceAuditPanel", () => {
     ));
     await waitFor(() => expect(screen.getByRole("button", { name: /YouTube/ })).toBeTruthy());
     const items = screen.getAllByRole("listitem").map((item) => item.textContent);
-    expect(items).toEqual(["YouTube12 hosts40077%", "GitHub1 host10019%"]);
+    expect(items).toEqual([
+      "YouTube12 hosts40077%",
+      "GitHub1 host10019%",
+      "Other4 hosts203.8%"
+    ]);
   });
 
   it("drills into a service and lists its hosts with connection counts", async () => {

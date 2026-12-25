@@ -25,6 +25,37 @@ WHERE id=sqlc.arg(id) AND deleted_at IS NULL;
 -- name: ListPathGroupMembers :many
 SELECT * FROM path_group_members ORDER BY group_id,sort_order,path_id;
 
+-- name: ListPathGroupUserGrants :many
+SELECT proxy_user_id, group_id FROM user_path_group_grants ORDER BY group_id, proxy_user_id;
+
+-- name: ListUserPathGroupGrants :many
+SELECT g.id, g.name, g.enabled
+FROM user_path_group_grants ug
+JOIN path_groups g ON g.id = ug.group_id
+WHERE ug.proxy_user_id = sqlc.arg(proxy_user_id)
+  AND g.deleted_at IS NULL
+ORDER BY g.name, g.id;
+
+-- name: ListUsersByPathGroup :many
+SELECT u.id, u.name
+FROM user_path_group_grants ug
+JOIN proxy_users u ON u.id = ug.proxy_user_id
+WHERE ug.group_id = sqlc.arg(group_id)
+  AND u.deleted_at IS NULL
+ORDER BY u.name, u.id;
+
+-- name: AddUserPathGroupGrant :exec
+INSERT OR IGNORE INTO user_path_group_grants (proxy_user_id, group_id)
+VALUES (sqlc.arg(proxy_user_id), sqlc.arg(group_id));
+
+-- name: RemoveUserPathGroupGrant :exec
+DELETE FROM user_path_group_grants
+WHERE proxy_user_id = sqlc.arg(proxy_user_id)
+  AND group_id = sqlc.arg(group_id);
+
+-- name: DeletePathGroupUserGrants :exec
+DELETE FROM user_path_group_grants WHERE group_id = sqlc.arg(group_id);
+
 -- name: DeletePathGroupMembers :exec
 DELETE FROM path_group_members WHERE group_id=sqlc.arg(group_id);
 

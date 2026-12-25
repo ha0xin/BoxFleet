@@ -70,7 +70,9 @@ func adminUserPathSourcesHandler(store *db.DB) http.HandlerFunc {
 func adminChangeUserPathSelectionHandler(store *db.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var payload struct {
-			Changes []db.PathSelectionChange `json:"changes"`
+			Changes        []db.PathSelectionChange      `json:"changes"`
+			GroupChanges   []db.PathGroupSelectionChange `json:"group_changes"`
+			DetachGroupIDs []string                      `json:"detach_group_ids"`
 		}
 		decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 128<<10))
 		decoder.DisallowUnknownFields()
@@ -78,14 +80,22 @@ func adminChangeUserPathSelectionHandler(store *db.DB) http.HandlerFunc {
 			http.Error(w, "invalid selection", http.StatusBadRequest)
 			return
 		}
-		if err := store.ChangeUserPathSelection(r.Context(), chi.URLParam(r, "user"), payload.Changes); err != nil {
+		if err := store.ChangeUserAccessSelection(
+			r.Context(),
+			chi.URLParam(r, "user"),
+			payload.Changes,
+			payload.GroupChanges,
+			payload.DetachGroupIDs,
+		); err != nil {
 			if errors.Is(err, sql.ErrNoRows) {
-				http.Error(w, "user or Path not found", http.StatusNotFound)
+				http.Error(w, "user, group, or Path not found", http.StatusNotFound)
 			} else {
 				writeAdminError(w, err)
 			}
 			return
 		}
-		writeJSON(w, map[string]int{"updated": len(payload.Changes)})
+		writeJSON(w, map[string]int{
+			"updated": len(payload.Changes) + len(payload.GroupChanges) + len(payload.DetachGroupIDs),
+		})
 	}
 }

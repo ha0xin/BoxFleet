@@ -1,0 +1,117 @@
+# Declarative custom service patches for BoxFleet's service catalog generator.
+#
+# Most rules come directly from upstream v2fly/domain-list-community and
+# AdguardTeam/HostlistsRegistry. Keep only two thin layers here:
+#   - PRE: sub-products that must be claimed BEFORE umbrella vendor lists
+#     (e.g. Google Antigravity before google, VS Code before microsoft, WeChat
+#     subdomains before tencent, Alibaba Cloud before alibaba).
+#   - POST: independent services or domain enrichments missing upstream.
+#   - FALLBACK: lowest-priority institutional suffix fallbacks (e.g. .edu, .gov)
+#     evaluated after every named service and v2fly category-* bucket.
+#
+# Format (tab-separated):
+#   STAGE<TAB>key<TAB>label<TAB>category<TAB>suffix1,suffix2,...
+
+# --- PRE: Google sub-products ---
+PRE	google-antigravity	Google Antigravity	ai	daily-cloudcode-pa.googleapis.com,cloudcode-pa.googleapis.com,autopush-cloudcode-pa.googleapis.com,staging-cloudcode-pa.googleapis.com,aicode.googleapis.com,jetski-webchannel.googleapis.com,antigravity.google
+PRE	google-gemini	Google Gemini	ai	gemini.google.com,generativelanguage.googleapis.com,bard.google.com,geller-pa.googleapis.com
+PRE	gmail	Gmail	email	gmail.com,mail.google.com,imap.gmail.com,smtp.gmail.com,pop.gmail.com,gmail.googleapis.com
+PRE	google-calendar	Google Calendar	productivity	calendar.google.com,calendar-pa.clients6.google.com
+PRE	google-drive	Google Drive & Docs	storage	drive.google.com,docs.google.com,sheets.google.com,slides.google.com,drivefrontend-pa.clients6.google.com,drive.usercontent.google.com
+PRE	gcp	Google Cloud	cloud	cloud.google.com,console.cloud.google.com,storage.googleapis.com,artifactregistry.googleapis.com,gcr.io,pkg.dev,run.app
+PRE	google-chrome	Google Chrome	platform	update.googleapis.com,safebrowsing.googleapis.com,clientservices.googleapis.com,content-autofill.googleapis.com,optimizationguide-pa.googleapis.com,clients2.google.com,clients4.google.com,chrome.google.com,chromewebstore.google.com
+
+# --- PRE: Microsoft sub-products ---
+PRE	copilot	GitHub Copilot	ai	githubcopilot.com,copilot.github.com,copilot.microsoft.com
+PRE	vscode	VS Code	developer	vscode-cdn.net,code.visualstudio.com,marketplace.visualstudio.com,vscode-sync.trafficmanager.net,vscode.dev,vscode.blob.core.windows.net
+PRE	outlook	Outlook & Office 365	email	outlook.office365.com,outlook.live.com,outlook.office.com,hotmail.com,smtp.office365.com,substrate.office.com,ecs.office.com,officeapps.live.com
+PRE	microsoft-edge	Microsoft Edge	platform	edge.microsoft.com,config.edge.skype.com,msedge.api.cdp.microsoft.com
+PRE	windows	Windows	platform	events.data.microsoft.com,settings-win.data.microsoft.com,windowsupdate.com,update.microsoft.com
+
+# --- PRE: Apple sub-products ---
+PRE	icloud	iCloud	storage	apple-cloudkit.com
+
+# --- PRE: Public DNS resolvers (claimed before cloud/vendor umbrellas) ---
+PRE	google-dns	Google DNS	dns	dns.google,dns.google.com
+PRE	cloudflare-dns	Cloudflare DNS	dns	cloudflare-dns.com,one.one.one.one
+PRE	alidns	AliDNS	dns	dns.alidns.com,alidns.com
+PRE	dnspod	DNSPod	dns	dnspod.cn,dnspod.com,doh.pub
+PRE	adguard-dns	AdGuard DNS	dns	dns.adguard-dns.com,dns.adguard.com
+PRE	quad9-dns	Quad9 DNS	dns	dns.quad9.net,quad9.net
+PRE	nextdns	NextDNS	dns	nextdns.io
+PRE	ntp	Time Sync (NTP)	diagnostics	ntp.ubuntu.com,time.apple.com,time.windows.com,time.google.com,time.cloudflare.com,time.nist.gov,ntp.aliyun.com,ntp.tencent.com,ntp.nasa.gov,pool.ntp.org
+
+# --- PRE: AI products ---
+PRE	cursor	Cursor	ai	cursor.sh,cursor.com,cursor-cdn.com,anysphere.inc
+PRE	windsurf	Windsurf	ai	codeium.com,windsurf.com,windsurf.ai
+PRE	xai	xAI (Grok)	ai	x.ai,grok.com
+PRE	deepseek	DeepSeek	ai	deepseek.com
+PRE	mistral	Mistral AI	ai	mistral.ai
+PRE	qwen	Qwen	ai	qwen.ai,qwenlm.ai,qianwen.com,tongyi.aliyun.com,dashscope.aliyuncs.com
+PRE	kimi	Kimi	ai	kimi.com,moonshot.cn,kimi.moonshot.cn
+
+# --- PRE: Chinese vendor sub-products (before alibaba / tencent / netease) ---
+PRE	alibaba-cloud	Alibaba Cloud	cloud	aliyuncs.com
+PRE	taobao	Taobao & Tmall	shopping	taobao.com,tmall.com,tbcdn.cn
+PRE	alipay	Alipay	finance	alipay.com,alipayobjects.com,alipaydns.com
+PRE	quark	Quark	storage	quark.cn,uc.cn
+PRE	tencent-cloud	Tencent Cloud	cloud	myqcloud.com,tencent-cloud.net,tencentcos.cn,tencentcloudapi.com,smtcdns.com
+PRE	wechat	WeChat	messaging	wechat.com,weixin.qq.com,weixin.qq.com.cn,wx.qq.com,servicewechat.com,weixinbridge.com,weixinsxy.com,mmbiz.qpic.cn,mmbiz.qlogo.cn,wxs.qq.com,finder.video.qq.com,findermp.video.qq.com,wechatpay.cn,wxgateway.com,wxapp.tc.qq.com,wxqcloud.qq.com
+PRE	tencent-video	Tencent Video	video	v.qq.com,film.qq.com,wetv.vip,qq-video.cdn-go.cn
+PRE	qq	QQ	messaging	im.qq.com,qzone.qq.com,ti.qq.com,id.qq.com,connect.qq.com,qlogo.cn
+PRE	sogou	Sogou	search	sginput.qq.com
+PRE	netease-music	NetEase Cloud Music	music	music.163.com,music.126.net,ymusic.com
+PRE	sentry	Sentry	developer	sentry.io,sentry-cdn.com
+
+# --- POST: Independent modern services & domain enrichments ---
+POST	syncthing	Syncthing	storage	syncthing.net
+POST	splunk	Splunk	diagnostics	splunkcloud.com,splunk.com
+POST	datadog	Datadog	diagnostics	datadoghq.com,datadoghq.eu
+POST	posthog	PostHog	diagnostics	posthog.com
+POST	axiom	Axiom	diagnostics	axiom.co
+POST	supabase	Supabase	cloud	supabase.co,supabase.com,supabase.in
+POST	linear	Linear	productivity	linear.app
+POST	raycast	Raycast	productivity	raycast.com,raycast-releases.com
+POST	postman	Postman	developer	postman.com,getpostman.com,pstmn.io
+POST	1password	1Password	security	1password.com,1password.eu,1password.ca,agilebits.com
+POST	obsidian	Obsidian	productivity	obsidian.md
+POST	pypi	PyPI	developer	pypi.org,pythonhosted.org,pypa.io
+POST	mahjong-soul	Mahjong Soul	gaming	catmjstudio.com,maj-soul.com,mahjongsoul.com,mahjongsoul.yo-star.com
+POST	kinde	Kinde	security	kinde.com
+POST	garmin	Garmin	platform	garmin.com,garmin.cn,garmincdn.com,garmin.com.cn,dciwx.com
+POST	arxiv	arXiv	reference	arxiv.org
+POST	openalex	OpenAlex	reference	openalex.org
+POST	warp	Warp	developer	warp.dev
+POST	launchdarkly	LaunchDarkly	developer	launchdarkly.com
+POST	revenuecat	RevenueCat	developer	revenuecat.com
+POST	mathworks	MATLAB (MathWorks)	developer	mathworks.com
+POST	immersive-translate	Immersive Translate	productivity	immersivetranslate.com
+POST	dia-browser	Dia Browser	ai	diabrowser.engineering,diabrowser.com
+POST	monica	Monica AI	ai	monica.im
+POST	t3-code	T3 Code	ai	t3.codes,t3coderelay.com
+POST	biorender	BioRender	productivity	biorender.com
+POST	mathpix	Mathpix	productivity	mathpix.com
+POST	super-productivity	Super Productivity	productivity	super-productivity.com
+POST	typora	Typora	productivity	typora.io
+POST	rhino3d	Rhino 3D	productivity	rhino3d.com
+POST	cleanshot	CleanShot X	productivity	cleanshot.cloud
+POST	keka	Keka	productivity	keka.io
+POST	bartender	Bartender	productivity	macbartender.com
+POST	bettertouchtool	BetterTouchTool	productivity	folivora.ai
+POST	arc	Arc Browser	platform	arc.net
+POST	brave	Brave	platform	brave.com
+POST	surge	Surge	security	nssurge.com,surge-activation.com
+POST	airwallex	Airwallex	finance	airwallex.com
+POST	10jqka	10jqka	finance	10jqka.com.cn
+POST	propublica	ProPublica	news	propublica.org
+POST	lesswrong	LessWrong	social	lesswrong.com
+POST	generals-io	Generals.io	gaming	generals.io
+POST	pdf24	PDF24	productivity	pdf24.org
+POST	huggingface	Hugging Face	ai	hf-mirror.com
+POST	google	Google	search	google.internal
+
+# --- FALLBACK: Institutional TLDs & low-priority functional enrichments ---
+FALLBACK	academic-research	Academic & Research	reference	crossref.org,figshare.com
+FALLBACK	ads	Ads and tracking	ads	cookielaw.org,customer.io,kuiniuca.com,mmstat.com
+FALLBACK	education	Universities & Education	education	edu,edu.cn
+FALLBACK	government	Government & Public	reference	gov,gov.uk,gov.cn

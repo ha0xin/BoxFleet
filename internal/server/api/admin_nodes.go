@@ -28,6 +28,7 @@ type adminNode struct {
 	ID              string                 `json:"id"`
 	Name            string                 `json:"name"`
 	PublicHost      string                 `json:"public_host"`
+	CountryCode     string                 `json:"country_code,omitempty"`
 	Status          string                 `json:"status"`
 	SingBoxVersion  string                 `json:"sing_box_version"`
 	LastSeenAt      string                 `json:"last_seen_at"`
@@ -52,9 +53,10 @@ type adminNode struct {
 }
 
 type adminNodePayload struct {
-	Name       string `json:"name"`
-	PublicHost string `json:"public_host"`
-	Status     string `json:"status"`
+	Name        string `json:"name"`
+	PublicHost  string `json:"public_host"`
+	CountryCode string `json:"country_code"`
+	Status      string `json:"status"`
 }
 
 type adminNodePatchPayload struct {
@@ -65,15 +67,17 @@ type adminNodePatchPayload struct {
 	// Hosts, when present, replaces the full host list (the edit dialog sends it
 	// and public_host is then derived from the first entry). Single-host clients
 	// may still send public_host instead.
-	Hosts  *[]db.NodeHost `json:"hosts"`
-	Status *string        `json:"status"`
+	Hosts       *[]db.NodeHost `json:"hosts"`
+	CountryCode *string        `json:"country_code"`
+	Status      *string        `json:"status"`
 }
 
 type adminNodeBootstrapPayload struct {
-	Name       string `json:"name"`
-	PublicHost string `json:"public_host"`
-	ServerURL  string `json:"server_url"`
-	SingBoxURL string `json:"sing_box_url"`
+	Name        string `json:"name"`
+	PublicHost  string `json:"public_host"`
+	CountryCode string `json:"country_code"`
+	ServerURL   string `json:"server_url"`
+	SingBoxURL  string `json:"sing_box_url"`
 }
 
 type adminNodeBootstrapResponse struct {
@@ -131,6 +135,20 @@ func adminCreateNodeHandler(store *db.DB) http.HandlerFunc {
 			writeAdminError(w, err)
 			return
 		}
+		if strings.TrimSpace(payload.CountryCode) != "" {
+			code := payload.CountryCode
+			node, err = store.UpdateNodeByName(r.Context(), node.ID, db.UpdateNodeParams{
+				Name:        node.Name,
+				PublicHost:  node.PublicHost,
+				Hosts:       node.Hosts,
+				CountryCode: &code,
+				Status:      node.Status,
+			})
+			if err != nil {
+				writeAdminError(w, err)
+				return
+			}
+		}
 		resp, err := adminNodeResponse(r.Context(), store, node)
 		if err != nil {
 			writeAdminError(w, err)
@@ -154,6 +172,20 @@ func adminCreateNodeBootstrapHandler(store *db.DB) http.HandlerFunc {
 		if err != nil {
 			writeAdminError(w, err)
 			return
+		}
+		if strings.TrimSpace(payload.CountryCode) != "" {
+			code := payload.CountryCode
+			node, err = store.UpdateNodeByName(r.Context(), node.ID, db.UpdateNodeParams{
+				Name:        node.Name,
+				PublicHost:  node.PublicHost,
+				Hosts:       node.Hosts,
+				CountryCode: &code,
+				Status:      node.Status,
+			})
+			if err != nil {
+				writeAdminError(w, err)
+				return
+			}
 		}
 		// Enrolled nodes start pending until their agent's first authenticated
 		// heartbeat activates them (RecordHeartbeat), so an un-checked-in node
@@ -255,12 +287,12 @@ func adminNodeHandler(store *db.DB) http.HandlerFunc {
 			writeAdminError(w, err)
 			return
 		}
-		resp, err := adminNodeResponse(r.Context(), store, node)
+		nodes, err := adminNodesFromDB(r.Context(), store, []db.Node{node})
 		if err != nil {
 			writeAdminError(w, err)
 			return
 		}
-		writeJSON(w, resp)
+		writeJSON(w, nodes[0])
 	}
 }
 
@@ -293,6 +325,9 @@ func adminUpdateNodeHandler(store *db.DB) http.HandlerFunc {
 		}
 		if payload.Status != nil {
 			params.Status = *payload.Status
+		}
+		if payload.CountryCode != nil {
+			params.CountryCode = payload.CountryCode
 		}
 		node, err := store.UpdateNodeByName(r.Context(), chi.URLParam(r, "node"), params)
 		if err != nil {
@@ -405,11 +440,18 @@ func adminNodesFromDB(ctx context.Context, store *db.DB, nodes []db.Node) ([]adm
 	if err != nil {
 		return nil, err
 	}
+	countryCodes, err := store.ListNodeCountryCodes(ctx)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]adminNode, 0, len(nodes))
 	for _, node := range nodes {
 		// Base off adminNodeFromNode so list responses carry the same fields as
 		// single-node responses (notably Hosts) instead of a divergent literal.
 		item := adminNodeFromNode(node)
+		if code := countryCodes[node.ID]; code != "" {
+			item.CountryCode = code
+		}
 		if network, ok := networks[node.ID]; ok {
 			item.Network = &network
 		}
@@ -431,6 +473,7 @@ func adminNodeFromNode(node db.Node) adminNode {
 		ID:             node.ID,
 		Name:           node.Name,
 		PublicHost:     node.PublicHost,
+		CountryCode:    node.CountryCode,
 		Status:         node.Status,
 		SingBoxVersion: node.SingBoxVersion,
 		LastSeenAt:     nullString(node.LastSeenAt),
@@ -458,6 +501,13 @@ func adminNodeResponse(ctx context.Context, store *db.DB, node db.Node) (adminNo
 	}
 	network := networks[node.ID]
 	item.Network = &network
+	countryCodes, err := store.ListNodeCountryCodes(ctx)
+	if err != nil {
+		return adminNode{}, err
+	}
+	if code := countryCodes[node.ID]; code != "" {
+		item.CountryCode = code
+	}
 	return item, nil
 }
 

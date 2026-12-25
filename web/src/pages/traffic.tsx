@@ -10,7 +10,7 @@ import {
 } from "@tanstack/react-table";
 import type { SortingState } from "@tanstack/react-table";
 import { useForm } from "react-hook-form";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import type { DateRange } from "react-day-picker";
 import { z } from "zod";
 import { ArrowClockwiseIcon, CalendarBlankIcon, FunnelIcon } from "@phosphor-icons/react";
@@ -20,7 +20,6 @@ import {
   Button,
   ChartLegend,
   Collapsible,
-  Combobox,
   DatePicker,
   Empty,
   LayerCard,
@@ -50,7 +49,10 @@ import { seriesColors } from "@/components/chart/chart-palette";
 import { TimeBarChart } from "@/components/chart/time-bar-chart";
 import type { TimeSeries } from "@/components/chart/time-bar-chart";
 import { useIsDarkMode } from "@/components/chart/use-color-mode";
+import { CountryFlag } from "@/components/country-flag";
+import { NodeSelect } from "@/components/node-select";
 import { Sparkline } from "@/components/sparkline";
+import { UserAvatar, UserSelect } from "@/components/user-select";
 import { formatBytes, formatShare } from "../utils";
 
 export { dayBucketOffsetMinutes };
@@ -66,7 +68,7 @@ const DAY_MS = 24 * HOUR_MS;
 // the practical ceiling for a full-width card.
 const HOURLY_MAX_SPAN_MS = 7 * DAY_MS;
 const AUTO_HOUR_SPAN_MS = 48 * HOUR_MS;
-const USER_SERIES_LIMIT = 25;
+const BREAKDOWN_SERIES_LIMIT = 50;
 
 const rangePresets = [
   ["24h", "Last 24 hours", 1],
@@ -285,6 +287,7 @@ export function TrafficPage() {
   const isDark = useIsDarkMode();
 
   const filters = useMemo(() => filtersFromSearchParams(searchParams), [searchParams]);
+  const breakdown: "user" | "node" = searchParams.get("group") === "node" ? "node" : "user";
   const startParam = searchParams.get("start");
   const endParam = searchParams.get("end");
   const timeRange = useMemo(
@@ -318,7 +321,12 @@ export function TrafficPage() {
     setRefreshGeneration((value) => value + 1);
   });
 
-  function writeParams(values: FilterValues, nextStart = startParam, nextEnd = endParam) {
+  function writeParams(
+    values: FilterValues,
+    nextStart = startParam,
+    nextEnd = endParam,
+    nextBreakdown: "user" | "node" = breakdown
+  ) {
     if (values.range !== "custom") setNowAnchor(new Date());
     const next = new URLSearchParams();
     if (values.range !== defaultFilters.range) next.set("range", values.range);
@@ -326,6 +334,7 @@ export function TrafficPage() {
     if (values.metric !== defaultFilters.metric) next.set("metric", values.metric);
     if (values.node !== "all") next.set("node", values.node);
     if (values.user !== "all") next.set("user", values.user);
+    if (nextBreakdown === "node") next.set("group", "node");
     if (values.range === "custom") {
       if (nextStart) next.set("start", nextStart);
       if (nextEnd) next.set("end", nextEnd);
@@ -335,17 +344,25 @@ export function TrafficPage() {
 
   function setRangePreset(value: RangePreset) {
     form.setValue("range", value);
-    if (value !== "custom") writeParams({ ...form.getValues(), range: value }, null, null);
+    if (value !== "custom") {
+      writeParams({ ...form.getValues(), range: value }, null, null);
+      setRangeOpen(false);
+    }
   }
 
   function applyCustomRange() {
+    const current = form.getValues();
+    if (current.range !== "custom") {
+      writeParams(current, null, null);
+      return;
+    }
     const from = draftRange.from ? startOfDay(draftRange.from).toISOString() : null;
     const to = draftRange.to
       ? endOfDay(draftRange.to).toISOString()
       : draftRange.from
         ? endOfDay(draftRange.from).toISOString()
         : null;
-    writeParams({ ...form.getValues(), range: "custom" }, from, to);
+    writeParams({ ...current, range: "custom" }, from, to);
   }
 
   // Brush-selecting on the chart is the fastest way to zoom into a spike, so it
@@ -388,12 +405,12 @@ export function TrafficPage() {
       ),
     placeholderData: (previous) => previous
   });
-  const userQuery = useQuery({
-    queryKey: adminKeys.trafficSeries({ ...seriesKeyScope, group: "user", limit: USER_SERIES_LIMIT }),
+  const breakdownQuery = useQuery({
+    queryKey: adminKeys.trafficSeries({ ...seriesKeyScope, group: breakdown, limit: BREAKDOWN_SERIES_LIMIT }),
     queryFn: ({ signal }) =>
       request<TrafficSeriesResponse>(
         `/api/admin/traffic/series${queryString(
-          trafficSeriesScope({ ...scope, group: "user", limit: USER_SERIES_LIMIT })
+          trafficSeriesScope({ ...scope, group: breakdown, limit: BREAKDOWN_SERIES_LIMIT })
         )}`,
         { signal }
       ),
@@ -408,6 +425,15 @@ export function TrafficPage() {
     queryFn: ({ signal }) => request<AdminUser[]>("/api/admin/users", { signal })
   });
 
+  const nodeByName = useMemo(
+    () => new Map((nodesQuery.data ?? []).map((n) => [n.name, n])),
+    [nodesQuery.data]
+  );
+  const userByName = useMemo(
+    () => new Map((usersQuery.data ?? []).map((u) => [u.name, u])),
+    [usersQuery.data]
+  );
+
   const totalSeries = totalQuery.data?.series[0] ?? null;
   const windowTotals = totalSeries ? directedBytes(totalSeries.totals, filters.metric) : { uplink: 0, downlink: 0, total: 0 };
   const alternateTotals = totalSeries
@@ -421,22 +447,60 @@ export function TrafficPage() {
 
   const colors = seriesColors(isDark);
   const chartSeries = useMemo(() => trafficChartSeries(totalSeries, filters.metric), [totalSeries, filters.metric]);
-  const userRows = useMemo(
-    () => trafficUserRows(userQuery.data?.series ?? [], filters.metric),
-    [userQuery.data?.series, filters.metric]
+  const breakdownRows = useMemo(
+    () => trafficUserRows(breakdownQuery.data?.series ?? [], filters.metric),
+    [breakdownQuery.data?.series, filters.metric]
   );
 
-  const shareTotal = windowTotals.total > 0 ? windowTotals.total : userRows.reduce((sum, row) => sum + row.total, 0);
+  const shareTotal = windowTotals.total > 0 ? windowTotals.total : breakdownRows.reduce((sum, row) => sum + row.total, 0);
 
   const columns = useMemo(
     () => [
       columnHelper.accessor("label", {
-        header: "User",
-        cell: (info) => (
-          <span className="block truncate font-medium text-kumo-default" title={info.getValue()}>
-            {info.getValue()}
-          </span>
-        )
+        header: breakdown === "node" ? "Node" : "User",
+        cell: (info) => {
+          const label = info.getValue();
+          if (breakdown === "node") {
+            const node = nodeByName.get(label);
+            const target = node ? `/nodes/${encodeURIComponent(node.id)}` : null;
+            const inner = (
+              <span className="inline-flex min-w-0 items-center gap-2">
+                <CountryFlag code={node?.country_code} size="xs" showFallback />
+                <span className="truncate font-medium text-kumo-default">{label}</span>
+              </span>
+            );
+            return target ? (
+              <Link to={target} className="block max-w-full hover:underline" title={label}>
+                {inner}
+              </Link>
+            ) : (
+              <span className="block truncate font-medium text-kumo-default" title={label}>
+                {inner}
+              </span>
+            );
+          }
+          const user = userByName.get(label);
+          const display = user?.display_name?.trim() || "";
+          const target = user ? `/users/${encodeURIComponent(user.id)}` : null;
+          const inner = (
+            <span className="inline-flex min-w-0 items-center gap-2">
+              <UserAvatar name={label} displayName={display} size="xs" />
+              <span className="min-w-0 truncate font-medium text-kumo-default">{display || label}</span>
+              {display && display !== label ? (
+                <span className="truncate font-mono text-xs text-kumo-subtle">@{label}</span>
+              ) : null}
+            </span>
+          );
+          return target ? (
+            <Link to={target} className="block max-w-full hover:underline" title={display ? `${display} (@${label})` : label}>
+              {inner}
+            </Link>
+          ) : (
+            <span className="block truncate font-medium text-kumo-default" title={label}>
+              {inner}
+            </span>
+          );
+        }
       }),
       columnHelper.display({
         id: "trend",
@@ -468,11 +532,11 @@ export function TrafficPage() {
         )
       })
     ],
-    [bucket, shareTotal]
+    [bucket, breakdown, nodeByName, shareTotal, userByName]
   );
 
   const table = useReactTable({
-    data: userRows,
+    data: breakdownRows,
     columns,
     state: { sorting },
     onSortingChange: setSorting,
@@ -487,11 +551,9 @@ export function TrafficPage() {
   }
 
   const activeFilterCount = [filters.node !== "all", filters.user !== "all"].filter(Boolean).length;
-  const nodeChoices = useMemo(() => ["all", ...(nodesQuery.data ?? []).map((node) => node.name)], [nodesQuery.data]);
-  const userChoices = useMemo(() => ["all", ...(usersQuery.data ?? []).map((user) => user.name)], [usersQuery.data]);
 
   const chartError = totalQuery.error instanceof Error ? totalQuery.error.message : null;
-  const userError = userQuery.error instanceof Error ? userQuery.error.message : "Request failed.";
+  const breakdownError = breakdownQuery.error instanceof Error ? breakdownQuery.error.message : "Request failed.";
   const chartEmpty = !chartError && !totalQuery.isLoading && windowTotals.total === 0;
 
   function applyPanelFilters() {
@@ -514,7 +576,7 @@ export function TrafficPage() {
           <Button
             variant="secondary"
             icon={ArrowClockwiseIcon}
-            loading={totalQuery.isFetching || userQuery.isFetching}
+            loading={totalQuery.isFetching || breakdownQuery.isFetching}
             onClick={() => {
               setNowAnchor(new Date());
               setRefreshGeneration((value) => value + 1);
@@ -614,49 +676,21 @@ export function TrafficPage() {
 
             <Collapsible.Panel className="mt-3 rounded-lg bg-kumo-tint p-3">
               <div className="grid gap-3 md:grid-cols-2">
-                <Combobox
+                <NodeSelect
                   label="Node"
+                  allowAll
+                  nodes={nodesQuery.data ?? []}
                   value={formValues.node}
-                  onValueChange={(value) => form.setValue("node", (value as string | null) ?? "all")}
-                  items={nodeChoices}
-                >
-                  <Combobox.TriggerValue placeholder="All nodes">
-                    {(value) => (value === "all" ? "All nodes" : value)}
-                  </Combobox.TriggerValue>
-                  <Combobox.Content>
-                    <Combobox.Input placeholder="Search nodes" />
-                    <Combobox.Empty />
-                    <Combobox.List>
-                      {(item: string) => (
-                        <Combobox.Item key={item} value={item}>
-                          {item === "all" ? "All nodes" : item}
-                        </Combobox.Item>
-                      )}
-                    </Combobox.List>
-                  </Combobox.Content>
-                </Combobox>
+                  onChange={(value) => form.setValue("node", value || "all")}
+                />
 
-                <Combobox
+                <UserSelect
                   label="User"
+                  allowAll
+                  users={usersQuery.data ?? []}
                   value={formValues.user}
-                  onValueChange={(value) => form.setValue("user", (value as string | null) ?? "all")}
-                  items={userChoices}
-                >
-                  <Combobox.TriggerValue placeholder="All users">
-                    {(value) => (value === "all" ? "All users" : value)}
-                  </Combobox.TriggerValue>
-                  <Combobox.Content>
-                    <Combobox.Input placeholder="Search users" />
-                    <Combobox.Empty />
-                    <Combobox.List>
-                      {(item: string) => (
-                        <Combobox.Item key={item} value={item}>
-                          {item === "all" ? "All users" : item}
-                        </Combobox.Item>
-                      )}
-                    </Combobox.List>
-                  </Combobox.Content>
-                </Combobox>
+                  onChange={(value) => form.setValue("user", value || "all")}
+                />
               </div>
               <div className="mt-3 flex justify-end gap-2">
                 <Button variant="secondary" size="sm" onClick={clearPanelFilters}>
@@ -734,22 +768,38 @@ export function TrafficPage() {
           </LayerCard>
 
           <section className="flex flex-col gap-3">
-            <h2 className="text-base font-semibold text-kumo-default">Traffic by user</h2>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-base font-semibold text-kumo-default">
+                {breakdown === "node" ? "Traffic by node" : "Traffic by user"}
+              </h2>
+              <Tabs
+                size="sm"
+                aria-label="Breakdown dimension"
+                tabs={[
+                  { value: "user", label: "By user" },
+                  { value: "node", label: "By node" }
+                ]}
+                value={breakdown}
+                onValueChange={(value) =>
+                  writeParams(form.getValues(), startParam, endParam, value === "node" ? "node" : "user")
+                }
+              />
+            </div>
 
-            {userQuery.data?.truncated ? (
+            {breakdownQuery.data?.truncated ? (
               <Banner
                 variant="alert"
-                title={`Showing the top ${USER_SERIES_LIMIT} users`}
-                description="Users beyond this ranking are excluded from the table but still counted in the chart and totals above."
+                title={`Showing the top ${BREAKDOWN_SERIES_LIMIT} ${breakdown === "node" ? "nodes" : "users"}`}
+                description="Entries beyond this ranking are excluded from the table but still counted in the chart and totals above."
               />
             ) : null}
 
-            <TableCard tableId="traffic-users" widths={[180, { min: 240 }, 140, 140, 140]}>
+            <TableCard tableId={breakdown === "node" ? "traffic-nodes" : "traffic-users"} widths={[220, { min: 240 }, 140, 140, 140]}>
               <Table className="min-w-[860px]">
                 <Table.Header variant="compact">
                   <Table.Row>
                     <SortHead
-                      label="User"
+                      label={breakdown === "node" ? "Node" : "User"}
                       column="label"
                       sort={activeSort}
                       direction={activeDirection}
@@ -763,9 +813,9 @@ export function TrafficPage() {
                   </Table.Row>
                 </Table.Header>
                 <Table.Body>
-                  {userQuery.error ? (
-                    <TableError colSpan={columns.length}>{userError}</TableError>
-                  ) : userQuery.isLoading ? (
+                  {breakdownQuery.error ? (
+                    <TableError colSpan={columns.length}>{breakdownError}</TableError>
+                  ) : breakdownQuery.isLoading ? (
                     <TableLoading colSpan={columns.length} />
                   ) : table.getRowModel().rows.length > 0 ? (
                     table.getRowModel().rows.map((row) => (
@@ -779,7 +829,7 @@ export function TrafficPage() {
                     ))
                   ) : (
                     <TableEmpty colSpan={columns.length}>
-                      No user traffic in this range
+                      {breakdown === "node" ? "No node traffic in this range" : "No user traffic in this range"}
                     </TableEmpty>
                   )}
                 </Table.Body>

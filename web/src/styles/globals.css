@@ -318,11 +318,6 @@
     padding: 0.25rem;
   }
 
-  .bf-table-log .bf-table-scroll {
-    max-block-size: 65dvh;
-    overflow-y: auto;
-  }
-
   .bf-table-log thead {
     position: sticky;
     inset-block-start: 0;

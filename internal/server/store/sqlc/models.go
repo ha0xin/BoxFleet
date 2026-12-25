@@ -237,6 +237,12 @@ type NodeLatestHeartbeat struct {
 	UpdatedAt   string `db:"updated_at" json:"updated_at"`
 }
 
+type NodeLocation struct {
+	NodeID      string `db:"node_id" json:"node_id"`
+	CountryCode string `db:"country_code" json:"country_code"`
+	UpdatedAt   string `db:"updated_at" json:"updated_at"`
+}
+
 type NodeNameAlias struct {
 	Alias     string `db:"alias" json:"alias"`
 	NodeID    string `db:"node_id" json:"node_id"`

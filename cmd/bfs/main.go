@@ -146,9 +146,10 @@ func runServer(ctx context.Context) error {
 	case <-ctx.Done():
 	}
 
-	// Long enough for an in-flight 45s operations long-poll to drain.
+	// Idle long-poll claims exit immediately when ctx cancels; 15s is plenty
+	// for normal in-flight HTTP requests to drain.
 	logger.Info().Msg("shutting down boxfleet-server")
-	shutdownCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 60*time.Second)
+	shutdownCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
 	defer cancel()
 	if err := server.Shutdown(shutdownCtx); err != nil {
 		logger.Error().Err(err).Msg("graceful shutdown")

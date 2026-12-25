@@ -138,9 +138,10 @@ export function TableCard({ children, className = "", tableId, caption, widths, 
   const loadingMore = loadMore?.loading;
   useEffect(() => {
     if (!hasMore || loadingMore || !fetchMore || !tailRef.current || typeof IntersectionObserver === "undefined") return;
+    const scrollRoot = scrollRef.current?.closest("main") ?? null;
     const observer = new IntersectionObserver((entries) => {
       if (entries.some((entry) => entry.isIntersecting)) fetchMore();
-    }, { root: scrollRef.current, rootMargin: "0px 0px 80px 0px" });
+    }, { root: scrollRoot, rootMargin: "0px 0px 240px 0px" });
     observer.observe(tailRef.current);
     return () => observer.disconnect();
   }, [hasMore, loadingMore, fetchMore]);
@@ -321,8 +322,9 @@ export function TableCard({ children, className = "", tableId, caption, widths, 
       const next = arrayMove(order, order.indexOf(String(active.id)), order.indexOf(String(over.id)));
       setColumnOrder(next);
     }}><SortableContext items={table.getVisibleLeafColumns().filter((column) => labels[Number(column.id)] !== "Details").map((column) => column.id)} strategy={horizontalListSortingStrategy}>
-      <div ref={scrollRef} tabIndex={0} role="region" aria-label={tableLabel} className="bf-table-scroll overflow-x-auto overscroll-x-contain focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-kumo-brand">{decorate(children)}{loadMore?.hasMore ? <div ref={tailRef} className="h-px" aria-hidden="true" /> : null}</div>
+      <div ref={scrollRef} tabIndex={0} role="region" aria-label={tableLabel} className="bf-table-scroll overflow-x-auto overscroll-x-contain focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-kumo-brand">{decorate(children)}</div>
     </SortableContext></DndContext>
+    {loadMore?.hasMore ? <div ref={tailRef} className="h-px" aria-hidden="true" /> : null}
     <div aria-live="polite" aria-atomic="true" className="sr-only">{sortAnnouncement}</div>
     {feedback ? <Table className="w-full"><Table.Body>{cloneElement(feedback, { colSpan: 1 })}</Table.Body></Table> : null}
   </div>;

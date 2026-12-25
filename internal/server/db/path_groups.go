@@ -29,14 +29,15 @@ type PathGroup struct {
 // PathGroupChange is also the canonical input to the impact preview. Preview
 // tokens bind the exact operation to all authorization state, not just the group.
 type PathGroupChange struct {
-	Operation    string   `json:"operation"` // save, delete
-	GroupID      string   `json:"group_id"`
-	Name         string   `json:"name"`
-	Description  string   `json:"description"`
-	Enabled      bool     `json:"enabled"`
-	Revision     int64    `json:"revision"`
-	PathIDs      []string `json:"path_ids"`
-	PreviewToken string   `json:"preview_token"`
+	Operation    string    `json:"operation"` // save, delete
+	GroupID      string    `json:"group_id"`
+	Name         string    `json:"name"`
+	Description  string    `json:"description"`
+	Enabled      bool      `json:"enabled"`
+	Revision     int64     `json:"revision"`
+	PathIDs      []string  `json:"path_ids"`
+	UserIDs      *[]string `json:"user_ids,omitempty"`
+	PreviewToken string    `json:"preview_token"`
 }
 
 type PathGroupUserImpact struct {
@@ -92,32 +93,38 @@ func (db *DB) ListPathGroups(ctx context.Context) ([]PathGroup, error) {
 	if err != nil {
 		return nil, err
 	}
-	counts, err := db.q.ListPathGroupSelectionCounts(ctx)
+	grants, err := db.q.ListPathGroupUserGrants(ctx)
 	if err != nil {
 		return nil, err
-	}
-	selectedCounts := map[string]int64{}
-	for _, c := range counts {
-		selectedCounts[c.GroupID] = c.SelectedUserCount
 	}
 	membersByGroup := map[string][]string{}
 	for _, m := range members {
 		membersByGroup[m.GroupID] = append(membersByGroup[m.GroupID], m.PathID)
 	}
+	usersByGroup := map[string][]string{}
+	for _, grant := range grants {
+		usersByGroup[grant.GroupID] = append(usersByGroup[grant.GroupID], grant.ProxyUserID)
+	}
 	out := make([]PathGroup, 0, len(rows))
 	for _, r := range rows {
-		g := PathGroup{
-			SelectedUserCount: selectedCounts[r.ID],
+		userIDs := usersByGroup[r.ID]
+		if userIDs == nil {
+			userIDs = []string{}
+		}
+		pathIDs := membersByGroup[r.ID]
+		if pathIDs == nil {
+			pathIDs = []string{}
+		}
+		out = append(out, PathGroup{
+			SelectedUserCount: int64(len(userIDs)),
 			ID:                r.ID,
 			Name:              r.Name,
 			Description:       r.Description,
 			Enabled:           r.Enabled == 1,
 			Revision:          r.Revision,
-			PathIDs:           []string{},
-			UserIDs:           []string{},
-		}
-		g.PathIDs = append(g.PathIDs, membersByGroup[g.ID]...)
-		out = append(out, g)
+			PathIDs:           pathIDs,
+			UserIDs:           userIDs,
+		})
 	}
 	return out, nil
 }
@@ -135,6 +142,31 @@ func (db *DB) UserPathSources(ctx context.Context, userID string) (map[string]Pa
 	for _, d := range direct {
 		if d.Enabled == 1 {
 			out[d.PathID] = PathAccessSources{Direct: true, Groups: []PathGroupRef{}}
+		}
+	}
+	userGroups, err := db.q.ListUserPathGroupGrants(ctx, user.ID)
+	if err != nil {
+		return nil, err
+	}
+	if len(userGroups) > 0 {
+		members, err := db.q.ListPathGroupMembers(ctx)
+		if err != nil {
+			return nil, err
+		}
+		groupByID := make(map[string]PathGroupRef, len(userGroups))
+		for _, g := range userGroups {
+			if g.Enabled == 1 {
+				groupByID[g.ID] = PathGroupRef{ID: g.ID, Name: g.Name}
+			}
+		}
+		for _, m := range members {
+			ref, ok := groupByID[m.GroupID]
+			if !ok {
+				continue
+			}
+			src := out[m.PathID]
+			src.Groups = append(src.Groups, ref)
+			out[m.PathID] = src
 		}
 	}
 	return out, nil
@@ -179,7 +211,7 @@ func (db *DB) ChangePathGroup(ctx context.Context, change PathGroupChange, previ
 				return e
 			}
 		case "delete":
-			if e := tx.applyDeletePathGroupTx(ctx, change); e != nil {
+			if e := tx.applyDeletePathGroupTx(ctx, change, &impact); e != nil {
 				return e
 			}
 		default:
@@ -225,6 +257,59 @@ func (tx *DB) applySavePathGroupTx(ctx context.Context, change *PathGroupChange,
 			return err
 		}
 	}
+	// Collect existing subscribers before mutating membership so every affected
+	// user is reconciled atomically in this transaction.
+	type affectedUser struct {
+		id     string
+		name   string
+		before []string
+	}
+	affectedOrder := []string{}
+	affectedMap := map[string]*affectedUser{}
+	trackUser := func(uid, uname string) error {
+		if _, exists := affectedMap[uid]; exists {
+			return nil
+		}
+		before, err := tx.q.ListUserDesiredPathIDs(ctx, uid)
+		if err != nil {
+			return err
+		}
+		affectedMap[uid] = &affectedUser{id: uid, name: uname, before: before}
+		affectedOrder = append(affectedOrder, uid)
+		return nil
+	}
+
+	if change.GroupID != "" {
+		existingUsers, err := tx.q.ListUsersByPathGroup(ctx, change.GroupID)
+		if err != nil {
+			return err
+		}
+		for _, u := range existingUsers {
+			if err := trackUser(u.ID, u.Name); err != nil {
+				return err
+			}
+		}
+	}
+
+	var resolvedUserIDs []string
+	if change.UserIDs != nil {
+		seenUsers := make(map[string]bool, len(*change.UserIDs))
+		for _, ref := range *change.UserIDs {
+			user, err := tx.GetProxyUser(ctx, ref)
+			if err != nil {
+				return err
+			}
+			if seenUsers[user.ID] {
+				continue
+			}
+			seenUsers[user.ID] = true
+			resolvedUserIDs = append(resolvedUserIDs, user.ID)
+			if err := trackUser(user.ID, user.Name); err != nil {
+				return err
+			}
+		}
+	}
+
 	if change.GroupID == "" {
 		gid, err := id.New("pgrp")
 		if err != nil {
@@ -256,10 +341,60 @@ func (tx *DB) applySavePathGroupTx(ctx context.Context, change *PathGroupChange,
 			return err
 		}
 	}
+	if change.UserIDs != nil {
+		if err := tx.q.DeletePathGroupUserGrants(ctx, change.GroupID); err != nil {
+			return err
+		}
+		for _, uid := range resolvedUserIDs {
+			if err := tx.q.AddUserPathGroupGrant(ctx, store.AddUserPathGroupGrantParams{
+				ProxyUserID: uid,
+				GroupID:     change.GroupID,
+			}); err != nil {
+				return err
+			}
+		}
+	}
+	for _, uid := range affectedOrder {
+		u := affectedMap[uid]
+		if err := tx.reconcilePathGrants(ctx, u.id); err != nil {
+			return err
+		}
+		after, err := tx.q.ListUserDesiredPathIDs(ctx, u.id)
+		if err != nil {
+			return err
+		}
+		userImpact := diffUserPathImpact(u.id, u.name, u.before, after)
+		if len(userImpact.Added) > 0 || len(userImpact.Removed) > 0 {
+			impact.Users = append(impact.Users, userImpact)
+		}
+	}
 	return nil
 }
 
-func (tx *DB) applyDeletePathGroupTx(ctx context.Context, change PathGroupChange) error {
+func diffUserPathImpact(userID, userName string, before, after []string) PathGroupUserImpact {
+	out := PathGroupUserImpact{
+		UserID:   userID,
+		UserName: userName,
+		Added:    []string{},
+		Removed:  []string{},
+		Retained: []string{},
+	}
+	for _, pid := range after {
+		if containsID(before, pid) {
+			out.Retained = append(out.Retained, pid)
+		} else {
+			out.Added = append(out.Added, pid)
+		}
+	}
+	for _, pid := range before {
+		if !containsID(after, pid) {
+			out.Removed = append(out.Removed, pid)
+		}
+	}
+	return out
+}
+
+func (tx *DB) applyDeletePathGroupTx(ctx context.Context, change PathGroupChange, impact *PathGroupImpact) error {
 	g, err := tx.q.GetPathGroup(ctx, change.GroupID)
 	if err != nil {
 		return err
@@ -267,8 +402,38 @@ func (tx *DB) applyDeletePathGroupTx(ctx context.Context, change PathGroupChange
 	if g.Revision != change.Revision {
 		return ErrPathGroupConflict
 	}
-	_, err = tx.q.ArchivePathGroup(ctx, change.GroupID)
-	return err
+	users, err := tx.q.ListUsersByPathGroup(ctx, change.GroupID)
+	if err != nil {
+		return err
+	}
+	beforeByUser := make(map[string][]string, len(users))
+	for _, u := range users {
+		before, err := tx.q.ListUserDesiredPathIDs(ctx, u.ID)
+		if err != nil {
+			return err
+		}
+		beforeByUser[u.ID] = before
+	}
+	if err := tx.q.DeletePathGroupUserGrants(ctx, change.GroupID); err != nil {
+		return err
+	}
+	if _, err := tx.q.ArchivePathGroup(ctx, change.GroupID); err != nil {
+		return err
+	}
+	for _, u := range users {
+		if err := tx.reconcilePathGrants(ctx, u.ID); err != nil {
+			return err
+		}
+		after, err := tx.q.ListUserDesiredPathIDs(ctx, u.ID)
+		if err != nil {
+			return err
+		}
+		userImpact := diffUserPathImpact(u.ID, u.Name, beforeByUser[u.ID], after)
+		if len(userImpact.Added) > 0 || len(userImpact.Removed) > 0 {
+			impact.Users = append(impact.Users, userImpact)
+		}
+	}
+	return nil
 }
 
 func (tx *DB) recordPathGroupChangeTx(ctx context.Context, change PathGroupChange, impact PathGroupImpact) error {

@@ -202,3 +202,73 @@ func TestPathGroupsMigrationPreservesDirectGrants(t *testing.T) {
 	}
 	assertGroupPaths(t, d, u.ID, p[0])
 }
+
+func TestDynamicPathGroupAutoSyncsSubscribersAndDetach(t *testing.T) {
+	ctx := context.Background()
+	d := openTestDB(t)
+	u, p, _ := groupFixture(t, d)
+
+	// 1. Create group with p[0] and subscribe user u.
+	g := saveGroup(t, d, "private-jet", p[0])
+	if err := d.ChangeUserAccessSelection(ctx, u.ID, nil, []PathGroupSelectionChange{{GroupID: g.ID, Enabled: true}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	assertGroupPaths(t, d, u.ID, p[0])
+	sources, err := d.UserPathSources(ctx, u.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sources[p[0].ID].Direct || len(sources[p[0].ID].Groups) != 1 || sources[p[0].ID].Groups[0].ID != g.ID {
+		t.Fatalf("expected group-only source for p[0], got %+v", sources[p[0].ID])
+	}
+
+	// 2. Add an extra direct grant p[1]; dynamic group subscription stays intact.
+	if err := d.ChangeUserPathSelection(ctx, u.ID, []PathSelectionChange{{PathID: p[1].ID, Enabled: true}}); err != nil {
+		t.Fatal(err)
+	}
+	assertGroupPaths(t, d, u.ID, p[0], p[1])
+
+	// 3. Add p[2] to the group -> user u automatically receives p[2] + credentials!
+	impact := applyGroup(t, d, PathGroupChange{
+		Operation: "save",
+		GroupID:   g.ID,
+		Revision:  g.Revision,
+		Name:      g.Name,
+		Enabled:   true,
+		PathIDs:   []string{p[0].ID, p[2].ID},
+	})
+	if len(impact.Users) != 1 || impact.Users[0].UserID != u.ID || !containsID(impact.Users[0].Added, p[2].ID) {
+		t.Fatalf("unexpected group save impact: %+v", impact.Users)
+	}
+	assertGroupPaths(t, d, u.ID, p[0], p[1], p[2])
+
+	// 4. Remove p[0] from the group -> revoked from user u; direct p[1] and group p[2] remain.
+	groups, err := d.ListPathGroups(ctx)
+	if err != nil || len(groups) != 1 || len(groups[0].UserIDs) != 1 || groups[0].SelectedUserCount != 1 {
+		t.Fatalf("unexpected groups listing: %+v %v", groups, err)
+	}
+	applyGroup(t, d, PathGroupChange{
+		Operation: "save",
+		GroupID:   g.ID,
+		Revision:  groups[0].Revision,
+		Name:      g.Name,
+		Enabled:   true,
+		PathIDs:   []string{p[2].ID},
+	})
+	assertGroupPaths(t, d, u.ID, p[1], p[2])
+
+	// 5. Detach group -> p[2] becomes a direct grant; archiving the group keeps p[1], p[2].
+	if err := d.ChangeUserAccessSelection(ctx, u.ID, nil, nil, []string{g.ID}); err != nil {
+		t.Fatal(err)
+	}
+	sources, err = d.UserPathSources(ctx, u.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !sources[p[2].ID].Direct || len(sources[p[2].ID].Groups) != 0 {
+		t.Fatalf("expected detached direct source for p[2], got %+v", sources[p[2].ID])
+	}
+	groups, _ = d.ListPathGroups(ctx)
+	applyGroup(t, d, PathGroupChange{Operation: "delete", GroupID: g.ID, Revision: groups[0].Revision})
+	assertGroupPaths(t, d, u.ID, p[1], p[2])
+}

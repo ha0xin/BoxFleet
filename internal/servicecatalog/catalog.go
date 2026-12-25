@@ -39,8 +39,12 @@ const (
 	CategoryCustom       = "custom"
 )
 
-// ServiceUnknown is the service key used when there is no host to classify.
-const ServiceUnknown = "unknown"
+// ServiceUnknown and ServiceDirectIP are synthetic service keys used when a
+// host is missing or is an unclassified IP literal.
+const (
+	ServiceUnknown  = "unknown"
+	ServiceDirectIP = "direct-ip"
+)
 
 // Classification is the result of resolving one host.
 type Classification struct {
@@ -137,9 +141,34 @@ func (c *Catalog) WithOverrides(overrides []Override) *Catalog {
 	return &derived
 }
 
+var wellKnownPublicDNS = map[string]entry{
+	"8.8.8.8":               {service: "google-dns", label: "Google DNS", category: "dns"},
+	"8.8.4.4":               {service: "google-dns", label: "Google DNS", category: "dns"},
+	"2001:4860:4860::8888":  {service: "google-dns", label: "Google DNS", category: "dns"},
+	"2001:4860:4860::8844":  {service: "google-dns", label: "Google DNS", category: "dns"},
+	"1.1.1.1":               {service: "cloudflare-dns", label: "Cloudflare DNS", category: "dns"},
+	"1.0.0.1":               {service: "cloudflare-dns", label: "Cloudflare DNS", category: "dns"},
+	"2606:4700:4700::1111":  {service: "cloudflare-dns", label: "Cloudflare DNS", category: "dns"},
+	"2606:4700:4700::1001":  {service: "cloudflare-dns", label: "Cloudflare DNS", category: "dns"},
+	"9.9.9.9":               {service: "quad9-dns", label: "Quad9 DNS", category: "dns"},
+	"149.112.112.112":       {service: "quad9-dns", label: "Quad9 DNS", category: "dns"},
+	"2620:fe::fe":           {service: "quad9-dns", label: "Quad9 DNS", category: "dns"},
+	"2620:fe::9":            {service: "quad9-dns", label: "Quad9 DNS", category: "dns"},
+	"223.5.5.5":             {service: "alidns", label: "AliDNS", category: "dns"},
+	"223.6.6.6":             {service: "alidns", label: "AliDNS", category: "dns"},
+	"2400:3200::1":          {service: "alidns", label: "AliDNS", category: "dns"},
+	"2400:3200:baba::1":     {service: "alidns", label: "AliDNS", category: "dns"},
+	"119.29.29.29":          {service: "dnspod", label: "DNSPod", category: "dns"},
+	"119.28.28.28":          {service: "dnspod", label: "DNSPod", category: "dns"},
+	"94.140.14.14":          {service: "adguard-dns", label: "AdGuard DNS", category: "dns"},
+	"94.140.15.15":          {service: "adguard-dns", label: "AdGuard DNS", category: "dns"},
+	"2a10:50c0::ad1:ff":     {service: "adguard-dns", label: "AdGuard DNS", category: "dns"},
+	"2a10:50c0::ad2:ff":     {service: "adguard-dns", label: "AdGuard DNS", category: "dns"},
+}
+
 // Classify resolves host, which may carry any casing and an optional trailing
-// dot or IPv6 brackets. The fallback chain is: empty, IP literal, override,
-// embedded catalog, eTLD+1, raw host.
+// dot or IPv6 brackets. The fallback chain is: empty, IP literal (with known
+// public DNS resolvers), override, embedded catalog, eTLD+1, raw host.
 func (c *Catalog) Classify(host string) Classification {
 	name := normalizeHost(host)
 	if name == "" {
@@ -152,9 +181,12 @@ func (c *Catalog) Classify(host string) Classification {
 	}
 	if ip := net.ParseIP(name); ip != nil {
 		canonical := ip.String()
+		if found, ok := wellKnownPublicDNS[canonical]; ok {
+			return classification(found, SourceCatalog)
+		}
 		return Classification{
-			Service:  canonical,
-			Label:    canonical,
+			Service:  ServiceDirectIP,
+			Label:    "Direct IP",
 			Category: CategoryDirectIP,
 			Source:   SourceIP,
 		}

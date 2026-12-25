@@ -24,6 +24,21 @@ func (q *Queries) AddPathGroupMember(ctx context.Context, arg AddPathGroupMember
 	return err
 }
 
+const addUserPathGroupGrant = `-- name: AddUserPathGroupGrant :exec
+INSERT OR IGNORE INTO user_path_group_grants (proxy_user_id, group_id)
+VALUES (?1, ?2)
+`
+
+type AddUserPathGroupGrantParams struct {
+	ProxyUserID string `db:"proxy_user_id" json:"proxy_user_id"`
+	GroupID     string `db:"group_id" json:"group_id"`
+}
+
+func (q *Queries) AddUserPathGroupGrant(ctx context.Context, arg AddUserPathGroupGrantParams) error {
+	_, err := q.db.ExecContext(ctx, addUserPathGroupGrant, arg.ProxyUserID, arg.GroupID)
+	return err
+}
+
 const archiveGroupUserCredentials = `-- name: ArchiveGroupUserCredentials :exec
 UPDATE proxy_accesses SET enabled=0,deleted_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'),updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
 WHERE proxy_user_id=?1 AND deleted_at IS NULL
@@ -97,6 +112,15 @@ DELETE FROM path_group_members WHERE group_id=?1
 
 func (q *Queries) DeletePathGroupMembers(ctx context.Context, groupID string) error {
 	_, err := q.db.ExecContext(ctx, deletePathGroupMembers, groupID)
+	return err
+}
+
+const deletePathGroupUserGrants = `-- name: DeletePathGroupUserGrants :exec
+DELETE FROM user_path_group_grants WHERE group_id = ?1
+`
+
+func (q *Queries) DeletePathGroupUserGrants(ctx context.Context, groupID string) error {
+	_, err := q.db.ExecContext(ctx, deletePathGroupUserGrants, groupID)
 	return err
 }
 
@@ -325,6 +349,33 @@ func (q *Queries) ListPathGroupSelectionCounts(ctx context.Context) ([]ListPathG
 	return items, nil
 }
 
+const listPathGroupUserGrants = `-- name: ListPathGroupUserGrants :many
+SELECT proxy_user_id, group_id FROM user_path_group_grants ORDER BY group_id, proxy_user_id
+`
+
+func (q *Queries) ListPathGroupUserGrants(ctx context.Context) ([]UserPathGroupGrant, error) {
+	rows, err := q.db.QueryContext(ctx, listPathGroupUserGrants)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []UserPathGroupGrant
+	for rows.Next() {
+		var i UserPathGroupGrant
+		if err := rows.Scan(&i.ProxyUserID, &i.GroupID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPathGroups = `-- name: ListPathGroups :many
 SELECT id, name, description, enabled, revision, deleted_at, created_at, updated_at FROM path_groups WHERE deleted_at IS NULL ORDER BY name, id
 `
@@ -456,6 +507,81 @@ func (q *Queries) ListUserPathAccessesIncludingInactive(ctx context.Context, pro
 	return items, nil
 }
 
+const listUserPathGroupGrants = `-- name: ListUserPathGroupGrants :many
+SELECT g.id, g.name, g.enabled
+FROM user_path_group_grants ug
+JOIN path_groups g ON g.id = ug.group_id
+WHERE ug.proxy_user_id = ?1
+  AND g.deleted_at IS NULL
+ORDER BY g.name, g.id
+`
+
+type ListUserPathGroupGrantsRow struct {
+	ID      string `db:"id" json:"id"`
+	Name    string `db:"name" json:"name"`
+	Enabled int64  `db:"enabled" json:"enabled"`
+}
+
+func (q *Queries) ListUserPathGroupGrants(ctx context.Context, proxyUserID string) ([]ListUserPathGroupGrantsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listUserPathGroupGrants, proxyUserID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListUserPathGroupGrantsRow
+	for rows.Next() {
+		var i ListUserPathGroupGrantsRow
+		if err := rows.Scan(&i.ID, &i.Name, &i.Enabled); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listUsersByPathGroup = `-- name: ListUsersByPathGroup :many
+SELECT u.id, u.name
+FROM user_path_group_grants ug
+JOIN proxy_users u ON u.id = ug.proxy_user_id
+WHERE ug.group_id = ?1
+  AND u.deleted_at IS NULL
+ORDER BY u.name, u.id
+`
+
+type ListUsersByPathGroupRow struct {
+	ID   string `db:"id" json:"id"`
+	Name string `db:"name" json:"name"`
+}
+
+func (q *Queries) ListUsersByPathGroup(ctx context.Context, groupID string) ([]ListUsersByPathGroupRow, error) {
+	rows, err := q.db.QueryContext(ctx, listUsersByPathGroup, groupID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListUsersByPathGroupRow
+	for rows.Next() {
+		var i ListUsersByPathGroupRow
+		if err := rows.Scan(&i.ID, &i.Name); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const pathGroupPreviewState = `-- name: PathGroupPreviewState :one
 SELECT CAST(json_array(
  (SELECT json_group_array(json_array(id,name,description,enabled,revision,deleted_at)) FROM (SELECT id, name, description, enabled, revision, deleted_at, created_at, updated_at FROM path_groups ORDER BY id,name)),
@@ -516,6 +642,22 @@ DELETE FROM path_group_members WHERE path_id=?1
 
 func (q *Queries) RemoveRetiredPathGroupSources(ctx context.Context, pathID string) error {
 	_, err := q.db.ExecContext(ctx, removeRetiredPathGroupSources, pathID)
+	return err
+}
+
+const removeUserPathGroupGrant = `-- name: RemoveUserPathGroupGrant :exec
+DELETE FROM user_path_group_grants
+WHERE proxy_user_id = ?1
+  AND group_id = ?2
+`
+
+type RemoveUserPathGroupGrantParams struct {
+	ProxyUserID string `db:"proxy_user_id" json:"proxy_user_id"`
+	GroupID     string `db:"group_id" json:"group_id"`
+}
+
+func (q *Queries) RemoveUserPathGroupGrant(ctx context.Context, arg RemoveUserPathGroupGrantParams) error {
+	_, err := q.db.ExecContext(ctx, removeUserPathGroupGrant, arg.ProxyUserID, arg.GroupID)
 	return err
 }
 

@@ -8,6 +8,7 @@ import { Banner, Button, ClipboardText, Dialog, Input, Switch } from "@cloudflar
 import type { AdminNode, AdminNodeBootstrap } from "../types";
 import type { AdminRequest } from "@/admin/api";
 import { useAdminMutation } from "@/admin/use-admin-mutation";
+import { CountrySelect } from "@/components/country-flag";
 import { SoftDeleteDialog } from "./soft-delete-dialog";
 
 export type NodeDialogState =
@@ -51,7 +52,8 @@ function BootstrapResult({ result, onClose }: { result: AdminNodeBootstrap; onCl
 
 const enrollSchema = z.object({
   name: z.string().min(1, "Name is required").max(64),
-  public_host: z.string()
+  public_host: z.string(),
+  country_code: z.string()
 });
 
 type EnrollValues = z.infer<typeof enrollSchema>;
@@ -59,7 +61,7 @@ type EnrollValues = z.infer<typeof enrollSchema>;
 export function EnrollNodeDialog({ request, onClose }: { request: AdminRequest; onClose: () => void }) {
   const form = useForm<EnrollValues>({
     resolver: zodResolver(enrollSchema),
-    defaultValues: { name: "", public_host: "" }
+    defaultValues: { name: "", public_host: "", country_code: "" }
   });
   const [result, setResult] = useState<AdminNodeBootstrap | null>(null);
 
@@ -68,7 +70,11 @@ export function EnrollNodeDialog({ request, onClose }: { request: AdminRequest; 
     (req, values) =>
       req("/api/admin/nodes/bootstrap", {
         method: "POST",
-        body: JSON.stringify({ name: values.name.trim(), public_host: values.public_host.trim() || undefined })
+        body: JSON.stringify({
+          name: values.name.trim(),
+          public_host: values.public_host.trim() || undefined,
+          country_code: values.country_code.trim() || undefined
+        })
       }),
     { onSuccess: (data) => setResult(data), toastError: false }
   );
@@ -110,6 +116,11 @@ export function EnrollNodeDialog({ request, onClose }: { request: AdminRequest; 
               autoCapitalize="none"
               spellCheck={false}
               {...form.register("public_host")}
+            />
+            <CountrySelect
+              label="Region"
+              value={form.watch("country_code")}
+              onChange={(code) => form.setValue("country_code", code)}
             />
             <div className="mt-2 flex justify-end gap-2">
               <Button type="button" variant="ghost" disabled={mutation.isPending} onClick={onClose}>
@@ -187,6 +198,7 @@ export function ReenrollNodeDialog({
 // preserves it.
 const editSchema = z.object({
   name: z.string().trim().min(1, "Name is required").max(64, "Use at most 64 characters"),
+  country_code: z.string(),
   // A node may publish several addresses (domain, IPv4, IPv6). The first is the
   // primary (mirrored to public_host server-side); each "selected" host yields a
   // client profile. Require at least one non-empty host and one selected.
@@ -248,7 +260,7 @@ function editDefaults(node: AdminNode): EditValues {
     node.hosts && node.hosts.length > 0
       ? node.hosts.map((h) => ({ id: h.id, host: h.host, tag: h.tag ?? "", selected: h.selected }))
       : [{ id: undefined, host: node.public_host, tag: "", selected: true }];
-  return { name: node.name, hosts };
+  return { name: node.name, country_code: node.country_code ?? "", hosts };
 }
 
 export function EditNodeDialog({
@@ -277,7 +289,11 @@ export function EditNodeDialog({
         .filter((h) => h.host !== "");
       return req(`/api/admin/nodes/${encodeURIComponent(node.id)}`, {
         method: "PATCH",
-        body: JSON.stringify({ name: values.name.trim(), hosts })
+        body: JSON.stringify({
+          name: values.name.trim(),
+          country_code: values.country_code.trim(),
+          hosts
+        })
       });
     },
     { onSuccess: onClose, toastError: false }
@@ -301,6 +317,11 @@ export function EditNodeDialog({
             spellCheck={false}
             error={form.formState.errors.name?.message}
             {...form.register("name")}
+          />
+          <CountrySelect
+            label="Region"
+            value={form.watch("country_code")}
+            onChange={(code) => form.setValue("country_code", code)}
           />
           <div className="flex flex-col gap-2">
             <span className="text-sm font-medium text-kumo-default">Hosts</span>

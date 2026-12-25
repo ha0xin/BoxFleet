@@ -53,7 +53,7 @@ type adminNodeOperationDetail struct {
 	Events    []db.NodeOperationEvent `json:"events"`
 }
 
-func nodeOperationClaimHandler(store *db.DB, notifier *nodeOperationNotifier) http.HandlerFunc {
+func nodeOperationClaimHandler(store *db.DB, notifier *nodeOperationNotifier, shutdownDone <-chan struct{}) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		nodeName, ok := authenticateNode(w, r, store)
 		if !ok {
@@ -100,6 +100,12 @@ func nodeOperationClaimHandler(store *db.DB, notifier *nodeOperationNotifier) ht
 			w.WriteHeader(http.StatusNoContent)
 			return
 		}
+		select {
+		case <-shutdownDone:
+			w.WriteHeader(http.StatusNoContent)
+			return
+		default:
+		}
 
 		// Subscribe between two DB reads to close the classic missed-wakeup
 		// window: a concurrent create either appears in the second read or closes
@@ -116,6 +122,9 @@ func nodeOperationClaimHandler(store *db.DB, notifier *nodeOperationNotifier) ht
 		defer timer.Stop()
 		select {
 		case <-r.Context().Done():
+			return
+		case <-shutdownDone:
+			w.WriteHeader(http.StatusNoContent)
 			return
 		case <-wake:
 		case <-timer.C:
