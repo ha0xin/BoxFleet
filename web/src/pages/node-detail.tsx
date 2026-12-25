@@ -44,6 +44,7 @@ import { useAdminMutation } from "@/admin/use-admin-mutation";
 import { useCopyFeedback } from "@/admin/use-copy-feedback";
 import { TrafficActivityPanel, summarizeTrafficActivity } from "@/components/activity-heatmap";
 import { CountryFlag, countryName } from "@/components/country-flag";
+import { NodeIPStrip, collectNodeAddresses, formatCompactAddress } from "@/components/node-ip-strip";
 import { NodeSelect } from "@/components/node-select";
 import { InsightList, ServiceIconStrip, StatStrip } from "@/components/profile-primitives";
 import { StatusBadge } from "@/components/status-badge";
@@ -64,7 +65,6 @@ const NODE_STATUS_LABEL: Record<AdminNode["status"], string> = {
   disabled: "Disabled"
 };
 import { errorMessage, formatBytes, formatDateTime, formatRelativeDistance, formatShare } from "@/utils";
-import { addressState } from "./node-addresses";
 import { DeleteNodeDialog, EditNodeDialog, ReenrollNodeDialog } from "./node-dialogs";
 import { NodeUpdateDialog, phaseLabel, versionsEqual } from "./node-update-dialogs";
 import { formatRelativeTime } from "./operations-common";
@@ -206,7 +206,7 @@ export function NodeDetailPage() {
   const networkQuery = useQuery({
     queryKey: adminKeys.nodeAddresses(node?.id ?? nodeId),
     queryFn: () => getNodeNetwork(request, node!.id),
-    enabled: Boolean(node?.id) && tab === "network"
+    enabled: Boolean(node?.id)
   });
 
   const configRenderQuery = useQuery({
@@ -416,8 +416,24 @@ export function NodeDetailPage() {
       value: `${node.agent_goos && node.agent_goarch ? `${node.agent_goos}/${node.agent_goarch}` : "unknown"} · sing-box ${node.sing_box_version || "n/a"} · agent ${node.agent_version || "n/a"}`
     },
     {
-      label: "Hosts & observed IPs",
-      value: `${node.hosts?.length || 1} host${(node.hosts?.length || 1) > 1 ? "s" : ""} · ${node.network?.observed_ips.length ?? 0} observed IP${(node.network?.observed_ips.length ?? 0) === 1 ? "" : "s"}`
+      label: "IP addresses",
+      value: (() => {
+        const entries = collectNodeAddresses(node, networkQuery.data);
+        if (entries.length === 0) return "None";
+        const first = formatCompactAddress(entries[0].address);
+        return (
+          <button
+            type="button"
+            onClick={() => setTab("network")}
+            className="inline-flex items-center gap-1.5 font-mono text-xs text-kumo-default hover:underline"
+          >
+            <span>{first}</span>
+            {entries.length > 1 ? (
+              <span className="text-kumo-subtle">+{entries.length - 1}</span>
+            ) : null}
+          </button>
+        );
+      })()
     }
   ];
 
@@ -779,83 +795,30 @@ export function NodeDetailPage() {
         {tab === "network" ? (
           <div className="flex flex-col gap-5">
             <LayerCard>
-              <LayerCard.Secondary>
-                <h2 className="text-sm font-semibold text-kumo-default">Hosts & observed IPs</h2>
+              <LayerCard.Secondary className="flex items-center justify-between gap-2">
+                <h2 className="text-sm font-semibold text-kumo-default">IP addresses</h2>
+                {networkQuery.data?.received_at ? (
+                  <span className="text-xs text-kumo-subtle">
+                    Updated {formatRelativeTime(networkQuery.data.received_at)}
+                  </span>
+                ) : null}
               </LayerCard.Secondary>
-              <LayerCard.Primary className="flex flex-col gap-4 p-4">
-                <div>
-                  <h3 className="mb-1.5 text-xs font-medium uppercase tracking-wide text-kumo-subtle">
-                    Configured hosts
-                  </h3>
-                  <div className="flex flex-wrap gap-2">
-                    {(node.hosts && node.hosts.length > 0
-                      ? node.hosts
-                      : [{ id: "primary", host: node.public_host, tag: "", selected: true }]
-                    ).map((h, idx) => (
-                      <Badge key={h.id || idx} variant={h.selected ? "secondary" : "outline"}>
-                        <span className="font-mono">{h.host}</span>
-                        {h.tag ? <span className="ml-1 text-kumo-subtle">({h.tag})</span> : null}
-                      </Badge>
-                    ))}
-                  </div>
-                </div>
-
-                {networkQuery.isLoading ? (
-                  <Loader size="sm" />
-                ) : networkQuery.isError ? (
+              <LayerCard.Primary className="flex flex-col gap-3 p-4">
+                {networkQuery.isError ? (
                   <Banner variant="error" title={errorMessage(networkQuery.error)} />
-                ) : networkQuery.data ? (
-                  <>
-                    <div>
-                      <h3 className="mb-1.5 text-xs font-medium uppercase tracking-wide text-kumo-subtle">
-                        Observed public source
-                      </h3>
-                      {networkQuery.data.observed_ips.length === 0 ? (
-                        <p className="text-sm text-kumo-subtle">No public source observed yet.</p>
-                      ) : (
-                        <ul className="flex flex-col gap-1.5 text-sm">
-                          {networkQuery.data.observed_ips.map((ip) => (
-                            <li key={`${ip.source}/${ip.address}`}>
-                              <span className="font-medium">IPv{ip.family} · </span>
-                              <span className="font-mono">{ip.address}</span>
-                              <span className="text-kumo-subtle">
-                                {" "}· {formatRelativeTime(ip.observed_at)}
-                                {ip.stale ? " · Stale" : ""} ·{" "}
-                                {ip.source === "cloudflare" ? "via Cloudflare" : "direct"}
-                              </span>
-                            </li>
-                          ))}
-                        </ul>
-                      )}
-                    </div>
-
-                    {networkQuery.data.addresses.length > 0 ? (
-                      <div className="overflow-x-auto">
-                        <Table>
-                          <Table.Header variant="compact">
-                            <Table.Row>
-                              <Table.Head>Address</Table.Head>
-                              <Table.Head>Interface</Table.Head>
-                              <Table.Head>State</Table.Head>
-                              <Table.Head>Scope</Table.Head>
-                            </Table.Row>
-                          </Table.Header>
-                          <Table.Body>
-                            {networkQuery.data.addresses.map((addr) => (
-                              <Table.Row key={`${addr.interface_index}/${addr.address}/${addr.prefix_length}`}>
-                                <Table.Cell className="font-mono text-xs">
-                                  {addr.address}/{addr.prefix_length}
-                                </Table.Cell>
-                                <Table.Cell>{addr.interface}</Table.Cell>
-                                <Table.Cell>{addressState(addr)}</Table.Cell>
-                                <Table.Cell>{addr.scope}</Table.Cell>
-                              </Table.Row>
-                            ))}
-                          </Table.Body>
-                        </Table>
-                      </div>
-                    ) : null}
-                  </>
+                ) : null}
+                {networkQuery.data?.error ? (
+                  <Banner
+                    variant="error"
+                    title={`Collection failed: ${networkQuery.data.error}. Showing the last successful inventory.`}
+                  />
+                ) : null}
+                <NodeIPStrip node={node} network={networkQuery.data} />
+                {networkQuery.isLoading ? (
+                  <div className="flex items-center gap-2 text-xs text-kumo-subtle">
+                    <Loader size="sm" />
+                    <span>Loading interface addresses…</span>
+                  </div>
                 ) : null}
               </LayerCard.Primary>
             </LayerCard>

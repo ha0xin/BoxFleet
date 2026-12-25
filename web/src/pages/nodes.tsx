@@ -25,6 +25,7 @@ import { adminKeys, queryString, refreshIntervals } from "@/admin/query";
 import { useUrlFilters } from "@/admin/use-url-filters";
 import { AppPageHeader } from "@/components/app-page-header";
 import { CountryFlag } from "@/components/country-flag";
+import { NodeHostCell } from "@/components/node-ip-strip";
 import { RowActionsMenu } from "@/components/row-actions-menu";
 import { StatusBadge } from "@/components/status-badge";
 import {
@@ -115,14 +116,6 @@ function nodeTimestamp(node: AdminNode): string {
 
 function hasCapability(node: AdminNode, capability: string) {
   return node.capabilities?.includes(capability) ?? false;
-}
-
-// The public-host cell truncates, so the tooltip has to carry the same text the
-// cell renders — including the "+N more hosts" suffix.
-function publicHostLabel(node: AdminNode): string {
-  const host = node.public_host || "n/a";
-  const extra = node.hosts && node.hosts.length > 1 ? ` +${node.hosts.length - 1}` : "";
-  return `${host}${extra}`;
 }
 
 function nodeIsOffline(node: AdminNode) {
@@ -413,18 +406,7 @@ export function NodesPage() {
                             <StatusBadge tone={health.badgeTone}>{health.label}</StatusBadge>
                           </Table.Cell>
                           <Table.Cell>
-                            <span
-                              className="block truncate text-kumo-subtle"
-                              title={publicHostLabel(node)}
-                            >
-                              {node.public_host || "n/a"}
-                              {node.hosts && node.hosts.length > 1 ? (
-                                <span className="text-kumo-inactive"> +{node.hosts.length - 1}</span>
-                              ) : null}
-                            </span>
-                            {!node.deleted_at ? <Button variant="ghost" size="sm" className="mt-1 max-w-full" onClick={() => setAddressesNode(node)} aria-label={`View addresses for ${node.name}`}>
-                              <span className="truncate">{node.network?.observed_ips.length ? node.network.observed_ips.map((ip) => `${ip.address}${ip.stale ? " (stale)" : ""}`).join(" · ") : "View addresses"}</span>
-                            </Button> : null}
+                            <NodeHostCell node={node} onOpenAddresses={setAddressesNode} />
                           </Table.Cell>
                           <Table.Cell>
                             <VersionTarget current={node.agent_version} target={release?.agent_version ?? node.agent_version ?? "n/a"} />
