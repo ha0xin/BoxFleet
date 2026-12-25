@@ -802,6 +802,8 @@ func (a *Agent) stopConnectionCollector() *ConnectionCollector {
 // stuck the collector keeps aggregating in memory, bounded, and reports what it
 // had to drop.
 func (a *Agent) ReportConnections(ctx context.Context) error {
+	a.stateMu.Lock()
+	defer a.stateMu.Unlock()
 	state, err := a.LoadState()
 	if err != nil {
 		return err

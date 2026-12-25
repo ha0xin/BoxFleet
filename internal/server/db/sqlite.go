@@ -32,8 +32,19 @@ type DB struct {
 	// lastTrafficDeltaPruneUnix throttles traffic_usage_deltas retention sweeps
 	// across concurrent node reports so pruning never contends on the write lock.
 	lastTrafficDeltaPruneUnix *atomic.Int64
+	// activeConns tracks live unclosed proxy sessions in memory.
+	activeConns *ActiveConnectionTracker
+	// eventStore is an optional columnar backend (ClickHouse) for connection_events.
+	eventStore ConnectionEventStore
 	// transactional is only set on a private, transaction-scoped facade.
 	transactional bool
+}
+
+// SetConnectionEventStore attaches a columnar backend (such as ClickHouse) for
+// connection_events reads and writes. Must be called during server startup
+// before serving traffic.
+func (db *DB) SetConnectionEventStore(eventStore ConnectionEventStore) {
+	db.eventStore = eventStore
 }
 
 func (db *DB) withTx(ctx context.Context, fn func(*store.Queries) error) error {
@@ -56,7 +67,15 @@ func (db *DB) withTx(ctx context.Context, fn func(*store.Queries) error) error {
 // The scoped facade never escapes the callback; it does not mutate the shared DB.
 func (db *DB) atomic(ctx context.Context, fn func(*DB) error) error {
 	return db.withTx(ctx, func(q *store.Queries) error {
-		return fn(&DB{sql: db.sql, sqlx: db.sqlx, q: q, lastTrafficDeltaPruneUnix: db.lastTrafficDeltaPruneUnix, transactional: true})
+		return fn(&DB{
+			sql:                       db.sql,
+			sqlx:                      db.sqlx,
+			q:                         q,
+			lastTrafficDeltaPruneUnix: db.lastTrafficDeltaPruneUnix,
+			activeConns:               db.activeConns,
+			eventStore:                db.eventStore,
+			transactional:             true,
+		})
 	})
 }
 
@@ -85,7 +104,13 @@ func OpenSQLite(path string) (*DB, error) {
 	sqlDB.SetMaxIdleConns(sqliteMaxOpenConnections)
 	sqlDB.SetConnMaxLifetime(0)
 
-	db := &DB{sql: sqlDB, sqlx: sqlx.NewDb(sqlDB, sqliteDriver), q: store.New(sqlDB), lastTrafficDeltaPruneUnix: &atomic.Int64{}}
+	db := &DB{
+		sql:                       sqlDB,
+		sqlx:                      sqlx.NewDb(sqlDB, sqliteDriver),
+		q:                         store.New(sqlDB),
+		lastTrafficDeltaPruneUnix: &atomic.Int64{},
+		activeConns:               newActiveConnectionTracker(),
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	if err := db.configure(ctx); err != nil {
@@ -107,13 +132,24 @@ func sqliteDSN(path string) string {
 }
 
 func (db *DB) Close() error {
-	if db == nil || db.sql == nil {
+	if db == nil {
 		return nil
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-	_, _ = db.sql.ExecContext(ctx, "PRAGMA optimize")
-	cancel()
-	return db.sql.Close()
+	var errs []error
+	if db.eventStore != nil {
+		if err := db.eventStore.Close(); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	if db.sql != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		_, _ = db.sql.ExecContext(ctx, "PRAGMA optimize")
+		cancel()
+		if err := db.sql.Close(); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	return errors.Join(errs...)
 }
 
 func (db *DB) configure(ctx context.Context) error {

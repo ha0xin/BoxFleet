@@ -14,4 +14,5 @@ func registerTelemetryRoutes(r chi.Router, store *db.DB) {
 	r.Get("/network-events/series", adminNetworkEventSeriesHandler(store))
 	r.Get("/network-events/services", adminNetworkEventServicesHandler(store))
 	r.Get("/network-events/hosts", adminNetworkEventHostsHandler(store))
+	r.Get("/network-events/active", adminActiveConnectionsHandler(store))
 }

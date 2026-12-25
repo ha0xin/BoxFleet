@@ -108,6 +108,13 @@ func (db *DB) NetworkEventHostCounts(ctx context.Context, filter LogEventFilter,
 	if limit <= 0 || limit > networkEventHostScanCap {
 		limit = networkEventHostScanCap
 	}
+	if db.eventStore != nil {
+		nodeNames, userNames, err := db.loadIdentityMaps(ctx)
+		if err != nil {
+			return nil, false, err
+		}
+		return db.eventStore.NetworkEventHostCounts(ctx, scope, limit, nodeNames, userNames)
+	}
 	searchJoin, where, args := buildLogEventPredicates(scope)
 	query := `
 SELECT lower(e.target_host) AS host, SUM(e.count) AS connections, MAX(e.window_end) AS last_seen

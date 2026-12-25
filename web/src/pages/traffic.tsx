@@ -53,24 +53,29 @@ import { CountryFlag } from "@/components/country-flag";
 import { NodeSelect } from "@/components/node-select";
 import { Sparkline } from "@/components/sparkline";
 import { UserAvatar, UserSelect } from "@/components/user-select";
-import { formatBytes, formatShare } from "../utils";
+import { formatBytes, formatBytesPerSecond, formatShare } from "../utils";
 
 export { dayBucketOffsetMinutes };
 
-type RangePreset = "24h" | "7d" | "30d" | "90d" | "custom";
+type RangePreset = "1h" | "6h" | "24h" | "7d" | "30d" | "90d" | "custom";
 type Metric = "billable" | "raw";
+type ChartMode = "volume" | "speed";
 type UserSortColumn = "label" | "downlink" | "uplink" | "total";
 
 const DAY_MS = 24 * HOUR_MS;
 
-// The server rejects hour buckets past 8 days; stop a day earlier so the UI
-// never asks for a window it knows will 422, and because 169 bars is already
-// the practical ceiling for a full-width card.
+// Server span ceilings for each bucket granularity.
+const MINUTE_MAX_SPAN_MS = 6 * HOUR_MS;
+const FIVE_MIN_MAX_SPAN_MS = 48 * HOUR_MS;
 const HOURLY_MAX_SPAN_MS = 7 * DAY_MS;
+const AUTO_MINUTE_SPAN_MS = 2 * HOUR_MS;
+const AUTO_FIVE_MIN_SPAN_MS = 6 * HOUR_MS;
 const AUTO_HOUR_SPAN_MS = 48 * HOUR_MS;
 const BREAKDOWN_SERIES_LIMIT = 50;
 
 const rangePresets = [
+  ["1h", "Last hour", 1 / 24],
+  ["6h", "Last 6 hours", 6 / 24],
   ["24h", "Last 24 hours", 1],
   ["7d", "Last 7 days", 7],
   ["30d", "Last 30 days", 30],
@@ -78,9 +83,9 @@ const rangePresets = [
 ] as const;
 
 const filterSchema = z.object({
-  range: z.enum(["24h", "7d", "30d", "90d", "custom"]),
+  range: z.enum(["1h", "6h", "24h", "7d", "30d", "90d", "custom"]),
   // "" means the granularity is derived from the window span.
-  bucket: z.enum(["", "hour", "day"]),
+  bucket: z.enum(["", "1m", "5m", "hour", "day"]),
   metric: z.enum(["billable", "raw"]),
   node: z.string(),
   user: z.string()
@@ -108,13 +113,19 @@ type UserTrafficRow = {
 };
 
 function validRange(value: string | null): RangePreset {
-  return value === "24h" || value === "7d" || value === "30d" || value === "90d" || value === "custom"
+  return value === "1h" ||
+    value === "6h" ||
+    value === "24h" ||
+    value === "7d" ||
+    value === "30d" ||
+    value === "90d" ||
+    value === "custom"
     ? value
     : defaultFilters.range;
 }
 
 function validBucketParam(value: string | null): FilterValues["bucket"] {
-  return value === "hour" || value === "day" ? value : "";
+  return value === "1m" || value === "5m" || value === "hour" || value === "day" ? value : "";
 }
 
 function validMetric(value: string | null): Metric {
@@ -148,9 +159,9 @@ export function resolveTimeRange(filters: FilterValues, startParam: string | nul
       };
     }
   }
-  const preset = rangePresets.find(([value]) => value === filters.range) ?? rangePresets[1];
+  const preset = rangePresets.find(([value]) => value === filters.range) ?? rangePresets[3];
   const [, label, days] = preset;
-  const start = days === 1 ? subHours(now, 24) : subDays(now, days);
+  const start = days <= 1 ? subHours(now, Math.round(days * 24)) : subDays(now, days);
   return { start: start.toISOString(), end: now.toISOString(), label };
 }
 
@@ -160,14 +171,45 @@ function dateRangeFromParams(filters: FilterValues, startParam: string | null, e
 }
 
 /**
- * Hour buckets are only offered while the window is short enough to read; an
- * explicit `hour` request over a longer window degrades to days instead of
- * erroring, and snaps back when the window shrinks again.
+ * Fine granularities are only offered while the window stays inside the server
+ * span ceiling; an explicit choice degrades cleanly when the window widens.
  */
 export function resolveBucket(requested: FilterValues["bucket"], spanMs: number): SeriesBucket {
-  if (spanMs <= HOURLY_MAX_SPAN_MS && requested === "hour") return "hour";
+  if (requested === "1m" && spanMs <= MINUTE_MAX_SPAN_MS) return "1m";
+  if (requested === "5m" && spanMs <= FIVE_MIN_MAX_SPAN_MS) return "5m";
+  if (requested === "hour" && spanMs <= HOURLY_MAX_SPAN_MS) return "hour";
   if (requested === "day" || spanMs > HOURLY_MAX_SPAN_MS) return "day";
+  if (requested === "1m" && spanMs <= FIVE_MIN_MAX_SPAN_MS) return "5m";
+  if (requested === "1m" || requested === "5m") return "hour";
+  if (spanMs <= AUTO_MINUTE_SPAN_MS) return "1m";
+  if (spanMs <= AUTO_FIVE_MIN_SPAN_MS) return "5m";
   return spanMs <= AUTO_HOUR_SPAN_MS ? "hour" : "day";
+}
+
+function bucketSeconds(bucket: SeriesBucket): number {
+  switch (bucket) {
+    case "1m":
+      return 60;
+    case "5m":
+      return 300;
+    case "hour":
+      return 3600;
+    case "day":
+      return 86400;
+  }
+}
+
+function bucketDescriptor(bucket: SeriesBucket): { adjective: string; unit: string } {
+  switch (bucket) {
+    case "1m":
+      return { adjective: "1-minute", unit: "minute" };
+    case "5m":
+      return { adjective: "5-minute", unit: "5 min" };
+    case "hour":
+      return { adjective: "hourly", unit: "hour" };
+    case "day":
+      return { adjective: "daily", unit: "day" };
+  }
 }
 
 /** Query parameters shared by every traffic series request on this page. */
@@ -234,7 +276,7 @@ function metricLabel(metric: Metric): string {
 function formatBucketStart(value: string, bucket: SeriesBucket): string {
   const date = parseDateParam(value);
   if (!date) return "n/a";
-  return format(date, bucket === "hour" ? "MMM d, HH:mm" : "MMM d");
+  return format(date, bucket === "day" ? "MMM d" : "MMM d, HH:mm");
 }
 
 export function peakBucket(series: TrafficSeries | null, metric: Metric) {
@@ -288,6 +330,7 @@ export function TrafficPage() {
 
   const filters = useMemo(() => filtersFromSearchParams(searchParams), [searchParams]);
   const breakdown: "user" | "node" = searchParams.get("group") === "node" ? "node" : "user";
+  const chartMode: ChartMode = searchParams.get("chart") === "speed" ? "speed" : "volume";
   const startParam = searchParams.get("start");
   const endParam = searchParams.get("end");
   const timeRange = useMemo(
@@ -296,6 +339,8 @@ export function TrafficPage() {
   );
   const spanMs = Date.parse(timeRange.end) - Date.parse(timeRange.start);
   const bucket = resolveBucket(filters.bucket, spanMs);
+  const minuteAvailable = spanMs <= MINUTE_MAX_SPAN_MS;
+  const fiveMinAvailable = spanMs <= FIVE_MIN_MAX_SPAN_MS;
   const hourlyAvailable = spanMs <= HOURLY_MAX_SPAN_MS;
   const offsetMinutes = dayBucketOffsetMinutes(bucket, timeRange.end);
 
@@ -325,7 +370,8 @@ export function TrafficPage() {
     values: FilterValues,
     nextStart = startParam,
     nextEnd = endParam,
-    nextBreakdown: "user" | "node" = breakdown
+    nextBreakdown: "user" | "node" = breakdown,
+    nextChartMode: ChartMode = chartMode
   ) {
     if (values.range !== "custom") setNowAnchor(new Date());
     const next = new URLSearchParams();
@@ -335,6 +381,7 @@ export function TrafficPage() {
     if (values.node !== "all") next.set("node", values.node);
     if (values.user !== "all") next.set("user", values.user);
     if (nextBreakdown === "node") next.set("group", "node");
+    if (nextChartMode === "speed") next.set("chart", "speed");
     if (values.range === "custom") {
       if (nextStart) next.set("start", nextStart);
       if (nextEnd) next.set("end", nextEnd);
@@ -606,18 +653,20 @@ export function TrafficPage() {
                 <Tabs
                   size="sm"
                   aria-label="Granularity"
-                  tabs={
-                    hourlyAvailable
-                      ? [
-                          { value: "hour", label: "Hourly" },
-                          { value: "day", label: "Daily" }
-                        ]
-                      : [{ value: "day", label: "Daily" }]
-                  }
+                  tabs={[
+                    ...(minuteAvailable ? [{ value: "1m", label: "1m" }] : []),
+                    ...(fiveMinAvailable ? [{ value: "5m", label: "5m" }] : []),
+                    ...(hourlyAvailable ? [{ value: "hour", label: "Hourly" }] : []),
+                    { value: "day", label: "Daily" }
+                  ]}
                   value={bucket}
-                  onValueChange={(value) =>
-                    writeParams({ ...form.getValues(), bucket: value === "hour" ? "hour" : "day" })
-                  }
+                  onValueChange={(value) => {
+                    const next =
+                      value === "1m" || value === "5m" || value === "hour" || value === "day"
+                        ? value
+                        : "day";
+                    writeParams({ ...form.getValues(), bucket: next });
+                  }}
                 />
               </div>
               <div className="flex shrink-0 flex-wrap items-center gap-2">
@@ -721,17 +770,41 @@ export function TrafficPage() {
               detail={formatShare(windowTotals.uplink, windowTotals.total, "0%")}
             />
             <StatTile
-              label={bucket === "hour" ? "Busiest hour" : "Busiest day"}
-              value={formatBytes(peak?.value ?? 0)}
+              label={
+                chartMode === "speed"
+                  ? `Peak speed (${bucketDescriptor(bucket).unit})`
+                  : `Busiest ${bucketDescriptor(bucket).unit}`
+              }
+              value={
+                chartMode === "speed"
+                  ? formatBytesPerSecond((peak?.value ?? 0) / bucketSeconds(bucket))
+                  : formatBytes(peak?.value ?? 0)
+              }
               detail={peak && peak.value > 0 ? formatBucketStart(peak.bucketStart, bucket) : undefined}
             />
           </section>
 
           <LayerCard className="flex w-full flex-col">
             <LayerCard.Secondary className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-base font-semibold text-kumo-default">Traffic over time</h2>
+              <div className="flex flex-wrap items-center gap-3">
+                <h2 className="text-base font-semibold text-kumo-default">
+                  {chartMode === "speed" ? "Network speed" : "Traffic over time"}
+                </h2>
+                <Tabs
+                  size="sm"
+                  aria-label="Chart mode"
+                  tabs={[
+                    { value: "volume", label: "Volume" },
+                    { value: "speed", label: "Speed" }
+                  ]}
+                  value={chartMode}
+                  onValueChange={(value) =>
+                    writeParams(form.getValues(), startParam, endParam, breakdown, value === "speed" ? "speed" : "volume")
+                  }
+                />
+              </div>
               <span className="text-sm text-kumo-subtle">
-                {timeRange.label} - {bucket === "hour" ? "hourly" : "daily"} buckets
+                {timeRange.label} · {bucketDescriptor(bucket).adjective} buckets
               </span>
             </LayerCard.Secondary>
             <LayerCard.Primary className="flex flex-col gap-3 p-4">
@@ -746,12 +819,27 @@ export function TrafficPage() {
               ) : (
                 <>
                   <TimeBarChart
-                    series={chartSeries}
+                    type={chartMode === "speed" ? "line" : "bar"}
+                    series={
+                      chartMode === "speed"
+                        ? chartSeries.map((entry) => ({
+                            ...entry,
+                            points: entry.points.map(([ts, bytes]): [number, number] => [
+                              ts,
+                              bytes / bucketSeconds(bucket)
+                            ])
+                          }))
+                        : chartSeries
+                    }
                     bucket={bucket}
                     height={260}
                     loading={totalQuery.isLoading}
-                    valueFormat={formatBytes}
-                    ariaDescription={`Stacked ${metricLabel(filters.metric)} traffic per ${bucket} between ${timeRange.label.toLowerCase()}, downlink and uplink. Per-user totals for the same window are listed in the table below.`}
+                    valueFormat={chartMode === "speed" ? formatBytesPerSecond : formatBytes}
+                    ariaDescription={
+                      chartMode === "speed"
+                        ? `${metricLabel(filters.metric)} network speed per ${bucket} between ${timeRange.label.toLowerCase()}, downlink and uplink.`
+                        : `Stacked ${metricLabel(filters.metric)} traffic per ${bucket} between ${timeRange.label.toLowerCase()}, downlink and uplink. Per-user totals for the same window are listed in the table below.`
+                    }
                     onTimeRangeChange={selectChartRange}
                   />
                   <div className="flex flex-wrap items-center gap-x-6 gap-y-1">

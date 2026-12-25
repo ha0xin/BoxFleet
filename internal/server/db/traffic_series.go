@@ -99,12 +99,25 @@ func (db *DB) TrafficSeries(ctx context.Context, filter TrafficSeriesFilter) (Tr
 		return TrafficSeriesResult{}, err
 	}
 	bucket := filter.Bucket
-	if bucket != BucketDay {
+	if bucket == "" {
 		bucket = BucketHour
 	}
 	scope, err := db.resolveTrafficSeriesScope(ctx, filter)
 	if err != nil {
 		return TrafficSeriesResult{}, err
+	}
+	if db.eventStore != nil {
+		nodeNames, userNames, err := db.loadIdentityMaps(ctx)
+		if err != nil {
+			return TrafficSeriesResult{}, err
+		}
+		deletedUserIDs, err := db.deletedProxyUserIDs(ctx)
+		if err != nil {
+			return TrafficSeriesResult{}, err
+		}
+		filter.Bucket = bucket
+		filter.Group = group
+		return db.eventStore.TrafficSeries(ctx, filter, scope, deletedUserIDs, nodeNames, userNames)
 	}
 
 	if group == TrafficSeriesGroupTotal {

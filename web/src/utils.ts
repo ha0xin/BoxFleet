@@ -50,6 +50,13 @@ export function formatBytes(value: number): string {
   return `${size >= 10 || unit === 0 ? size.toFixed(0) : size.toFixed(1)} ${units[unit]}`;
 }
 
+export function formatBytesPerSecond(value: number): string {
+  if (!Number.isFinite(value) || value <= 0) {
+    return "0 B/s";
+  }
+  return `${formatBytes(value)}/s`;
+}
+
 export function formatDateTime(value: string, empty = "Never"): string {
   if (!value) return empty;
   const date = new Date(value);

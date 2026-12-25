@@ -124,6 +124,22 @@ func adminNetworkEventHostsHandler(store *db.DB) http.HandlerFunc {
 	}
 }
 
+func adminActiveConnectionsHandler(store *db.DB) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		page, err := store.ListActiveConnections(r.Context(), db.ActiveConnectionFilter{
+			NodeName: strings.TrimSpace(r.URL.Query().Get("node")),
+			UserName: strings.TrimSpace(r.URL.Query().Get("user")),
+			Search:   strings.TrimSpace(r.URL.Query().Get("search")),
+			Limit:    queryBoundedLimit(r, 200, 1000),
+		})
+		if err != nil {
+			writeAdminError(w, err)
+			return
+		}
+		writeJSON(w, page)
+	}
+}
+
 // networkEventScopeFilter reads the six filters the /network-events table
 // endpoint reads, with byte-identical semantics. The series endpoint overwrites
 // Start and End afterwards because a zero-filled series requires both; the
