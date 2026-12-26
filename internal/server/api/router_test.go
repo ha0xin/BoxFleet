@@ -719,9 +719,9 @@ func TestInstallScriptEndpoint(t *testing.T) {
 		`BOXFLEET_VERSION="${BOXFLEET_VERSION_OVERRIDE:-v0.1.0}"`,
 		`AGENT_VERSION="${BOXFLEET_AGENT_VERSION:-v0.0.9}"`,
 		`SING_BOX_VERSION="${BOXFLEET_SING_BOX_VERSION:-v1.13.13}"`,
-		`agent_asset="boxfleet-agent-${AGENT_VERSION}-linux-amd64"`,
+		`agent_asset="bfa-${AGENT_VERSION}-linux-amd64"`,
 		`sing_box_asset="sing-box-${SING_BOX_VERSION}-linux-amd64"`,
-		`boxfleet-agent" bootstrap --from-file -`,
+		`bfa" bootstrap --from-file -`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("install script missing %q:\n%s", want, body)

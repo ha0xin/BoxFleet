@@ -146,8 +146,8 @@ func TestServiceBackupSurvivesRestartAndGuardRestoresIt(t *testing.T) {
 	Version = "v2.0.0"
 	defer func() { Version = previousVersion }()
 	a, r := serviceTestAgent(t)
-	previous := filepath.Join(a.Config.InstallDir, "releases", "boxfleet-agent", "1.0.0", "boxfleet-agent")
-	candidate := filepath.Join(a.Config.InstallDir, "releases", "boxfleet-agent", "2.0.0", "boxfleet-agent")
+	previous := filepath.Join(a.Config.InstallDir, "releases", "bfa", "1.0.0", "bfa")
+	candidate := filepath.Join(a.Config.InstallDir, "releases", "bfa", "2.0.0", "bfa")
 	for _, path := range []string{previous, candidate} {
 		if err := atomicWrite(path, []byte(path), 0o755); err != nil {
 			t.Fatal(err)
@@ -247,8 +247,8 @@ func TestHealthyCandidateRefreshesLegacyGuardBeforeMigration(t *testing.T) {
 	Version = "v2.0.0"
 	defer func() { Version = previousVersion }()
 	a, r := serviceTestAgent(t)
-	previous := filepath.Join(a.Config.InstallDir, "releases", "boxfleet-agent", "1.0.0", "boxfleet-agent")
-	candidate := filepath.Join(a.Config.InstallDir, "releases", "boxfleet-agent", "2.0.0", "boxfleet-agent")
+	previous := filepath.Join(a.Config.InstallDir, "releases", "bfa", "1.0.0", "bfa")
+	candidate := filepath.Join(a.Config.InstallDir, "releases", "bfa", "2.0.0", "bfa")
 	for path, data := range map[string]string{previous: "previous binary", candidate: "candidate binary", a.Config.AgentGuardPath: "legacy guard"} {
 		if err := atomicWrite(path, []byte(data), 0o755); err != nil {
 			t.Fatal(err)
@@ -292,5 +292,79 @@ func TestHealthyCandidateRefreshesLegacyGuardBeforeMigration(t *testing.T) {
 	}
 	if _, err := os.Stat(a.serviceBackupPath()); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("confirmed backup retained: %v", err)
+	}
+}
+
+func TestMigrateLegacyAgentBinaryPath(t *testing.T) {
+	previousVersion := Version
+	Version = "v0.12.0"
+	defer func() { Version = previousVersion }()
+
+	a, r := serviceTestAgent(t)
+	installDir := a.Config.InstallDir
+	legacyRelease := filepath.Join(installDir, "releases", "boxfleet-agent", "v0.12.0", "boxfleet-agent")
+	legacyAgent := filepath.Join(installDir, "bin", "boxfleet-agent")
+	legacyGuard := filepath.Join(installDir, "libexec", "boxfleet-agent-guard")
+	configPath := filepath.Join(installDir, "etc", "agent.json")
+
+	if err := atomicWrite(legacyRelease, []byte("bfa-v0.12.0-binary"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Dir(legacyAgent), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := renameio.Symlink(legacyRelease, legacyAgent); err != nil {
+		t.Fatal(err)
+	}
+	if err := atomicWrite(legacyGuard, []byte("old-guard"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	a.Config.AgentPath = legacyAgent
+	a.Config.AgentGuardPath = legacyGuard
+	a.Config.AgentConfigPath = configPath
+	if err := WriteConfig(configPath, a.Config); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := a.migrateLegacyAgentBinaryPath(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+
+	newAgent := filepath.Join(installDir, "bin", "bfa")
+	newGuard := filepath.Join(installDir, "libexec", "bfa-guard")
+	newRelease := filepath.Join(installDir, "releases", "bfa", "0.12.0", "bfa")
+
+	resolved, err := filepath.EvalSymlinks(newAgent)
+	if err != nil {
+		t.Fatalf("resolve new bfa symlink: %v", err)
+	}
+	if !samePath(resolved, newRelease) {
+		t.Fatalf("expected bfa symlink -> %s, got %s", newRelease, resolved)
+	}
+	if data, err := os.ReadFile(newGuard); err != nil || string(data) != "bfa-v0.12.0-binary" {
+		t.Fatalf("unexpected migrated guard: data=%q err=%v", string(data), err)
+	}
+	reloadedCfg, err := LoadConfig(configPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if reloadedCfg.AgentPath != newAgent || reloadedCfg.AgentGuardPath != newGuard {
+		t.Fatalf("config not migrated: %+v", reloadedCfg)
+	}
+	unitRaw, err := os.ReadFile(filepath.Join(a.ServiceDir, a.Config.AgentService))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(unitRaw), newAgent) || !strings.Contains(string(unitRaw), newGuard) {
+		t.Fatalf("systemd unit not updated to bfa:\n%s", string(unitRaw))
+	}
+	if r.reloads == 0 {
+		t.Fatal("expected systemd reload after migration")
+	}
+	for _, removed := range []string{legacyAgent, legacyGuard, filepath.Join(installDir, "releases", "boxfleet-agent")} {
+		if _, err := os.Stat(removed); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("expected legacy path %s removed, got err=%v", removed, err)
+		}
 	}
 }

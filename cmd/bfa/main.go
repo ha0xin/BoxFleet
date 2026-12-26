@@ -54,7 +54,7 @@ func main() {
 	case "help", "-h", "--help":
 		printUsage()
 	default:
-		fmt.Fprintf(os.Stderr, "boxfleet-agent: unknown command %q\n", os.Args[1])
+		fmt.Fprintf(os.Stderr, "bfa: unknown command %q\n", os.Args[1])
 		os.Exit(1)
 	}
 }
@@ -67,7 +67,7 @@ func runBootstrapCommand() {
 	_ = fs.Parse(os.Args[2:])
 	value, err := bootstrapValue(fs, *fromFile)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "boxfleet-agent bootstrap: %v\n", err)
+		fmt.Fprintf(os.Stderr, "bfa bootstrap: %v\n", err)
 		os.Exit(1)
 	}
 	ctx, cancel := commandContext(*timeout)
@@ -77,7 +77,7 @@ func runBootstrapCommand() {
 		os.Exit(2)
 	}
 	if err := agent.Bootstrap(ctx, value, *allowInsecure); err != nil {
-		fmt.Fprintf(os.Stderr, "boxfleet-agent bootstrap: %v\n", err)
+		fmt.Fprintf(os.Stderr, "bfa bootstrap: %v\n", err)
 		os.Exit(1)
 	}
 }
@@ -126,7 +126,7 @@ func runAgentCommand(name string, fn func(context.Context, *agent.Agent) error) 
 	_ = fs.Parse(os.Args[2:])
 	config, err := agent.LoadConfig(*configPath)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "boxfleet-agent %s: %v\n", name, err)
+		fmt.Fprintf(os.Stderr, "bfa %s: %v\n", name, err)
 		os.Exit(1)
 	}
 	limit := time.Duration(0)
@@ -143,31 +143,31 @@ func runAgentCommand(name string, fn func(context.Context, *agent.Agent) error) 
 	if name == "once" {
 		unlock, err := a.LockForOneShot()
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "boxfleet-agent once: %v\n", err)
+			fmt.Fprintf(os.Stderr, "bfa once: %v\n", err)
 			os.Exit(1)
 		}
 		defer unlock()
 	}
 	if err := fn(ctx, a); err != nil {
-		fmt.Fprintf(os.Stderr, "boxfleet-agent %s: %v\n", name, err)
+		fmt.Fprintf(os.Stderr, "bfa %s: %v\n", name, err)
 		os.Exit(1)
 	}
 }
 
 func printUsage() {
-	fmt.Println(`boxfleet-agent runs on proxy nodes.
+	fmt.Println(`bfa (BoxFleet agent) runs on proxy nodes.
 
 Usage:
-  BOXFLEET_BOOTSTRAP=<boxfleet-bootstrap:string> boxfleet-agent bootstrap
-  boxfleet-agent bootstrap --from-file <path|->
-  boxfleet-agent bootstrap <boxfleet-bootstrap:string>  (discouraged: the node
+  BOXFLEET_BOOTSTRAP=<boxfleet-bootstrap:string> bfa bootstrap
+  bfa bootstrap --from-file <path|->
+  bfa bootstrap <boxfleet-bootstrap:string>  (discouraged: the node
       token is visible in ps and saved in shell history)
-  boxfleet-agent install [--config /etc/boxfleet/agent.json]
-  boxfleet-agent run [--config /etc/boxfleet/agent.json]
-  boxfleet-agent guard [--config /etc/boxfleet/agent.json]
-  boxfleet-agent once [--config /etc/boxfleet/agent.json]
-  boxfleet-agent check [--config /etc/boxfleet/agent.json]
-  boxfleet-agent version`)
+  bfa install [--config /etc/boxfleet/agent.json]
+  bfa run [--config /etc/boxfleet/agent.json]
+  bfa guard [--config /etc/boxfleet/agent.json]
+  bfa once [--config /etc/boxfleet/agent.json]
+  bfa check [--config /etc/boxfleet/agent.json]
+  bfa version`)
 }
 
 func commandContext(timeout time.Duration) (context.Context, context.CancelFunc) {

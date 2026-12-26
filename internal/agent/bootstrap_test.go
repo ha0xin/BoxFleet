@@ -21,18 +21,18 @@ func TestConfigFromBootstrap(t *testing.T) {
 	if config.NodeName != "azus" || config.Token != "secret" || config.ServerURL != "http://100.64.0.1:18081" {
 		t.Fatalf("config = %#v", config)
 	}
-	if config.SingBoxPath != "/opt/test/bin/sing-box" || config.AgentPath != "/opt/test/bin/boxfleet-agent" {
+	if config.SingBoxPath != "/opt/test/bin/sing-box" || config.AgentPath != "/opt/test/bin/bfa" {
 		t.Fatalf("paths = %#v", config)
 	}
 }
 
 func TestSamePathResolvesEquivalentPaths(t *testing.T) {
 	dir := t.TempDir()
-	path := filepath.Join(dir, "boxfleet-agent")
+	path := filepath.Join(dir, "bfa")
 	if err := os.WriteFile(path, []byte("agent"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if !samePath(path, filepath.Join(dir, ".", "boxfleet-agent")) {
+	if !samePath(path, filepath.Join(dir, ".", "bfa")) {
 		t.Fatal("equivalent paths were not detected")
 	}
 	if samePath(path, filepath.Join(dir, "other")) {

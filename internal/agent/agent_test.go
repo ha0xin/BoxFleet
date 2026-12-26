@@ -637,8 +637,8 @@ func TestPollRetriesAgentUpdateGuardConfirmation(t *testing.T) {
 	defer server.Close()
 
 	installDir := t.TempDir()
-	previous := filepath.Join(installDir, "releases", "boxfleet-agent", "1.0.0", "boxfleet-agent")
-	candidate := filepath.Join(installDir, "releases", "boxfleet-agent", "2.0.0", "boxfleet-agent")
+	previous := filepath.Join(installDir, "releases", "bfa", "1.0.0", "bfa")
+	candidate := filepath.Join(installDir, "releases", "bfa", "2.0.0", "bfa")
 	for _, path := range []string{previous, candidate} {
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 			t.Fatal(err)
@@ -647,7 +647,7 @@ func TestPollRetriesAgentUpdateGuardConfirmation(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	agentPath := filepath.Join(installDir, "bin", "boxfleet-agent")
+	agentPath := filepath.Join(installDir, "bin", "bfa")
 	if err := os.MkdirAll(filepath.Dir(agentPath), 0o755); err != nil {
 		t.Fatal(err)
 	}

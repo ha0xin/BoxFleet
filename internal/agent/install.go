@@ -25,17 +25,17 @@ func (a *Agent) Install(ctx context.Context) (err error) {
 			if stateErr != nil {
 				state = "unknown"
 			}
-			fmt.Fprintf(os.Stderr, "boxfleet-agent install: %s: %s\n", service, state)
+			fmt.Fprintf(os.Stderr, "bfa install: %s: %s\n", service, state)
 		}
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "boxfleet-agent install incomplete; resume with: %q install --config %q\n", a.Config.AgentPath, a.Config.AgentConfigPath)
+			fmt.Fprintf(os.Stderr, "bfa install incomplete; resume with: %q install --config %q\n", a.Config.AgentPath, a.Config.AgentConfigPath)
 			if a.Config.InitSystem == InitSystemSystemd {
 				fmt.Fprintln(os.Stderr, "Inspect pending jobs: systemctl list-jobs; inspect logs: journalctl -u "+a.Config.AgentService+" -u "+a.Config.SingBoxService)
 			}
 		}
 	}()
 	step := func(name string, limit time.Duration, fn func(context.Context) error) error {
-		fmt.Fprintf(os.Stderr, "boxfleet-agent install: %s...\n", name)
+		fmt.Fprintf(os.Stderr, "bfa install: %s...\n", name)
 		start := time.Now()
 		stepCtx, cancel := context.WithTimeout(ctx, limit)
 		defer cancel()
@@ -49,7 +49,7 @@ func (a *Agent) Install(ctx context.Context) (err error) {
 				case <-done:
 					return
 				case <-ticker.C:
-					fmt.Fprintf(os.Stderr, "boxfleet-agent install: still %s (%s elapsed)\n", name, time.Since(start).Round(time.Second))
+					fmt.Fprintf(os.Stderr, "bfa install: still %s (%s elapsed)\n", name, time.Since(start).Round(time.Second))
 				}
 			}
 		}()
@@ -59,7 +59,7 @@ func (a *Agent) Install(ctx context.Context) (err error) {
 		if err := stepCtx.Err(); err != nil {
 			return fmt.Errorf("%s: %w", name, err)
 		}
-		fmt.Fprintf(os.Stderr, "boxfleet-agent install: %s completed (%s)\n", name, time.Since(start).Round(time.Millisecond))
+		fmt.Fprintf(os.Stderr, "bfa install: %s completed (%s)\n", name, time.Since(start).Round(time.Millisecond))
 		return nil
 	}
 	if a.Config.SingBoxURL != "" {
@@ -133,7 +133,7 @@ func (a *Agent) Install(ctx context.Context) (err error) {
 	}); err != nil {
 		return err
 	}
-	fmt.Fprintln(os.Stderr, "boxfleet-agent install complete; agent will report its heartbeat and telemetry to the server")
+	fmt.Fprintln(os.Stderr, "bfa install complete; agent will report its heartbeat and telemetry to the server")
 	return nil
 }
 

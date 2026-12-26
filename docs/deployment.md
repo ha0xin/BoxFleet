@@ -10,7 +10,7 @@ For Docker development, server images and operations, see the
 Pushing a `v*` tag runs `.github/workflows/artifacts.yml` and publishes:
 
 - `bfs-<server-version>-linux-amd64`
-- `boxfleet-agent-<agent-version>-linux-amd64`
+- `bfa-<agent-version>-linux-amd64`
 - `sing-box-<sing-box-version>-linux-amd64`
 - a tarball, `boxfleet-update.json`, and `SHA256SUMS`
 
@@ -100,7 +100,7 @@ sudo sh /tmp/boxfleet-install.sh 'boxfleet-bootstrap:...'
 The server embeds component versions independently. The script downloads the
 matching agent and sing-box assets from the server release, verifies both
 against `SHA256SUMS`, installs them under `/opt/boxfleet/bin`, and runs
-`boxfleet-agent bootstrap`.
+`bfa bootstrap`.
 
 Bootstrap writes `/etc/boxfleet/agent.json`, checks for `with_v2ray_api`,
 detects systemd or OpenRC, installs the matching services, applies config, and starts the agent. Alpine Linux nodes use OpenRC with `supervise-daemon`; Debian and Ubuntu nodes continue to use systemd. The node begins
@@ -120,7 +120,7 @@ foreground installer and print service states and a recovery command. A timed-ou
 Resume using the saved identity and configuration, without re-enrollment:
 
 ```bash
-sudo /opt/boxfleet/bin/boxfleet-agent install --config /etc/boxfleet/agent.json
+sudo /opt/boxfleet/bin/bfa install --config /etc/boxfleet/agent.json
 ```
 
 Recovery stops the agent before changing runtime files and uses a process lock to
@@ -199,7 +199,7 @@ Node diagnostics:
 
 ```bash
 systemctl status boxfleet-agent boxfleet-sing-box --no-pager
-readlink -f /opt/boxfleet/bin/boxfleet-agent
+readlink -f /opt/boxfleet/bin/bfa
 readlink -f /opt/boxfleet/bin/sing-box
 ```
 

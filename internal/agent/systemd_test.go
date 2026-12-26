@@ -9,8 +9,8 @@ func TestRenderSystemdUnitsQuotesPaths(t *testing.T) {
 	data := systemdUnitData{
 		SingBoxPath:       "/opt/boxfleet/bin/sing box",
 		SingBoxConfig:     "/etc/boxfleet/sing-box.json",
-		AgentPath:         "/opt/boxfleet/bin/boxfleet-agent",
-		AgentGuardPath:    "/opt/boxfleet/libexec/boxfleet-agent-guard",
+		AgentPath:         "/opt/boxfleet/bin/bfa",
+		AgentGuardPath:    "/opt/boxfleet/libexec/bfa-guard",
 		AgentConfigPath:   "/etc/boxfleet/agent config.json",
 		Restart:           "on-failure",
 		RestartSec:        "3s",
@@ -30,10 +30,10 @@ func TestRenderSystemdUnitsQuotesPaths(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(unit, `ExecStart="/opt/boxfleet/bin/boxfleet-agent" run --config "/etc/boxfleet/agent config.json"`) {
+	if !strings.Contains(unit, `ExecStart="/opt/boxfleet/bin/bfa" run --config "/etc/boxfleet/agent config.json"`) {
 		t.Fatalf("agent unit did not quote ExecStart args:\n%s", unit)
 	}
-	if !strings.Contains(unit, `ExecStartPre="/opt/boxfleet/libexec/boxfleet-agent-guard" guard --config "/etc/boxfleet/agent config.json"`) {
+	if !strings.Contains(unit, `ExecStartPre="/opt/boxfleet/libexec/bfa-guard" guard --config "/etc/boxfleet/agent config.json"`) {
 		t.Fatalf("agent unit did not configure rollback guard:\n%s", unit)
 	}
 }
@@ -52,12 +52,12 @@ func TestRenderOpenRCScriptsQuotesPathsAndUsesSupervisor(t *testing.T) {
 		}
 	}
 	agentScript, err := renderOpenRCScript("agent", agentOpenRCTemplate, openRCData{
-		Command: "/opt/boxfleet/bin/boxfleet-agent", Arguments: `run --config "/etc/boxfleet/agent.json"`, Guard: `"/opt/boxfleet/libexec/boxfleet-agent-guard" guard --config "/etc/boxfleet/agent.json"`, PIDFile: "/run/boxfleet-agent.pid", OutputLog: "/opt/boxfleet/log/boxfleet-agent.log", ErrorLog: "/opt/boxfleet/log/boxfleet-agent.log",
+		Command: "/opt/boxfleet/bin/bfa", Arguments: `run --config "/etc/boxfleet/agent.json"`, Guard: `"/opt/boxfleet/libexec/bfa-guard" guard --config "/etc/boxfleet/agent.json"`, PIDFile: "/run/boxfleet-agent.pid", OutputLog: "/opt/boxfleet/log/boxfleet-agent.log", ErrorLog: "/opt/boxfleet/log/boxfleet-agent.log",
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(agentScript, "start_pre()") || !strings.Contains(agentScript, "boxfleet-agent-guard") {
+	if !strings.Contains(agentScript, "start_pre()") || !strings.Contains(agentScript, "bfa-guard") {
 		t.Fatalf("agent OpenRC script lacks update guard:\n%s", agentScript)
 	}
 }

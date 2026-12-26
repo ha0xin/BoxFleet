@@ -17,7 +17,7 @@ jobs:
     env:
       GOOS: linux
       GOARCH: amd64
-      AGENT_REVISION: v0.11.1
+      AGENT_REVISION: v0.12.0
       SING_BOX_REVISION: v1.14.11
       SING_BOX_TAGS: with_gvisor,with_quic,with_dhcp,with_wireguard,with_utls,with_acme,with_clash_api,badlinkname,tfogo_checklinkname0,with_v2ray_api
 
@@ -64,7 +64,7 @@ jobs:
           agent_ldflags="-s -w -X main.version=${AGENT_REVISION}"
           boxfleet_version="${{ steps.version.outputs.value }}"
           CGO_ENABLED=1 go build -trimpath -ldflags "$server_ldflags" -o "dist/artifacts/bfs-${boxfleet_version}-linux-amd64" ./cmd/bfs
-          CGO_ENABLED=0 go build -trimpath -ldflags "$agent_ldflags" -o "dist/artifacts/boxfleet-agent-${AGENT_REVISION}-linux-amd64" ./cmd/boxfleet-agent
+          CGO_ENABLED=0 go build -trimpath -ldflags "$agent_ldflags" -o "dist/artifacts/bfa-${AGENT_REVISION}-linux-amd64" ./cmd/bfa
 
       - name: Build sing-box with V2Ray API
         shell: bash
@@ -93,7 +93,7 @@ jobs:
           set -euo pipefail
           chmod 0755 dist/artifacts/*
           boxfleet_version="${{ steps.version.outputs.value }}"
-          agent_name="boxfleet-agent-${AGENT_REVISION}-linux-amd64"
+          agent_name="bfa-${AGENT_REVISION}-linux-amd64"
           sing_box_name="sing-box-${{ steps.version.outputs.sing_box }}-linux-amd64"
           agent_sha256="$(sha256sum "dist/artifacts/${agent_name}" | awk '{print $1}')"
           sing_box_sha256="$(sha256sum "dist/artifacts/${sing_box_name}" | awk '{print $1}')"
@@ -160,7 +160,7 @@ jobs:
             dist/SHA256SUMS \
             dist/boxfleet-update.json \
             dist/artifacts/bfs-${{ steps.version.outputs.value }}-linux-amd64 \
-            dist/artifacts/boxfleet-agent-${AGENT_REVISION}-linux-amd64 \
+            dist/artifacts/bfa-${AGENT_REVISION}-linux-amd64 \
             dist/artifacts/sing-box-${{ steps.version.outputs.sing_box }}-linux-amd64 \
             --verify-tag \
             --target "$GITHUB_SHA" \

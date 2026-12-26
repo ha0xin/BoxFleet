@@ -40,7 +40,7 @@ func TestAdminNodeUpdateUsesOnlyFixedCatalogAssets(t *testing.T) {
 	if err := os.MkdirAll(assetDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	agentName, singBoxName := "boxfleet-agent-v0.1.9-linux-amd64", "sing-box-v1.13.13-linux-amd64"
+	agentName, singBoxName := "bfa-v0.1.9-linux-amd64", "sing-box-v1.13.13-linux-amd64"
 	agentData, singBoxData := []byte("agent release bytes"), []byte("sing-box release bytes")
 	if err := os.WriteFile(filepath.Join(assetDir, agentName), agentData, 0o755); err != nil {
 		t.Fatal(err)
@@ -282,7 +282,7 @@ func writeTestUpdateCatalog(t *testing.T) (string, []byte, []byte) {
 	if err := os.MkdirAll(assetDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	agentName, singBoxName := "boxfleet-agent-v0.2.0-linux-amd64", "sing-box-v1.13.13-linux-amd64"
+	agentName, singBoxName := "bfa-v0.2.0-linux-amd64", "sing-box-v1.13.13-linux-amd64"
 	agentData, singBoxData := []byte("agent release bytes"), []byte("sing-box release bytes")
 	if err := os.WriteFile(filepath.Join(assetDir, agentName), agentData, 0o755); err != nil {
 		t.Fatal(err)

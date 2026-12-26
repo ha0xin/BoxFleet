@@ -24,8 +24,8 @@ cleanup() {
   rm -rf "$TMP_DIR"
 }
 trap cleanup EXIT
-trap 'echo "BoxFleet installation interrupted; resume using boxfleet-agent install --config /etc/boxfleet/agent.json once configuration exists" >&2; exit 130' INT
-trap 'echo "BoxFleet installation terminated; resume using boxfleet-agent install --config /etc/boxfleet/agent.json once configuration exists" >&2; exit 143' TERM
+trap 'echo "BoxFleet installation interrupted; resume using bfa install --config /etc/boxfleet/agent.json once configuration exists" >&2; exit 130' INT
+trap 'echo "BoxFleet installation terminated; resume using bfa install --config /etc/boxfleet/agent.json once configuration exists" >&2; exit 143' TERM
 
 download() {
   url="$1"
@@ -49,7 +49,7 @@ release_url() {
   printf 'https://github.com/%s/releases/download/%s/%s\n' "$REPO" "$BOXFLEET_VERSION" "$asset"
 }
 
-agent_asset="boxfleet-agent-${AGENT_VERSION}-linux-amd64"
+agent_asset="bfa-${AGENT_VERSION}-linux-amd64"
 sing_box_asset="sing-box-${SING_BOX_VERSION}-linux-amd64"
 
 echo "BoxFleet: downloading agent, sing-box and checksums..." >&2
@@ -75,8 +75,8 @@ chmod 0755 "$TMP_DIR/artifacts/$agent_asset" "$TMP_DIR/artifacts/$sing_box_asset
 
 echo "BoxFleet: installing binaries..." >&2
 install -d -m 0755 "$BIN_DIR"
-install -m 0755 "$TMP_DIR/artifacts/$agent_asset" "$BIN_DIR/boxfleet-agent"
+install -m 0755 "$TMP_DIR/artifacts/$agent_asset" "$BIN_DIR/bfa"
 install -m 0755 "$TMP_DIR/artifacts/$sing_box_asset" "$BIN_DIR/sing-box"
 
 echo "BoxFleet: bootstrapping node and starting services..." >&2
-printf '%s\n' "$BOOTSTRAP_STRING" | "$BIN_DIR/boxfleet-agent" bootstrap --from-file -
+printf '%s\n' "$BOOTSTRAP_STRING" | "$BIN_DIR/bfa" bootstrap --from-file -

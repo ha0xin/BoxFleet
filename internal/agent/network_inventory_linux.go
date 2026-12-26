@@ -91,11 +91,11 @@ func watchLocalAddresses(ctx context.Context) <-chan struct{} {
 		addresses := make(chan netlink.AddrUpdate, 64)
 		links := make(chan netlink.LinkUpdate, 16)
 		if err := netlink.AddrSubscribeWithOptions(addresses, done, netlink.AddrSubscribeOptions{ErrorCallback: onError}); err != nil {
-			fmt.Fprintf(os.Stderr, "boxfleet-agent address subscription unavailable; polling: %v\n", err)
+			fmt.Fprintf(os.Stderr, "bfa address subscription unavailable; polling: %v\n", err)
 			return
 		}
 		if err := netlink.LinkSubscribeWithOptions(links, done, netlink.LinkSubscribeOptions{ErrorCallback: onError}); err != nil {
-			fmt.Fprintf(os.Stderr, "boxfleet-agent link subscription unavailable; polling: %v\n", err)
+			fmt.Fprintf(os.Stderr, "bfa link subscription unavailable; polling: %v\n", err)
 			stop()
 			links = nil
 		}
@@ -124,7 +124,7 @@ func watchLocalAddresses(ctx context.Context) <-chan struct{} {
 				}
 			case err := <-errorsCh:
 				if !stopping && ctx.Err() == nil {
-					fmt.Fprintf(os.Stderr, "boxfleet-agent network subscription failed; polling: %v\n", err)
+					fmt.Fprintf(os.Stderr, "bfa network subscription failed; polling: %v\n", err)
 				}
 				stop()
 			case <-cancelled:

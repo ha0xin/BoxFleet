@@ -61,7 +61,7 @@ func TestUpdateDownloadStreamsResumesAndVerifies(t *testing.T) {
 
 	installDir := t.TempDir()
 	operationID := "op_streaming"
-	partial := filepath.Join(installDir, "downloads", operationID, "boxfleet-agent-"+checksum+".partial")
+	partial := filepath.Join(installDir, "downloads", operationID, "bfa-"+checksum+".partial")
 	if err := os.MkdirAll(filepath.Dir(partial), 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -111,7 +111,7 @@ func TestUpdateDownloadDeletesChecksumMismatch(t *testing.T) {
 	if _, err := a.downloadAndInstallCandidate(context.Background(), state, asset); err == nil {
 		t.Fatal("checksum mismatch unexpectedly succeeded")
 	}
-	partial := filepath.Join(installDir, "downloads", state.Assignment.ID, "boxfleet-agent-"+wrong+".partial")
+	partial := filepath.Join(installDir, "downloads", state.Assignment.ID, "bfa-"+wrong+".partial")
 	if _, err := os.Stat(partial); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("checksum-mismatched partial was not deleted: %v", err)
 	}
@@ -290,8 +290,8 @@ func TestPruneKeepsCurrentAndPreviousRelease(t *testing.T) {
 func TestAgentGuardRollsBackAfterThreeFailedStarts(t *testing.T) {
 	t.Parallel()
 	installDir := t.TempDir()
-	previous := filepath.Join(installDir, "releases", "boxfleet-agent", "1.0.0", "boxfleet-agent")
-	candidate := filepath.Join(installDir, "releases", "boxfleet-agent", "2.0.0", "boxfleet-agent")
+	previous := filepath.Join(installDir, "releases", "bfa", "1.0.0", "bfa")
+	candidate := filepath.Join(installDir, "releases", "bfa", "2.0.0", "bfa")
 	for _, path := range []string{previous, candidate} {
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 			t.Fatal(err)
@@ -300,7 +300,7 @@ func TestAgentGuardRollsBackAfterThreeFailedStarts(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	agentPath := filepath.Join(installDir, "bin", "boxfleet-agent")
+	agentPath := filepath.Join(installDir, "bin", "bfa")
 	if err := os.MkdirAll(filepath.Dir(agentPath), 0o755); err != nil {
 		t.Fatal(err)
 	}

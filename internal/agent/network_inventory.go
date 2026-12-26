@@ -120,7 +120,7 @@ func (a *Agent) runNetworkInventory(ctx context.Context, scan func() ([]model.No
 						synced = false
 					}
 					if ctx.Err() == nil {
-						fmt.Fprintf(os.Stderr, "boxfleet-agent network inventory failed: %v\n", err)
+						fmt.Fprintf(os.Stderr, "bfa network inventory failed: %v\n", err)
 					}
 					delay, _ := backoff.Next()
 					if retryTimer != nil {

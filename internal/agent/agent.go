@@ -214,10 +214,10 @@ func (c *Config) ApplyDefaults() {
 		c.SingBoxService = DefaultServiceName
 	}
 	if c.AgentPath == "" {
-		c.AgentPath = filepath.Join(c.InstallDir, "bin", "boxfleet-agent")
+		c.AgentPath = filepath.Join(c.InstallDir, "bin", "bfa")
 	}
 	if c.AgentGuardPath == "" {
-		c.AgentGuardPath = filepath.Join(c.InstallDir, "libexec", "boxfleet-agent-guard")
+		c.AgentGuardPath = filepath.Join(c.InstallDir, "libexec", "bfa-guard")
 	}
 	if c.AgentGuardStatePath == "" {
 		c.AgentGuardStatePath = filepath.Join(c.InstallDir, "state", "agent-update-guard.json")
@@ -294,7 +294,7 @@ func validateTransportURL(field, raw string, allowInsecure bool) error {
 func New(config Config) *Agent {
 	config.ApplyDefaults()
 	if config.AllowInsecureTransport {
-		fmt.Fprintln(os.Stderr, "boxfleet-agent: WARN allow_insecure_transport is enabled; the node token travels in cleartext and bootstrap binaries are unauthenticated — development only")
+		fmt.Fprintln(os.Stderr, "bfa: WARN allow_insecure_transport is enabled; the node token travels in cleartext and bootstrap binaries are unauthenticated — development only")
 	}
 	serviceTimeout, _ := time.ParseDuration(config.ServiceTimeout)
 	return &Agent{
@@ -353,7 +353,7 @@ func (a *Agent) Once(ctx context.Context) error {
 func (a *Agent) once(ctx context.Context) error {
 	a.heartbeatConfirmed.Store(false)
 	if a.initialSync {
-		fmt.Fprintln(os.Stderr, "boxfleet-agent install: fetching initial configuration...")
+		fmt.Fprintln(os.Stderr, "bfa install: fetching initial configuration...")
 	}
 	response, err := a.FetchConfigVersioned(ctx)
 	if err != nil {
@@ -396,7 +396,7 @@ func (a *Agent) once(ctx context.Context) error {
 		return err
 	}
 	if a.initialSync {
-		fmt.Fprintln(os.Stderr, "boxfleet-agent install: validating sing-box configuration...")
+		fmt.Fprintln(os.Stderr, "bfa install: validating sing-box configuration...")
 	}
 	checkErr := a.Runner.Run(ctx, a.Config.SingBoxPath, "check", "-c", candidatePath)
 	_ = os.Remove(candidatePath)
@@ -435,7 +435,7 @@ func (a *Agent) lastGoodConfigPath() string {
 // hiccup cannot trigger a rollback of a healthy config.
 func (a *Agent) restartSingBoxVerified(ctx context.Context) error {
 	if a.initialSync {
-		fmt.Fprintln(os.Stderr, "boxfleet-agent install: starting sing-box...")
+		fmt.Fprintln(os.Stderr, "bfa install: starting sing-box...")
 	}
 	if err := a.restartService(ctx, a.Config.SingBoxService); err != nil {
 		return err
@@ -517,7 +517,7 @@ func (a *Agent) applyDisabled(ctx context.Context, response ConfigResponse) erro
 		// failure that prevented staging is surfaced as an explicit accounting
 		// loss rather than silently dropped.
 		if err := a.ReportTraffic(ctx); err != nil {
-			fmt.Fprintf(os.Stderr, "boxfleet-agent: stopping disabled node despite traffic flush failure; final interval may be unaccounted: %v\n", err)
+			fmt.Fprintf(os.Stderr, "bfa: stopping disabled node despite traffic flush failure; final interval may be unaccounted: %v\n", err)
 		}
 		if err := a.stopService(ctx, a.Config.SingBoxService); err != nil {
 			_ = a.ReportHeartbeat(ctx, response, "disabled")
@@ -526,7 +526,7 @@ func (a *Agent) applyDisabled(ctx context.Context, response ConfigResponse) erro
 	}
 	if !a.initialSync {
 		if err := a.ReportHeartbeat(ctx, response, "disabled"); err != nil {
-			fmt.Fprintf(os.Stderr, "boxfleet-agent disabled heartbeat failed: %v\n", err)
+			fmt.Fprintf(os.Stderr, "bfa disabled heartbeat failed: %v\n", err)
 		} else {
 			a.confirmHeartbeat(ctx)
 		}
@@ -562,7 +562,7 @@ func (a *Agent) reportRuntimeState(ctx context.Context, response ConfigResponse)
 	}
 	for _, report := range reports {
 		if err := report.run(ctx); err != nil {
-			fmt.Fprintf(os.Stderr, "boxfleet-agent report %s failed: %v\n", report.name, err)
+			fmt.Fprintf(os.Stderr, "bfa report %s failed: %v\n", report.name, err)
 		} else if report.name == "heartbeat" {
 			a.confirmHeartbeat(ctx)
 		}
@@ -572,12 +572,12 @@ func (a *Agent) reportRuntimeState(ctx context.Context, response ConfigResponse)
 		state, err := a.LoadState()
 		if err != nil {
 			a.stateMu.Unlock()
-			fmt.Fprintf(os.Stderr, "boxfleet-agent load state failed: %v\n", err)
+			fmt.Fprintf(os.Stderr, "bfa load state failed: %v\n", err)
 			return
 		}
 		state.AppliedConfigHash = response.Hash
 		if err := a.SaveState(state); err != nil {
-			fmt.Fprintf(os.Stderr, "boxfleet-agent save applied config state failed: %v\n", err)
+			fmt.Fprintf(os.Stderr, "bfa save applied config state failed: %v\n", err)
 		}
 		a.stateMu.Unlock()
 	}
@@ -596,6 +596,9 @@ func (a *Agent) Run(ctx context.Context) error {
 	// Legacy guards only roll back binaries. During a pending upgrade, wait for
 	// the first heartbeat and refresh the guard before changing service files.
 	if guard == nil || guard.Status != "pending" {
+		if err := a.migrateLegacyAgentBinaryPath(ctx); err != nil {
+			fmt.Fprintf(os.Stderr, "bfa migrate legacy binary path failed: %v\n", err)
+		}
 		if err := a.syncServiceUnits(ctx); err != nil {
 			return fmt.Errorf("synchronize service definitions: %w", err)
 		}
@@ -651,13 +654,13 @@ func (a *Agent) Run(ctx context.Context) error {
 					return
 				case <-ticker.C:
 					if err := a.ReportTraffic(runCtx); err != nil && !errors.Is(err, context.Canceled) {
-						fmt.Fprintf(os.Stderr, "boxfleet-agent report traffic failed: %v\n", err)
+						fmt.Fprintf(os.Stderr, "bfa report traffic failed: %v\n", err)
 					}
 					if err := a.ReportSystemMetrics(runCtx); err != nil && !errors.Is(err, context.Canceled) {
-						fmt.Fprintf(os.Stderr, "boxfleet-agent report metrics failed: %v\n", err)
+						fmt.Fprintf(os.Stderr, "bfa report metrics failed: %v\n", err)
 					}
 					if err := a.ReportConnections(runCtx); err != nil && !errors.Is(err, context.Canceled) {
-						fmt.Fprintf(os.Stderr, "boxfleet-agent report connections failed: %v\n", err)
+						fmt.Fprintf(os.Stderr, "bfa report connections failed: %v\n", err)
 					}
 				}
 			}
@@ -684,12 +687,12 @@ func (a *Agent) poll(ctx context.Context) {
 	err := a.Once(ctx)
 	// Reconciled even when the cycle failed: the collector follows the config
 	// already on disk, which a failed fetch or a rolled-back apply does not
-	// change. Run is the only caller, so one-shot `boxfleet-agent once` never
+	// change. Run is the only caller, so one-shot `bfa once` never
 	// starts a background collector.
 	a.reconcileConnectionCollector(ctx)
 	if err != nil {
 		if !errors.Is(err, context.Canceled) {
-			fmt.Fprintf(os.Stderr, "boxfleet-agent once failed: %v\n", err)
+			fmt.Fprintf(os.Stderr, "bfa once failed: %v\n", err)
 		}
 		return
 	}
@@ -946,7 +949,7 @@ func (a *Agent) warnClockIssue(message string) {
 		return
 	}
 	if a.lastClockWarnUnix.CompareAndSwap(prev, nowUnix) {
-		fmt.Fprintf(os.Stderr, "boxfleet-agent: WARN %s\n", message)
+		fmt.Fprintf(os.Stderr, "bfa: WARN %s\n", message)
 	}
 }
 
@@ -1068,6 +1071,12 @@ func (a *Agent) confirmHeartbeat(ctx context.Context) {
 		return
 	}
 	if err := a.ConfirmAgentUpdateGuard(); err != nil {
-		fmt.Fprintf(os.Stderr, "boxfleet-agent confirm update guard failed: %v\n", err)
+		fmt.Fprintf(os.Stderr, "bfa confirm update guard failed: %v\n", err)
+		return
+	}
+	migrateCtx, cancel := context.WithTimeout(ctx, a.serviceCommandTimeout())
+	defer cancel()
+	if err := a.migrateLegacyAgentBinaryPath(migrateCtx); err != nil {
+		fmt.Fprintf(os.Stderr, "bfa migrate legacy binary path failed: %v\n", err)
 	}
 }

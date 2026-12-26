@@ -7,7 +7,7 @@ admin UI ──HTTP──▶ bfs (BoxFleet server) ──▶ SQLite
                          ▲
                          │ outbound HTTPS
                          │
-                  boxfleet-agent ──▶ sing-box
+                  bfa ──▶ sing-box
 ```
 
 ## Trust boundaries

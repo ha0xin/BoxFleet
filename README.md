@@ -2,7 +2,7 @@
 
 BoxFleet is a lightweight control plane for multiple `sing-box` nodes. The
 central server owns SQLite state, renders configuration, serves the admin UI,
-and receives telemetry. Edge nodes run only `boxfleet-agent`, `sing-box`, and
+and receives telemetry. Edge nodes run only `bfa` (BoxFleet agent), `sing-box`, and
 systemd or OpenRC.
 
 The supported proxy paths are VLESS-Reality over TCP with `xtls-rprx-vision` and
@@ -12,7 +12,7 @@ traffic counters, apply results, and network logs.
 ## Components
 
 - `bfs`: central API, embedded Web UI, renderer, and SQLite owner.
-- `boxfleet-agent`: node-side pull/apply/report daemon.
+- `bfa`: node-side pull/apply/report daemon.
 - `web/`: React/Vite admin UI built into `bfs`.
 
 Important directories:
@@ -54,7 +54,7 @@ Run a local server with authentication disabled only for development:
 go run ./cmd/bfs --db /tmp/boxfleet.db --allow-insecure-admin
 ```
 
-Run `bfs --help`, `bfs --version`, or `boxfleet-agent --help` for the current command surface.
+Run `bfs --help`, `bfs --version`, or `bfa --help` for the current command surface.
 
 ## Releases
 

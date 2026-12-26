@@ -186,8 +186,94 @@ func (a *Agent) ConfirmAgentUpdateGuard() error {
 	if err := os.Remove(a.Config.AgentGuardStatePath); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
+	a.pruneReleaseDirs("bfa", state.CandidateTarget, state.PreviousTarget)
 	a.pruneReleaseDirs("boxfleet-agent", state.CandidateTarget, state.PreviousTarget)
 	a.pruneDownloadDirs("")
+	return nil
+}
+
+// migrateLegacyAgentBinaryPath smoothly migrates existing nodes installed under
+// the legacy /opt/boxfleet/bin/boxfleet-agent path to /opt/boxfleet/bin/bfa
+// (and libexec/bfa-guard + releases/bfa/) without requiring SSH or an extra
+// restart. Each step is ordered so crashes at any point remain recoverable.
+func (a *Agent) migrateLegacyAgentBinaryPath(ctx context.Context) error {
+	legacyAgentPath := filepath.Join(a.Config.InstallDir, "bin", "boxfleet-agent")
+	legacyGuardPath := filepath.Join(a.Config.InstallDir, "libexec", "boxfleet-agent-guard")
+	newAgentPath := filepath.Join(a.Config.InstallDir, "bin", "bfa")
+	newGuardPath := filepath.Join(a.Config.InstallDir, "libexec", "bfa-guard")
+
+	needAgent := filepath.Clean(a.Config.AgentPath) == filepath.Clean(legacyAgentPath)
+	needGuard := filepath.Clean(a.Config.AgentGuardPath) == filepath.Clean(legacyGuardPath)
+	if !needAgent && !needGuard {
+		return nil
+	}
+
+	if needAgent {
+		resolved, err := filepath.EvalSymlinks(a.Config.AgentPath)
+		if err != nil {
+			return fmt.Errorf("resolve legacy agent binary %s: %w", a.Config.AgentPath, err)
+		}
+		target := resolved
+		legacyReleaseRoot := filepath.Join(a.Config.InstallDir, "releases", "boxfleet-agent")
+		if strings.HasPrefix(resolved, legacyReleaseRoot+string(os.PathSeparator)) || samePath(resolved, legacyAgentPath) {
+			relDir, err := safeVersionDir(Version)
+			if err != nil {
+				relDir = "migrated"
+			}
+			newCandidate := filepath.Join(a.Config.InstallDir, "releases", "bfa", relDir, "bfa")
+			if err := atomicCopyFile(resolved, newCandidate, defaultBinaryFilePerm); err != nil {
+				return fmt.Errorf("stage migrated bfa binary: %w", err)
+			}
+			target = newCandidate
+		}
+		if err := os.MkdirAll(filepath.Dir(newAgentPath), 0o755); err != nil {
+			return err
+		}
+		if err := renameio.Symlink(target, newAgentPath); err != nil {
+			return fmt.Errorf("create bfa symlink: %w", err)
+		}
+	}
+
+	sourceForGuard := a.Config.AgentPath
+	if needAgent {
+		sourceForGuard = newAgentPath
+	}
+	if needGuard {
+		if err := atomicCopyFile(sourceForGuard, newGuardPath, defaultBinaryFilePerm); err != nil {
+			return fmt.Errorf("install migrated bfa-guard: %w", err)
+		}
+	}
+
+	prevAgentPath := a.Config.AgentPath
+	prevGuardPath := a.Config.AgentGuardPath
+	if needAgent {
+		a.Config.AgentPath = newAgentPath
+	}
+	if needGuard {
+		a.Config.AgentGuardPath = newGuardPath
+	}
+	if a.Config.AgentConfigPath != "" {
+		if _, err := os.Stat(a.Config.AgentConfigPath); err == nil {
+			if err := WriteConfig(a.Config.AgentConfigPath, a.Config); err != nil {
+				a.Config.AgentPath = prevAgentPath
+				a.Config.AgentGuardPath = prevGuardPath
+				return fmt.Errorf("persist migrated agent config: %w", err)
+			}
+		}
+	}
+
+	if err := a.syncServiceUnits(ctx); err != nil {
+		return fmt.Errorf("sync service units for bfa: %w", err)
+	}
+
+	if needAgent {
+		_ = os.Remove(legacyAgentPath)
+		_ = os.Remove(legacyAgentPath + ".previous")
+		_ = os.RemoveAll(filepath.Join(a.Config.InstallDir, "releases", "boxfleet-agent"))
+	}
+	if needGuard {
+		_ = os.Remove(legacyGuardPath)
+	}
 	return nil
 }
 

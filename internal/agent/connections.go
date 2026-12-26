@@ -267,7 +267,7 @@ func (c *ConnectionCollector) Run(ctx context.Context) {
 		// A configuration error, not a runtime one: retrying cannot fix a
 		// non-loopback address or an empty secret, so this is reported once and
 		// the collector stays down until the config changes.
-		fmt.Fprintf(os.Stderr, "boxfleet-agent connection telemetry disabled: %v\n", err)
+		fmt.Fprintf(os.Stderr, "bfa connection telemetry disabled: %v\n", err)
 		return
 	}
 	defer client.Close()
@@ -332,7 +332,7 @@ func (c *ConnectionCollector) noteStreamError(err error) {
 	if c.quiet.Swap(true) {
 		return
 	}
-	fmt.Fprintf(os.Stderr, "boxfleet-agent connection stream failed, retrying: %v\n", err)
+	fmt.Fprintf(os.Stderr, "bfa connection stream failed, retrying: %v\n", err)
 }
 
 // apply folds one batch into per-session snapshots. It is the only writer of the
@@ -722,7 +722,7 @@ func (h *connectionCollectorHandle) stop() {
 func (a *Agent) reconcileConnectionCollector(ctx context.Context) {
 	options, err := a.discoverConnectionTelemetry()
 	if err != nil && !errors.Is(err, errNoConnectionTelemetry) {
-		fmt.Fprintf(os.Stderr, "boxfleet-agent connection telemetry not started: %v\n", err)
+		fmt.Fprintf(os.Stderr, "bfa connection telemetry not started: %v\n", err)
 	}
 	enabled := err == nil
 
@@ -742,7 +742,7 @@ func (a *Agent) reconcileConnectionCollector(ctx context.Context) {
 	if state, err := a.LoadState(); err == nil {
 		collector.setStartupCloseHighWater(state.LastConnectionCloseMs)
 	} else {
-		fmt.Fprintf(os.Stderr, "boxfleet-agent connection telemetry load state failed: %v\n", err)
+		fmt.Fprintf(os.Stderr, "bfa connection telemetry load state failed: %v\n", err)
 	}
 	runCtx, cancel := context.WithCancel(ctx)
 	handle := &connectionCollectorHandle{
@@ -877,7 +877,7 @@ func (a *Agent) flushConnectionsToState() {
 	defer a.maintenanceMu.Unlock()
 	state, err := a.LoadState()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "boxfleet-agent connection flush load state failed: %v\n", err)
+		fmt.Fprintf(os.Stderr, "bfa connection flush load state failed: %v\n", err)
 		return
 	}
 	report, ok := a.buildConnectionReport(collector, &state, time.Now().UTC())
@@ -887,11 +887,11 @@ func (a *Agent) flushConnectionsToState() {
 		// An earlier report is staged and unsent. Overwriting it would drop an
 		// interval the server never acknowledged, which is worse than dropping
 		// this one, so the older report keeps the slot.
-		fmt.Fprintln(os.Stderr, "boxfleet-agent dropped a final connection window: an earlier report is still unsent")
+		fmt.Fprintln(os.Stderr, "bfa dropped a final connection window: an earlier report is still unsent")
 	default:
 		state.PendingConnections = &report
 	}
 	if err := a.SaveState(state); err != nil {
-		fmt.Fprintf(os.Stderr, "boxfleet-agent connection flush save state failed: %v\n", err)
+		fmt.Fprintf(os.Stderr, "bfa connection flush save state failed: %v\n", err)
 	}
 }

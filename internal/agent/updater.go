@@ -202,7 +202,7 @@ func (a *Agent) updateAgent(
 	if err := a.ensureAgentGuardBinary(); err != nil {
 		return false, err
 	}
-	previous, err := a.preserveCurrentBinary(a.Config.AgentPath, "boxfleet-agent", state.Assignment.ID)
+	previous, err := a.preserveCurrentBinary(a.Config.AgentPath, "bfa", state.Assignment.ID)
 	if err != nil {
 		return false, err
 	}
@@ -375,7 +375,7 @@ func (a *Agent) downloadAndInstallCandidate(ctx context.Context, state *Operatio
 	if err != nil {
 		return "", err
 	}
-	componentDir, ok := map[string]string{"agent": "boxfleet-agent", "sing_box": "sing-box"}[asset.Component]
+	componentDir, ok := map[string]string{"agent": "bfa", "sing_box": "sing-box"}[asset.Component]
 	if !ok {
 		return "", fmt.Errorf("unsupported update component %q", asset.Component)
 	}
@@ -412,7 +412,7 @@ func (a *Agent) downloadAndInstallCandidate(ctx context.Context, state *Operatio
 	httpClient.Timeout = 0
 	client := grab.NewClient()
 	client.HTTPClient = &httpClient
-	client.UserAgent = "boxfleet-agent/" + Version
+	client.UserAgent = "bfa/" + Version
 	response := client.Do(request)
 	progressTicker := time.NewTicker(2 * time.Second)
 	defer progressTicker.Stop()
@@ -545,7 +545,7 @@ func (a *Agent) streamBootstrapBinary(ctx context.Context, sourceURL, target, ex
 	httpClient.Timeout = 0
 	client := grab.NewClient()
 	client.HTTPClient = &httpClient
-	client.UserAgent = "boxfleet-agent/" + Version
+	client.UserAgent = "bfa/" + Version
 	response := client.Do(request)
 	if err := response.Err(); err != nil {
 		_ = os.Remove(temporary)
