@@ -192,15 +192,6 @@ function VerticalResourceBar({
             style={{ height: `${fillHeight}%` }}
           />
         ) : null}
-        {/* Subtle 4-step LED grid dividers for iStat-style quick height reading */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0"
-          style={{
-            backgroundImage:
-              "repeating-linear-gradient(to top, transparent 0, transparent 4px, color-mix(in oklab, var(--color-kumo-base) 55%, transparent) 4px, color-mix(in oklab, var(--color-kumo-base) 55%, transparent) 5px)"
-          }}
-        />
       </div>
       <span
         className={`text-[9px] font-medium leading-none tracking-tight ${
