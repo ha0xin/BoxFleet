@@ -30,6 +30,27 @@ func TestRecordHeartbeatPersistsHostSpecsAndMetricsTracker(t *testing.T) {
 			Virtualization: "kvm",
 			TCPCongestion:  "bbr",
 		},
+		NATProfile: &NodeNATProfile{
+			ProbedAt: "2026-12-26T05:00:00Z",
+			IPv4: &NATFamilyProbe{
+				Available:  true,
+				Direct:     false,
+				NATType:    "full_cone",
+				Mapping:    "endpoint_independent",
+				Filtering:  "endpoint_independent",
+				PublicIP:   "198.51.100.77",
+				PublicPort: 45123,
+				STUNServer: "stun.nextcloud.com:3478",
+			},
+			IPv6: &NATFamilyProbe{
+				Available:  true,
+				Direct:     true,
+				NATType:    "open_internet",
+				PublicIP:   "2001:db8::77",
+				PublicPort: 45124,
+				STUNServer: "stun.cloudflare.com:3478",
+			},
+		},
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -41,6 +62,15 @@ func TestRecordHeartbeatPersistsHostSpecsAndMetricsTracker(t *testing.T) {
 	gotSpec := specs[node.ID]
 	if gotSpec.CPUCores != 2 || gotSpec.TCPCongestion != "bbr" || gotSpec.Virtualization != "kvm" {
 		t.Fatalf("unexpected specs: %+v", gotSpec)
+	}
+
+	nats, err := store.ListNodeNATProfiles(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gotNAT, ok := nats[node.ID]
+	if !ok || gotNAT.IPv4 == nil || gotNAT.IPv4.NATType != "full_cone" || gotNAT.IPv6 == nil || !gotNAT.IPv6.Direct {
+		t.Fatalf("unexpected nat profile: %+v", gotNAT)
 	}
 
 	now := time.Now().UTC().Truncate(time.Second)

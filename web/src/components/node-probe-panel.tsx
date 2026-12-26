@@ -8,15 +8,22 @@ import {
   MemoryIcon,
   PulseIcon
 } from "@phosphor-icons/react";
-import { Badge, Button, Tooltip } from "@cloudflare/kumo";
+import { Badge, Button, LayerCard, Tooltip } from "@cloudflare/kumo";
 import { Meter as BaseMeter } from "@cloudflare/kumo/primitives/meter";
 
-import type { NodeHostSpecs, NodeLiveMetrics, NodeMetricsSeriesResponse } from "@/types";
+import type {
+  NATFamilyProbe,
+  NATType,
+  NodeHostSpecs,
+  NodeLiveMetrics,
+  NodeMetricsSeriesResponse,
+  NodeNATProfile
+} from "@/types";
 import { useAdminApi } from "@/admin/api";
 import { adminKeys, queryString, refreshIntervals } from "@/admin/query";
 import { TimeBarChart } from "@/components/chart/time-bar-chart";
 import type { TimeBucket, TimeSeries } from "@/components/chart/time-bar-chart";
-import { formatBytes, formatBytesPerSecond } from "@/utils";
+import { formatBytes, formatBytesPerSecond, formatDateTime, formatRelativeDistance } from "@/utils";
 
 type MetricsRange = "1h" | "6h" | "24h" | "7d";
 
@@ -86,17 +93,84 @@ function formatPlatform(raw?: string): string {
     .join(" ");
 }
 
+type NATMeta = {
+  label: string;
+  shortLabel: string;
+  variant: "success" | "info" | "warning" | "error" | "outline";
+  dot?: boolean;
+};
+
+export function describeNATType(type?: NATType | string): NATMeta {
+  switch (type) {
+    case "open_internet":
+      return { label: "Open Internet", shortLabel: "Open Internet", variant: "success", dot: true };
+    case "symmetric_firewall":
+      return { label: "Direct · Firewall", shortLabel: "Direct · FW", variant: "success", dot: true };
+    case "full_cone":
+      return { label: "Full Cone (NAT1)", shortLabel: "NAT1 · Full Cone", variant: "info" };
+    case "restricted_cone":
+      return { label: "Restricted (NAT2)", shortLabel: "NAT2 · Restricted", variant: "warning", dot: true };
+    case "port_restricted_cone":
+      return { label: "Port-Restricted (NAT3)", shortLabel: "NAT3 · Port-Restr", variant: "warning", dot: true };
+    case "cone_nat":
+      return { label: "Cone NAT", shortLabel: "Cone NAT", variant: "warning", dot: true };
+    case "symmetric":
+      return { label: "Symmetric (NAT4)", shortLabel: "NAT4 · Symmetric", variant: "error", dot: true };
+    case "nat":
+      return { label: "Behind NAT", shortLabel: "Behind NAT", variant: "warning", dot: true };
+    case "udp_blocked":
+      return { label: "UDP Blocked", shortLabel: "UDP Blocked", variant: "error", dot: true };
+    default:
+      return { label: "Unavailable", shortLabel: "Unavailable", variant: "outline" };
+  }
+}
+
+function formatNATBehavior(value?: string): string {
+  switch (value) {
+    case "endpoint_independent":
+      return "Endpoint-Independent";
+    case "address_dependent":
+      return "Address-Dependent";
+    case "address_port_dependent":
+      return "Address & Port-Dependent";
+    default:
+      return "—";
+  }
+}
+
+function formatSTUNEndpoint(probe?: NATFamilyProbe): string {
+  if (!probe?.public_ip) return "—";
+  if (!probe.public_port) return probe.public_ip;
+  return probe.public_ip.includes(":")
+    ? `[${probe.public_ip}]:${probe.public_port}`
+    : `${probe.public_ip}:${probe.public_port}`;
+}
+
+function primaryNATProbe(profile?: NodeNATProfile): { family: "IPv4" | "IPv6"; probe: NATFamilyProbe } | null {
+  if (!profile) return null;
+  if (profile.ipv4 && (profile.ipv4.available || profile.ipv4.nat_type === "udp_blocked")) {
+    return { family: "IPv4", probe: profile.ipv4 };
+  }
+  if (profile.ipv6 && (profile.ipv6.available || profile.ipv6.nat_type === "udp_blocked")) {
+    return { family: "IPv6", probe: profile.ipv6 };
+  }
+  return null;
+}
+
 /**
  * Compact hardware & kernel spec badges shown beneath the Node Detail header.
  */
 export function NodeSpecsStrip({
   specs,
-  uptimeSeconds
+  uptimeSeconds,
+  natProfile
 }: {
   specs?: NodeHostSpecs;
   uptimeSeconds?: number;
+  natProfile?: NodeNATProfile;
 }) {
-  if (!specs && !uptimeSeconds) return null;
+  const primaryNAT = primaryNATProbe(natProfile);
+  if (!specs && !uptimeSeconds && !primaryNAT) return null;
   const uptime = formatUptime(uptimeSeconds);
   const items: Array<{ key: string; label: string; tooltip?: string; highlight?: boolean }> = [];
 
@@ -135,7 +209,48 @@ export function NodeSpecsStrip({
     items.push({ key: "uptime", label: `up ${uptime}` });
   }
 
-  if (items.length === 0) return null;
+  if (items.length === 0 && !primaryNAT) return null;
+
+  const natMeta = primaryNAT ? describeNATType(primaryNAT.probe.nat_type) : null;
+  const natBadgeLabel =
+    primaryNAT && natMeta
+      ? primaryNAT.family === "IPv6"
+        ? `IPv6 ${natMeta.shortLabel}`
+        : natMeta.shortLabel
+      : "";
+
+  const natTooltip = natProfile ? (
+    <div className="flex min-w-[230px] flex-col gap-1.5 py-0.5 text-xs">
+      {(
+        [
+          ["IPv4", natProfile.ipv4],
+          ["IPv6", natProfile.ipv6]
+        ] as const
+      ).map(([family, probe]) => {
+        if (!probe) return null;
+        const meta = describeNATType(probe.nat_type);
+        return (
+          <div key={family} className="flex flex-col gap-0.5">
+            <div className="flex items-center justify-between gap-4">
+              <span className="opacity-80">{family}</span>
+              <span className="font-medium">{meta.label}</span>
+            </div>
+            {probe.available ? (
+              <div className="flex items-center justify-between gap-4 opacity-75">
+                <span>{probe.direct ? "Direct NIC IP" : "Behind NAT"}</span>
+                <span className="font-mono text-[11px]">{formatSTUNEndpoint(probe)}</span>
+              </div>
+            ) : null}
+          </div>
+        );
+      })}
+      {natProfile.probed_at ? (
+        <div className="border-t border-kumo-hairline/40 pt-1 text-[11px] opacity-75">
+          Probed {formatRelativeDistance(natProfile.probed_at, { pastUnderMinute: "just now" })}
+        </div>
+      ) : null}
+    </div>
+  ) : null;
 
   return (
     <div className="flex flex-wrap items-center gap-1.5">
@@ -151,6 +266,22 @@ export function NodeSpecsStrip({
           badge
         );
       })}
+      {primaryNAT && natMeta ? (
+        <Tooltip
+          side="top"
+          content={natTooltip}
+          render={
+            <span>
+              <Badge
+                variant={natMeta.variant}
+                appearance={natMeta.dot ? "dot" : "filled"}
+              >
+                {natBadgeLabel}
+              </Badge>
+            </span>
+          }
+        />
+      ) : null}
     </div>
   );
 }
@@ -562,5 +693,101 @@ export function NodeLiveMetricsSection({
         </div>
       ) : null}
     </section>
+  );
+}
+
+function NATFamilyPanel({
+  family,
+  probe
+}: {
+  family: "IPv4" | "IPv6";
+  probe?: NATFamilyProbe;
+}) {
+  const meta = describeNATType(probe?.nat_type);
+  const available = Boolean(probe?.available);
+
+  return (
+    <div className="flex flex-col gap-2.5 rounded-lg border border-kumo-hairline bg-kumo-canvas/60 p-3.5">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-xs font-semibold uppercase tracking-wide text-kumo-subtle">
+          {family}
+        </span>
+        <Badge variant={meta.variant} appearance={meta.dot ? "dot" : "filled"}>
+          {meta.label}
+        </Badge>
+      </div>
+
+      {available && probe ? (
+        <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-xs">
+          <dt className="text-kumo-subtle">Topology</dt>
+          <dd className="text-right font-medium text-kumo-default">
+            {probe.direct ? "Direct public IP" : "Behind NAT"}
+          </dd>
+
+          <dt className="text-kumo-subtle">UDP endpoint</dt>
+          <dd className="truncate text-right font-mono text-kumo-default">
+            {formatSTUNEndpoint(probe)}
+          </dd>
+
+          <dt className="text-kumo-subtle">Mapping</dt>
+          <dd className="text-right text-kumo-default">{formatNATBehavior(probe.mapping)}</dd>
+
+          <dt className="text-kumo-subtle">Filtering</dt>
+          <dd className="text-right text-kumo-default">{formatNATBehavior(probe.filtering)}</dd>
+
+          {probe.stun_server ? (
+            <>
+              <dt className="text-kumo-subtle">STUN server</dt>
+              <dd className="truncate text-right font-mono text-[11px] text-kumo-subtle">
+                {probe.stun_server}
+              </dd>
+            </>
+          ) : null}
+        </dl>
+      ) : (
+        <p className="text-xs text-kumo-subtle">
+          {probe?.nat_type === "udp_blocked"
+            ? probe.error || "Outbound UDP STUN probes timed out."
+            : `No ${family} connectivity detected on this node.`}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Detailed RFC 5780 STUN NAT & UDP connectivity diagnostics card shown in the
+ * Network & Config tab of Node Detail.
+ */
+export function NodeNATCard({ nat }: { nat?: NodeNATProfile }) {
+  return (
+    <LayerCard>
+      <LayerCard.Secondary className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-sm font-semibold text-kumo-default">NAT &amp; UDP connectivity</h2>
+        {nat?.probed_at ? (
+          <Tooltip
+            side="top"
+            content={formatDateTime(nat.probed_at)}
+            render={
+              <span className="text-xs text-kumo-subtle">
+                Probed {formatRelativeDistance(nat.probed_at, { pastUnderMinute: "just now" })}
+              </span>
+            }
+          />
+        ) : null}
+      </LayerCard.Secondary>
+      <LayerCard.Primary className="p-4">
+        {nat ? (
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <NATFamilyPanel family="IPv4" probe={nat.ipv4} />
+            <NATFamilyPanel family="IPv6" probe={nat.ipv6} />
+          </div>
+        ) : (
+          <p className="text-xs text-kumo-subtle">
+            No STUN NAT probe reported yet. Agents run an RFC 5780 UDP probe on startup and hourly.
+          </p>
+        )}
+      </LayerCard.Primary>
+    </LayerCard>
   );
 }

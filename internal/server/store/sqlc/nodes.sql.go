@@ -294,6 +294,43 @@ func (q *Queries) ListNodeLocations(ctx context.Context) ([]ListNodeLocationsRow
 	return items, nil
 }
 
+const listNodeNATProfiles = `-- name: ListNodeNATProfiles :many
+SELECT
+  node_id,
+  profile_json,
+  probed_at,
+  updated_at
+FROM node_nat_profiles
+`
+
+func (q *Queries) ListNodeNATProfiles(ctx context.Context) ([]NodeNatProfile, error) {
+	rows, err := q.db.QueryContext(ctx, listNodeNATProfiles)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []NodeNatProfile
+	for rows.Next() {
+		var i NodeNatProfile
+		if err := rows.Scan(
+			&i.NodeID,
+			&i.ProfileJson,
+			&i.ProbedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listNodeTrafficQuotas = `-- name: ListNodeTrafficQuotas :many
 SELECT
   node_id,
@@ -605,6 +642,35 @@ type UpsertNodeLocationParams struct {
 
 func (q *Queries) UpsertNodeLocation(ctx context.Context, arg UpsertNodeLocationParams) error {
 	_, err := q.db.ExecContext(ctx, upsertNodeLocation, arg.NodeID, arg.CountryCode)
+	return err
+}
+
+const upsertNodeNATProfile = `-- name: UpsertNodeNATProfile :exec
+INSERT INTO node_nat_profiles (
+  node_id,
+  profile_json,
+  probed_at,
+  updated_at
+) VALUES (
+  ?1,
+  ?2,
+  ?3,
+  strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+)
+ON CONFLICT(node_id) DO UPDATE SET
+  profile_json = excluded.profile_json,
+  probed_at = excluded.probed_at,
+  updated_at = excluded.updated_at
+`
+
+type UpsertNodeNATProfileParams struct {
+	NodeID      string `db:"node_id" json:"node_id"`
+	ProfileJson string `db:"profile_json" json:"profile_json"`
+	ProbedAt    string `db:"probed_at" json:"probed_at"`
+}
+
+func (q *Queries) UpsertNodeNATProfile(ctx context.Context, arg UpsertNodeNATProfileParams) error {
+	_, err := q.db.ExecContext(ctx, upsertNodeNATProfile, arg.NodeID, arg.ProfileJson, arg.ProbedAt)
 	return err
 }
 

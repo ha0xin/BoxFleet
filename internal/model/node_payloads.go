@@ -34,10 +34,32 @@ type Heartbeat struct {
 	MemoryBytes          int64      `json:"memory_bytes"`
 	RxBytes              int64      `json:"rx_bytes"`
 	TxBytes              int64      `json:"tx_bytes"`
-	CurrentConfigVersion string     `json:"current_config_version"`
-	CurrentConfigHash    string     `json:"current_config_hash"`
-	ReportedAt           string     `json:"reported_at"`
-	HostSpecs            *HostSpecs `json:"host_specs,omitempty"`
+	CurrentConfigVersion string          `json:"current_config_version"`
+	CurrentConfigHash    string          `json:"current_config_hash"`
+	ReportedAt           string          `json:"reported_at"`
+	HostSpecs            *HostSpecs      `json:"host_specs,omitempty"`
+	NATProfile           *NodeNATProfile `json:"nat_profile,omitempty"`
+}
+
+// NATFamilyProbe captures RFC 5780 STUN NAT behavior and interface topology
+// for one IP family (IPv4 or IPv6).
+type NATFamilyProbe struct {
+	Available   bool   `json:"available"`
+	Direct      bool   `json:"direct"`
+	NATType     string `json:"nat_type"`             // open_internet, symmetric_firewall, full_cone, restricted_cone, port_restricted_cone, cone_nat, symmetric, nat, udp_blocked, unavailable
+	Mapping     string `json:"mapping,omitempty"`    // endpoint_independent, address_dependent, address_port_dependent
+	Filtering   string `json:"filtering,omitempty"`  // endpoint_independent, address_dependent, address_port_dependent
+	PublicIP    string `json:"public_ip,omitempty"`
+	PublicPort  int    `json:"public_port,omitempty"`
+	STUNServer  string `json:"stun_server,omitempty"`
+	Error       string `json:"error,omitempty"`
+}
+
+// NodeNATProfile bundles the agent's latest IPv4 and IPv6 NAT/network-type probe.
+type NodeNATProfile struct {
+	ProbedAt string          `json:"probed_at"`
+	IPv4     *NATFamilyProbe `json:"ipv4,omitempty"`
+	IPv6     *NATFamilyProbe `json:"ipv6,omitempty"`
 }
 
 // HostSpecs describes slowly-changing node hardware, OS, and kernel network

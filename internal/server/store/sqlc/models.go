@@ -264,6 +264,13 @@ type NodeNameAlias struct {
 	CreatedAt string `db:"created_at" json:"created_at"`
 }
 
+type NodeNatProfile struct {
+	NodeID      string `db:"node_id" json:"node_id"`
+	ProfileJson string `db:"profile_json" json:"profile_json"`
+	ProbedAt    string `db:"probed_at" json:"probed_at"`
+	UpdatedAt   string `db:"updated_at" json:"updated_at"`
+}
+
 type NodeNetworkSnapshot struct {
 	NodeID        string `db:"node_id" json:"node_id"`
 	Revision      int64  `db:"revision" json:"revision"`

@@ -55,6 +55,7 @@ type adminNode struct {
 	TrafficCycle *db.NodeTrafficCycle    `json:"traffic_cycle,omitempty"`
 	HostSpecs    *db.HostSpecs           `json:"host_specs,omitempty"`
 	LiveMetrics  *db.SystemMetricsReport `json:"live_metrics,omitempty"`
+	NATProfile   *db.NodeNATProfile      `json:"nat_profile,omitempty"`
 }
 
 type adminNodePayload struct {
@@ -544,6 +545,10 @@ func adminNodesFromDB(ctx context.Context, store *db.DB, nodes []db.Node) ([]adm
 	if err != nil {
 		return nil, err
 	}
+	natProfiles, err := store.ListNodeNATProfiles(ctx)
+	if err != nil {
+		return nil, err
+	}
 	liveMetrics := store.LiveNodeMetrics(ids)
 	out := make([]adminNode, 0, len(nodes))
 	for _, node := range nodes {
@@ -567,6 +572,10 @@ func adminNodesFromDB(ctx context.Context, store *db.DB, nodes []db.Node) ([]adm
 		if metrics, ok := liveMetrics[node.ID]; ok {
 			metricsCopy := metrics
 			item.LiveMetrics = &metricsCopy
+		}
+		if nat, ok := natProfiles[node.ID]; ok {
+			natCopy := nat
+			item.NATProfile = &natCopy
 		}
 		item.HasActiveToken = !node.DeletedAt.Valid && hasToken[node.Name]
 		if operation, ok := operationByNodeID[node.ID]; ok {
@@ -636,6 +645,14 @@ func adminNodeResponse(ctx context.Context, store *db.DB, node db.Node) (adminNo
 	if specs, ok := hostSpecs[node.ID]; ok {
 		specsCopy := specs
 		item.HostSpecs = &specsCopy
+	}
+	natProfiles, err := store.ListNodeNATProfiles(ctx)
+	if err != nil {
+		return adminNode{}, err
+	}
+	if nat, ok := natProfiles[node.ID]; ok {
+		natCopy := nat
+		item.NATProfile = &natCopy
 	}
 	if metrics, ok := store.LiveNodeMetrics([]string{node.ID})[node.ID]; ok {
 		metricsCopy := metrics

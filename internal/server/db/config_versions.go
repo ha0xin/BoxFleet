@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/haoxin/boxfleet/internal/id"
@@ -303,6 +304,23 @@ func (db *DB) RecordHeartbeat(ctx context.Context, heartbeat Heartbeat) error {
 				Arch:           heartbeat.HostSpecs.Arch,
 				Virtualization: heartbeat.HostSpecs.Virtualization,
 				TcpCongestion:  heartbeat.HostSpecs.TCPCongestion,
+			}); err != nil {
+				return err
+			}
+		}
+		if heartbeat.NATProfile != nil {
+			natJSON, err := json.Marshal(heartbeat.NATProfile)
+			if err != nil {
+				return err
+			}
+			probedAt := strings.TrimSpace(heartbeat.NATProfile.ProbedAt)
+			if probedAt == "" {
+				probedAt = reportedAt
+			}
+			if err := q.UpsertNodeNATProfile(ctx, store.UpsertNodeNATProfileParams{
+				NodeID:      node.ID,
+				ProfileJson: string(natJSON),
+				ProbedAt:    probedAt,
 			}); err != nil {
 				return err
 			}

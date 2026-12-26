@@ -249,3 +249,28 @@ SELECT
   tcp_congestion,
   updated_at
 FROM node_host_specs;
+
+-- name: UpsertNodeNATProfile :exec
+INSERT INTO node_nat_profiles (
+  node_id,
+  profile_json,
+  probed_at,
+  updated_at
+) VALUES (
+  sqlc.arg(node_id),
+  sqlc.arg(profile_json),
+  sqlc.arg(probed_at),
+  strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+)
+ON CONFLICT(node_id) DO UPDATE SET
+  profile_json = excluded.profile_json,
+  probed_at = excluded.probed_at,
+  updated_at = excluded.updated_at;
+
+-- name: ListNodeNATProfiles :many
+SELECT
+  node_id,
+  profile_json,
+  probed_at,
+  updated_at
+FROM node_nat_profiles;

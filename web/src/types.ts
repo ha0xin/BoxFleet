@@ -91,11 +91,42 @@ export type NodeMetricsSeriesResponse = {
   points: NodeMetricsPoint[];
 };
 
+export type NATType =
+  | "open_internet"
+  | "symmetric_firewall"
+  | "full_cone"
+  | "restricted_cone"
+  | "port_restricted_cone"
+  | "cone_nat"
+  | "symmetric"
+  | "nat"
+  | "udp_blocked"
+  | "unavailable";
+
+export type NATFamilyProbe = {
+  available: boolean;
+  direct?: boolean;
+  nat_type: NATType;
+  mapping?: string;
+  filtering?: string;
+  public_ip?: string;
+  public_port?: number;
+  stun_server?: string;
+  error?: string;
+};
+
+export type NodeNATProfile = {
+  probed_at: string;
+  ipv4?: NATFamilyProbe;
+  ipv6?: NATFamilyProbe;
+};
+
 export type AdminNode = {
   network?: NodeNetworkSummary;
   traffic_cycle?: NodeTrafficCycle;
   host_specs?: NodeHostSpecs;
   live_metrics?: NodeLiveMetrics;
+  nat_profile?: NodeNATProfile;
   id: string;
   name: string;
   public_host: string;

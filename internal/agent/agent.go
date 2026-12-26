@@ -93,6 +93,8 @@ type Agent struct {
 	maintenanceMu     sync.Mutex
 	metricsMu         sync.Mutex
 	metricsSampler    *systemMetricsSampler
+	natMu             sync.Mutex
+	natProbe          *natProbeCache
 	// stateMu serializes LoadState/SaveState across the 1m config poll loop and
 	// the 15s telemetry reporting ticker so concurrent saves never clobber
 	// LastCounters or PendingTraffic.
@@ -613,6 +615,7 @@ func (a *Agent) Run(ctx context.Context) error {
 		a.runNetworkInventory(runCtx, scanLocalAddresses, watchLocalAddresses)
 	}()
 	defer func() { cancel(); <-inventoryDone }()
+	a.natProbeCache().maybeTriggerRefresh(runCtx)
 	a.poll(runCtx)
 	telemetryInterval := DefaultTelemetryInterval
 	if raw := strings.TrimSpace(a.Config.TelemetryInterval); raw != "" {
@@ -633,6 +636,7 @@ func (a *Agent) Run(ctx context.Context) error {
 				errorsOut <- context.Cause(runCtx)
 				return
 			case <-ticker.C:
+				a.natProbeCache().maybeTriggerRefresh(runCtx)
 				a.poll(runCtx)
 			}
 		}
@@ -872,8 +876,18 @@ func (a *Agent) ReportHeartbeat(ctx context.Context, response ConfigResponse, st
 		CurrentConfigHash:    response.Hash,
 		ReportedAt:           time.Now().UTC().Format(time.RFC3339Nano),
 		HostSpecs:            a.sampler().hostSpecs(),
+		NATProfile:           a.natProbeCache().latest(),
 	}
 	return a.postJSON(ctx, "/api/node/heartbeat", payload)
+}
+
+func (a *Agent) natProbeCache() *natProbeCache {
+	a.natMu.Lock()
+	defer a.natMu.Unlock()
+	if a.natProbe == nil {
+		a.natProbe = &natProbeCache{}
+	}
+	return a.natProbe
 }
 
 func (a *Agent) postJSON(ctx context.Context, path string, payload any) error {

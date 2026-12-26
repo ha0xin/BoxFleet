@@ -2,6 +2,7 @@ package db
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"math"
 	"sort"
@@ -14,6 +15,8 @@ import (
 
 type HostSpecs = model.HostSpecs
 type SystemMetricsReport = model.SystemMetricsReport
+type NATFamilyProbe = model.NATFamilyProbe
+type NodeNATProfile = model.NodeNATProfile
 
 const (
 	nodeMetricsRingCapacity = 240 // 1 hour at 15s intervals when ClickHouse is disabled
@@ -255,6 +258,25 @@ func (db *DB) ListNodeHostSpecs(ctx context.Context) (map[string]HostSpecs, erro
 			Virtualization: row.Virtualization,
 			TCPCongestion:  row.TcpCongestion,
 		}
+	}
+	return out, nil
+}
+
+func (db *DB) ListNodeNATProfiles(ctx context.Context) (map[string]NodeNATProfile, error) {
+	rows, err := db.q.ListNodeNATProfiles(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]NodeNATProfile, len(rows))
+	for _, row := range rows {
+		var profile NodeNATProfile
+		if err := json.Unmarshal([]byte(row.ProfileJson), &profile); err != nil {
+			continue
+		}
+		if profile.ProbedAt == "" {
+			profile.ProbedAt = row.ProbedAt
+		}
+		out[row.NodeID] = profile
 	}
 	return out, nil
 }
