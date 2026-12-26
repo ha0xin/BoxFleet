@@ -274,3 +274,92 @@ SELECT
   probed_at,
   updated_at
 FROM node_nat_profiles;
+
+-- name: GetNodeTrafficProvider :one
+SELECT
+  node_id,
+  provider,
+  config_json,
+  last_synced_at,
+  last_error,
+  provider_quota_bytes,
+  provider_used_bytes,
+  provider_reset_at,
+  provider_meta_json,
+  updated_at
+FROM node_traffic_providers
+WHERE node_id = sqlc.arg(node_id);
+
+-- name: ListNodeTrafficProviders :many
+SELECT
+  p.node_id,
+  p.provider,
+  p.config_json,
+  p.last_synced_at,
+  p.last_error,
+  p.provider_quota_bytes,
+  p.provider_used_bytes,
+  p.provider_reset_at,
+  p.provider_meta_json,
+  p.updated_at
+FROM node_traffic_providers p
+JOIN nodes n ON n.id = p.node_id
+WHERE n.deleted_at IS NULL;
+
+-- name: UpsertNodeTrafficProvider :exec
+INSERT INTO node_traffic_providers (
+  node_id,
+  provider,
+  config_json,
+  last_synced_at,
+  last_error,
+  provider_quota_bytes,
+  provider_used_bytes,
+  provider_reset_at,
+  provider_meta_json,
+  updated_at
+) VALUES (
+  sqlc.arg(node_id),
+  sqlc.arg(provider),
+  sqlc.arg(config_json),
+  sqlc.arg(last_synced_at),
+  sqlc.arg(last_error),
+  sqlc.arg(provider_quota_bytes),
+  sqlc.arg(provider_used_bytes),
+  sqlc.arg(provider_reset_at),
+  sqlc.arg(provider_meta_json),
+  strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+)
+ON CONFLICT(node_id) DO UPDATE SET
+  provider = excluded.provider,
+  config_json = excluded.config_json,
+  last_synced_at = excluded.last_synced_at,
+  last_error = excluded.last_error,
+  provider_quota_bytes = excluded.provider_quota_bytes,
+  provider_used_bytes = excluded.provider_used_bytes,
+  provider_reset_at = excluded.provider_reset_at,
+  provider_meta_json = excluded.provider_meta_json,
+  updated_at = excluded.updated_at;
+
+-- name: UpdateNodeTrafficProviderSync :exec
+UPDATE node_traffic_providers
+SET
+  last_synced_at = sqlc.arg(last_synced_at),
+  last_error = '',
+  provider_quota_bytes = sqlc.arg(provider_quota_bytes),
+  provider_used_bytes = sqlc.arg(provider_used_bytes),
+  provider_reset_at = sqlc.arg(provider_reset_at),
+  provider_meta_json = sqlc.arg(provider_meta_json),
+  updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+WHERE node_id = sqlc.arg(node_id);
+
+-- name: UpdateNodeTrafficProviderError :exec
+UPDATE node_traffic_providers
+SET
+  last_error = sqlc.arg(last_error),
+  updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+WHERE node_id = sqlc.arg(node_id);
+
+-- name: DeleteNodeTrafficProvider :exec
+DELETE FROM node_traffic_providers
+WHERE node_id = sqlc.arg(node_id);

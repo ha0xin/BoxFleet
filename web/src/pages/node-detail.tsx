@@ -263,6 +263,17 @@ export function NodeDetailPage() {
     }
   );
 
+  const syncProviderMutation = useAdminMutation<void, AdminNode>(
+    request,
+    (req) => req(`/api/admin/nodes/${encodeURIComponent(node!.id)}/traffic-provider/sync`, { method: "POST" }),
+    {
+      onSuccess: () => {
+        void queryClient.invalidateQueries({ queryKey: adminKeys.node(nodeId) });
+        void queryClient.invalidateQueries({ queryKey: adminKeys.nodes });
+      }
+    }
+  );
+
   const activityPoints = useMemo(
     () => activityQuery.data?.series[0]?.points ?? [],
     [activityQuery.data?.series]
@@ -597,7 +608,13 @@ export function NodeDetailPage() {
         />
 
         {cycle ? (
-          <NodeTrafficQuotaCard cycle={cycle} onEdit={() => setDialog("edit")} />
+          <NodeTrafficQuotaCard
+            cycle={cycle}
+            provider={node.traffic_provider}
+            onEdit={() => setDialog("edit")}
+            onSync={node.traffic_provider ? () => syncProviderMutation.mutate() : undefined}
+            syncing={syncProviderMutation.isPending}
+          />
         ) : null}
 
         {/* Compact section tabs */}

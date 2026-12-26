@@ -90,6 +90,16 @@ func (q *Queries) DeleteNodeNameAlias(ctx context.Context, arg DeleteNodeNameAli
 	return err
 }
 
+const deleteNodeTrafficProvider = `-- name: DeleteNodeTrafficProvider :exec
+DELETE FROM node_traffic_providers
+WHERE node_id = ?1
+`
+
+func (q *Queries) DeleteNodeTrafficProvider(ctx context.Context, nodeID string) error {
+	_, err := q.db.ExecContext(ctx, deleteNodeTrafficProvider, nodeID)
+	return err
+}
+
 const deleteNodeTrafficQuota = `-- name: DeleteNodeTrafficQuota :exec
 DELETE FROM node_traffic_quotas WHERE node_id = ?1
 `
@@ -209,6 +219,40 @@ func (q *Queries) GetNodeIDByNameOrAlias(ctx context.Context, name string) (stri
 	return id, err
 }
 
+const getNodeTrafficProvider = `-- name: GetNodeTrafficProvider :one
+SELECT
+  node_id,
+  provider,
+  config_json,
+  last_synced_at,
+  last_error,
+  provider_quota_bytes,
+  provider_used_bytes,
+  provider_reset_at,
+  provider_meta_json,
+  updated_at
+FROM node_traffic_providers
+WHERE node_id = ?1
+`
+
+func (q *Queries) GetNodeTrafficProvider(ctx context.Context, nodeID string) (NodeTrafficProvider, error) {
+	row := q.db.QueryRowContext(ctx, getNodeTrafficProvider, nodeID)
+	var i NodeTrafficProvider
+	err := row.Scan(
+		&i.NodeID,
+		&i.Provider,
+		&i.ConfigJson,
+		&i.LastSyncedAt,
+		&i.LastError,
+		&i.ProviderQuotaBytes,
+		&i.ProviderUsedBytes,
+		&i.ProviderResetAt,
+		&i.ProviderMetaJson,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const listNodeHostSpecs = `-- name: ListNodeHostSpecs :many
 SELECT
   node_id,
@@ -316,6 +360,57 @@ func (q *Queries) ListNodeNATProfiles(ctx context.Context) ([]NodeNatProfile, er
 			&i.NodeID,
 			&i.ProfileJson,
 			&i.ProbedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listNodeTrafficProviders = `-- name: ListNodeTrafficProviders :many
+SELECT
+  p.node_id,
+  p.provider,
+  p.config_json,
+  p.last_synced_at,
+  p.last_error,
+  p.provider_quota_bytes,
+  p.provider_used_bytes,
+  p.provider_reset_at,
+  p.provider_meta_json,
+  p.updated_at
+FROM node_traffic_providers p
+JOIN nodes n ON n.id = p.node_id
+WHERE n.deleted_at IS NULL
+`
+
+func (q *Queries) ListNodeTrafficProviders(ctx context.Context) ([]NodeTrafficProvider, error) {
+	rows, err := q.db.QueryContext(ctx, listNodeTrafficProviders)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []NodeTrafficProvider
+	for rows.Next() {
+		var i NodeTrafficProvider
+		if err := rows.Scan(
+			&i.NodeID,
+			&i.Provider,
+			&i.ConfigJson,
+			&i.LastSyncedAt,
+			&i.LastError,
+			&i.ProviderQuotaBytes,
+			&i.ProviderUsedBytes,
+			&i.ProviderResetAt,
+			&i.ProviderMetaJson,
 			&i.UpdatedAt,
 		); err != nil {
 			return nil, err
@@ -554,6 +649,58 @@ func (q *Queries) UpdateNode(ctx context.Context, arg UpdateNodeParams) (int64, 
 	return result.RowsAffected()
 }
 
+const updateNodeTrafficProviderError = `-- name: UpdateNodeTrafficProviderError :exec
+UPDATE node_traffic_providers
+SET
+  last_error = ?1,
+  updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+WHERE node_id = ?2
+`
+
+type UpdateNodeTrafficProviderErrorParams struct {
+	LastError string `db:"last_error" json:"last_error"`
+	NodeID    string `db:"node_id" json:"node_id"`
+}
+
+func (q *Queries) UpdateNodeTrafficProviderError(ctx context.Context, arg UpdateNodeTrafficProviderErrorParams) error {
+	_, err := q.db.ExecContext(ctx, updateNodeTrafficProviderError, arg.LastError, arg.NodeID)
+	return err
+}
+
+const updateNodeTrafficProviderSync = `-- name: UpdateNodeTrafficProviderSync :exec
+UPDATE node_traffic_providers
+SET
+  last_synced_at = ?1,
+  last_error = '',
+  provider_quota_bytes = ?2,
+  provider_used_bytes = ?3,
+  provider_reset_at = ?4,
+  provider_meta_json = ?5,
+  updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+WHERE node_id = ?6
+`
+
+type UpdateNodeTrafficProviderSyncParams struct {
+	LastSyncedAt       string `db:"last_synced_at" json:"last_synced_at"`
+	ProviderQuotaBytes int64  `db:"provider_quota_bytes" json:"provider_quota_bytes"`
+	ProviderUsedBytes  int64  `db:"provider_used_bytes" json:"provider_used_bytes"`
+	ProviderResetAt    string `db:"provider_reset_at" json:"provider_reset_at"`
+	ProviderMetaJson   string `db:"provider_meta_json" json:"provider_meta_json"`
+	NodeID             string `db:"node_id" json:"node_id"`
+}
+
+func (q *Queries) UpdateNodeTrafficProviderSync(ctx context.Context, arg UpdateNodeTrafficProviderSyncParams) error {
+	_, err := q.db.ExecContext(ctx, updateNodeTrafficProviderSync,
+		arg.LastSyncedAt,
+		arg.ProviderQuotaBytes,
+		arg.ProviderUsedBytes,
+		arg.ProviderResetAt,
+		arg.ProviderMetaJson,
+		arg.NodeID,
+	)
+	return err
+}
+
 const upsertNodeHostSpecs = `-- name: UpsertNodeHostSpecs :exec
 INSERT INTO node_host_specs (
   node_id,
@@ -671,6 +818,69 @@ type UpsertNodeNATProfileParams struct {
 
 func (q *Queries) UpsertNodeNATProfile(ctx context.Context, arg UpsertNodeNATProfileParams) error {
 	_, err := q.db.ExecContext(ctx, upsertNodeNATProfile, arg.NodeID, arg.ProfileJson, arg.ProbedAt)
+	return err
+}
+
+const upsertNodeTrafficProvider = `-- name: UpsertNodeTrafficProvider :exec
+INSERT INTO node_traffic_providers (
+  node_id,
+  provider,
+  config_json,
+  last_synced_at,
+  last_error,
+  provider_quota_bytes,
+  provider_used_bytes,
+  provider_reset_at,
+  provider_meta_json,
+  updated_at
+) VALUES (
+  ?1,
+  ?2,
+  ?3,
+  ?4,
+  ?5,
+  ?6,
+  ?7,
+  ?8,
+  ?9,
+  strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+)
+ON CONFLICT(node_id) DO UPDATE SET
+  provider = excluded.provider,
+  config_json = excluded.config_json,
+  last_synced_at = excluded.last_synced_at,
+  last_error = excluded.last_error,
+  provider_quota_bytes = excluded.provider_quota_bytes,
+  provider_used_bytes = excluded.provider_used_bytes,
+  provider_reset_at = excluded.provider_reset_at,
+  provider_meta_json = excluded.provider_meta_json,
+  updated_at = excluded.updated_at
+`
+
+type UpsertNodeTrafficProviderParams struct {
+	NodeID             string `db:"node_id" json:"node_id"`
+	Provider           string `db:"provider" json:"provider"`
+	ConfigJson         string `db:"config_json" json:"config_json"`
+	LastSyncedAt       string `db:"last_synced_at" json:"last_synced_at"`
+	LastError          string `db:"last_error" json:"last_error"`
+	ProviderQuotaBytes int64  `db:"provider_quota_bytes" json:"provider_quota_bytes"`
+	ProviderUsedBytes  int64  `db:"provider_used_bytes" json:"provider_used_bytes"`
+	ProviderResetAt    string `db:"provider_reset_at" json:"provider_reset_at"`
+	ProviderMetaJson   string `db:"provider_meta_json" json:"provider_meta_json"`
+}
+
+func (q *Queries) UpsertNodeTrafficProvider(ctx context.Context, arg UpsertNodeTrafficProviderParams) error {
+	_, err := q.db.ExecContext(ctx, upsertNodeTrafficProvider,
+		arg.NodeID,
+		arg.Provider,
+		arg.ConfigJson,
+		arg.LastSyncedAt,
+		arg.LastError,
+		arg.ProviderQuotaBytes,
+		arg.ProviderUsedBytes,
+		arg.ProviderResetAt,
+		arg.ProviderMetaJson,
+	)
 	return err
 }
 

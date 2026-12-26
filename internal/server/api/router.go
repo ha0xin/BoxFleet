@@ -121,6 +121,7 @@ func NewRouter(options Options) http.Handler {
 		r.Get("/nodes/{node}", adminNodeHandler(options.DB))
 		r.Get("/nodes/{node}/addresses", adminNodeAddressesHandler(options.DB))
 		r.Get("/nodes/{node}/metrics", adminNodeMetricsHandler(options.DB))
+		r.Post("/nodes/{node}/traffic-provider/sync", adminSyncNodeTrafficProviderHandler(options.DB))
 		r.Patch("/nodes/{node}", adminUpdateNodeHandler(options.DB))
 		r.Delete("/nodes/{node}", adminDeleteNodeHandler(options.DB))
 		r.Post("/nodes/{node}/restore", adminRestoreNodeHandler(options.DB))

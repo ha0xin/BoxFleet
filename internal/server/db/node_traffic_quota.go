@@ -15,9 +15,10 @@ const (
 	TrafficBillingInbound       = "inbound"
 	TrafficBillingMax           = "max"
 
-	TrafficSourceAuto    = "auto"
-	TrafficSourceNIC     = "nic"
-	TrafficSourceSingBox = "sing_box"
+	TrafficSourceAuto     = "auto"
+	TrafficSourceNIC      = "nic"
+	TrafficSourceSingBox  = "sing_box"
+	TrafficSourceProvider = "provider"
 )
 
 // NodeTrafficQuota configures a node's monthly traffic allowance, second-precision
@@ -283,11 +284,19 @@ func (db *DB) computeNodeTrafficCyclesWithQuotas(ctx context.Context, nodeIDs []
 	}
 	var err error
 	nowUTC := now.UTC()
+	providerRows, err := db.listNodeTrafficProviderRows(ctx)
+	if err != nil {
+		return nil, err
+	}
 
 	type nodePlan struct {
-		quota   NodeTrafficQuota
-		start   time.Time
-		end     time.Time
+		quota          NodeTrafficQuota
+		start          time.Time
+		end            time.Time
+		providerActive bool
+		providerQuota  int64
+		providerUsed   int64
+		providerReset  string
 	}
 	plans := make(map[string]nodePlan, len(nodeIDs))
 	nicWindows := make(map[string]NodeTrafficWindow)
@@ -296,8 +305,46 @@ func (db *DB) computeNodeTrafficCyclesWithQuotas(ctx context.Context, nodeIDs []
 		if !ok {
 			q = defaultNodeTrafficQuota()
 		}
-		start, end := computeMonthlyTrafficCycle(q.ResetAt, nowUTC)
-		plans[id] = nodePlan{quota: q, start: start, end: end}
+		var (
+			start, end     time.Time
+			providerActive bool
+			providerQuota  int64
+			providerUsed   int64
+			providerReset  string
+		)
+		if prov, ok := providerRows[id]; ok && strings.TrimSpace(prov.LastSyncedAt) != "" && (prov.ProviderQuotaBytes > 0 || strings.TrimSpace(prov.ProviderResetAt) != "") {
+			providerQuota = prov.ProviderQuotaBytes
+			providerUsed = prov.ProviderUsedBytes
+			providerReset = strings.TrimSpace(prov.ProviderResetAt)
+			if providerReset != "" {
+				if parsedReset, parseErr := time.Parse(time.RFC3339, providerReset); parseErr == nil {
+					if nowUTC.Before(parsedReset.UTC()) {
+						end = parsedReset.UTC()
+						start = previousMonthResetUTC(end)
+						providerActive = true
+					} else {
+						start, end = computeMonthlyTrafficCycle(providerReset, nowUTC)
+					}
+				} else {
+					start, end = computeMonthlyTrafficCycle(q.ResetAt, nowUTC)
+					providerActive = true
+				}
+			} else {
+				start, end = computeMonthlyTrafficCycle(q.ResetAt, nowUTC)
+				providerActive = true
+			}
+		} else {
+			start, end = computeMonthlyTrafficCycle(q.ResetAt, nowUTC)
+		}
+		plans[id] = nodePlan{
+			quota:          q,
+			start:          start,
+			end:            end,
+			providerActive: providerActive,
+			providerQuota:  providerQuota,
+			providerUsed:   providerUsed,
+			providerReset:  providerReset,
+		}
 		if q.TrafficSource == TrafficSourceAuto || q.TrafficSource == TrafficSourceNIC {
 			nicWindows[id] = NodeTrafficWindow{Start: start, End: end}
 		}
@@ -386,12 +433,28 @@ func (db *DB) computeNodeTrafficCyclesWithQuotas(ctx context.Context, nodeIDs []
 		}
 
 		cycleStartStr := plan.start.Format(time.RFC3339)
-		rawUsedBytes := billedTrafficBytes(plan.quota.BillingMode, rxBytes, txBytes)
+		quotaBytes := plan.quota.QuotaBytes
+		resetAt := plan.quota.ResetAt
+		billingMode := plan.quota.BillingMode
 		var appliedOffset int64
-		if plan.quota.CalibrationOffsetBytes != 0 && plan.quota.CalibrationCycleStart == cycleStartStr {
-			appliedOffset = plan.quota.CalibrationOffsetBytes
+		var usedBytes int64
+		if plan.providerQuota > 0 {
+			quotaBytes = plan.providerQuota
 		}
-		usedBytes := max(int64(0), rawUsedBytes+appliedOffset)
+		if plan.providerReset != "" {
+			resetAt = plan.providerReset
+		}
+		if plan.providerActive {
+			billingMode = TrafficBillingBidirectional
+			usedBytes = max(int64(0), plan.providerUsed)
+			effectiveSource = TrafficSourceProvider
+		} else {
+			rawUsedBytes := billedTrafficBytes(billingMode, rxBytes, txBytes)
+			if plan.quota.CalibrationOffsetBytes != 0 && plan.quota.CalibrationCycleStart == cycleStartStr {
+				appliedOffset = plan.quota.CalibrationOffsetBytes
+			}
+			usedBytes = max(int64(0), rawUsedBytes+appliedOffset)
+		}
 		cycleDur := plan.end.Sub(plan.start)
 		elapsed := nowUTC.Sub(plan.start)
 		if elapsed < 0 {
@@ -409,14 +472,14 @@ func (db *DB) computeNodeTrafficCyclesWithQuotas(ctx context.Context, nodeIDs []
 			projected = int64(math.Round(float64(usedBytes) / elapsedFraction))
 		}
 		percent := 0.0
-		if plan.quota.QuotaBytes > 0 {
-			percent = (float64(usedBytes) / float64(plan.quota.QuotaBytes)) * 100
+		if quotaBytes > 0 {
+			percent = (float64(usedBytes) / float64(quotaBytes)) * 100
 		}
 
 		out[id] = NodeTrafficCycle{
-			QuotaBytes:             plan.quota.QuotaBytes,
-			ResetAt:                plan.quota.ResetAt,
-			BillingMode:            plan.quota.BillingMode,
+			QuotaBytes:             quotaBytes,
+			ResetAt:                resetAt,
+			BillingMode:            billingMode,
 			TrafficSource:          plan.quota.TrafficSource,
 			EffectiveSource:        effectiveSource,
 			CycleStart:             cycleStartStr,
@@ -431,6 +494,16 @@ func (db *DB) computeNodeTrafficCyclesWithQuotas(ctx context.Context, nodeIDs []
 		}
 	}
 	return out, nil
+}
+
+func previousMonthResetUTC(endUTC time.Time) time.Time {
+	y, mo, anchorDay := endUTC.Date()
+	hour, minute, second := endUTC.Clock()
+	prevFirst := time.Date(y, mo-1, 1, 0, 0, 0, 0, time.UTC)
+	py, pmo, _ := prevFirst.Date()
+	lastDay := time.Date(py, pmo+1, 0, 0, 0, 0, 0, time.UTC).Day()
+	day := min(anchorDay, lastDay)
+	return time.Date(py, pmo, day, hour, minute, second, 0, time.UTC)
 }
 
 func (db *DB) sumNodeNICTrafficSQLite(ctx context.Context, windows map[string]NodeTrafficWindow) (map[string]NodeNICRangeSummary, error) {

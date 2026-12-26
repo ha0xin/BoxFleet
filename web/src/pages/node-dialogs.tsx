@@ -227,6 +227,9 @@ const editSchema = z.object({
   }, "Enter a valid non-negative number"),
   calibrate_unit: z.enum(["GB", "TB"]),
   clear_calibration: z.boolean(),
+  provider: z.enum(["none", "kiwivm"]),
+  kiwivm_veid: z.string(),
+  kiwivm_api_key: z.string(),
   // A node may publish several addresses (domain, IPv4, IPv6). The first is the
   // primary (mirrored to public_host server-side); each "selected" host yields a
   // client profile. Require at least one non-empty host and one selected.
@@ -300,6 +303,9 @@ function editDefaults(node: AdminNode): EditValues {
     calibrate_amount: "",
     calibrate_unit: quota.unit,
     clear_calibration: false,
+    provider: node.traffic_provider?.provider === "kiwivm" ? "kiwivm" : "none",
+    kiwivm_veid: node.traffic_provider?.veid ?? "",
+    kiwivm_api_key: "",
     hosts
   };
 }
@@ -334,19 +340,34 @@ export function EditNodeDialog({
         values.calibrate_amount.trim() !== ""
           ? quotaInputToBytes(values.calibrate_amount, values.calibrate_unit)
           : null;
+      const trafficProvider =
+        values.provider === "kiwivm"
+          ? {
+              provider: "kiwivm",
+              veid: values.kiwivm_veid.trim(),
+              ...(values.kiwivm_api_key.trim() ? { api_key: values.kiwivm_api_key.trim() } : {})
+            }
+          : node.traffic_provider
+            ? { provider: "none" }
+            : undefined;
       return req(`/api/admin/nodes/${encodeURIComponent(node.id)}`, {
         method: "PATCH",
         body: JSON.stringify({
           name: values.name.trim(),
           country_code: values.country_code.trim(),
-          traffic_quota: {
-            quota_bytes: quotaBytes,
-            reset_at: resetAt,
-            billing_mode: values.billing_mode,
-            traffic_source: values.traffic_source,
-            ...(calibratedBytes !== null ? { calibrated_used_bytes: calibratedBytes } : {}),
-            ...(values.clear_calibration && calibratedBytes === null ? { clear_calibration: true } : {})
-          },
+          ...(values.provider === "none"
+            ? {
+                traffic_quota: {
+                  quota_bytes: quotaBytes,
+                  reset_at: resetAt,
+                  billing_mode: values.billing_mode,
+                  traffic_source: values.traffic_source,
+                  ...(calibratedBytes !== null ? { calibrated_used_bytes: calibratedBytes } : {}),
+                  ...(values.clear_calibration && calibratedBytes === null ? { clear_calibration: true } : {})
+                }
+              }
+            : {}),
+          ...(trafficProvider ? { traffic_provider: trafficProvider } : {}),
           hosts
         })
       });
@@ -436,120 +457,167 @@ export function EditNodeDialog({
           <div className="border-t border-kumo-hairline pt-4">
             <fieldset className="m-0 flex flex-col gap-3 border-0 p-0">
               <legend className="mb-3 text-sm font-medium text-kumo-default">Monthly traffic quota</legend>
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_5.25rem] items-end gap-2">
-                  <div className="min-w-0">
+              <Select
+                className="w-full"
+                label="Quota source"
+                value={form.watch("provider")}
+                onValueChange={(value) => form.setValue("provider", (value ?? "none") as "none" | "kiwivm")}
+                items={{
+                  none: "Manual (agent NIC / sing-box)",
+                  kiwivm: "BandwagonHost (KiwiVM API)"
+                }}
+              />
+
+              {form.watch("provider") === "kiwivm" ? (
+                <div className="flex flex-col gap-3">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <Input
                       className="w-full min-w-0"
-                      label="Monthly limit"
-                      placeholder="Unlimited"
-                      type="text"
-                      inputMode="decimal"
+                      label="VEID"
+                      placeholder="e.g. 1842319"
                       autoCorrect="off"
                       autoCapitalize="none"
                       spellCheck={false}
-                      error={form.formState.errors.quota_amount?.message}
-                      {...form.register("quota_amount")}
+                      {...form.register("kiwivm_veid")}
                     />
-                  </div>
-                  <Select
-                    className="w-full"
-                    aria-label="Quota unit"
-                    value={form.watch("quota_unit")}
-                    onValueChange={(value) => form.setValue("quota_unit", (value ?? "GB") as "GB" | "TB")}
-                    items={{ GB: "GB", TB: "TB" }}
-                  />
-                </div>
-                <div className="flex min-w-0 items-end gap-1.5">
-                  <div className="min-w-0 flex-1">
                     <Input
                       className="w-full min-w-0"
-                      label={`Reset anchor (${formatLocalOffset(new Date())})`}
-                      type="datetime-local"
-                      step={1}
-                      error={form.formState.errors.reset_at_local?.message}
-                      {...form.register("reset_at_local")}
+                      label="API Key"
+                      type="password"
+                      placeholder={
+                        node.traffic_provider?.has_api_key
+                          ? "Leave blank to keep saved key"
+                          : "private_..."
+                      }
+                      autoCorrect="off"
+                      autoCapitalize="none"
+                      spellCheck={false}
+                      {...form.register("kiwivm_api_key")}
                     />
                   </div>
-                  {form.watch("reset_at_local") ? (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => form.setValue("reset_at_local", "")}
-                    >
-                      Clear
-                    </Button>
-                  ) : null}
+                  <p className="text-xs text-kumo-subtle">
+                    Syncs monthly allowance, billed usage (including DC multiplier), and exact reset timestamp from
+                    BandwagonHost KiwiVM every 15 minutes.
+                  </p>
                 </div>
-              </div>
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <Select
-                  className="w-full"
-                  label="Billing direction"
-                  value={form.watch("billing_mode")}
-                  onValueChange={(value) =>
-                    form.setValue("billing_mode", (value ?? "bidirectional") as NodeTrafficBillingMode)
-                  }
-                  items={BILLING_MODE_LABELS}
-                />
-                <Select
-                  className="w-full"
-                  label="Traffic source"
-                  value={form.watch("traffic_source")}
-                  onValueChange={(value) =>
-                    form.setValue("traffic_source", (value ?? "auto") as NodeTrafficSource)
-                  }
-                  items={TRAFFIC_SOURCE_LABELS}
-                />
-              </div>
-              <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_5.25rem_auto] items-end gap-2">
-                <div className="min-w-0">
-                  <Input
-                    className="w-full min-w-0"
-                    label="Calibrate current usage"
-                    labelTooltip="Align current cycle usage with your VPS provider panel. Resets automatically on the next billing cycle."
-                    placeholder={
-                      node.traffic_cycle
-                        ? `Current: ${formatBytes(node.traffic_cycle.used_bytes)}`
-                        : "Optional"
-                    }
-                    type="text"
-                    inputMode="decimal"
-                    autoCorrect="off"
-                    autoCapitalize="none"
-                    spellCheck={false}
-                    error={form.formState.errors.calibrate_amount?.message}
-                    {...form.register("calibrate_amount", {
-                      onChange: () => {
-                        if (form.getValues("clear_calibration")) {
-                          form.setValue("clear_calibration", false);
-                        }
+              ) : (
+                <>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_5.25rem] items-end gap-2">
+                      <div className="min-w-0">
+                        <Input
+                          className="w-full min-w-0"
+                          label="Monthly limit"
+                          placeholder="Unlimited"
+                          type="text"
+                          inputMode="decimal"
+                          autoCorrect="off"
+                          autoCapitalize="none"
+                          spellCheck={false}
+                          error={form.formState.errors.quota_amount?.message}
+                          {...form.register("quota_amount")}
+                        />
+                      </div>
+                      <Select
+                        className="w-full"
+                        aria-label="Quota unit"
+                        value={form.watch("quota_unit")}
+                        onValueChange={(value) => form.setValue("quota_unit", (value ?? "GB") as "GB" | "TB")}
+                        items={{ GB: "GB", TB: "TB" }}
+                      />
+                    </div>
+                    <div className="flex min-w-0 items-end gap-1.5">
+                      <div className="min-w-0 flex-1">
+                        <Input
+                          className="w-full min-w-0"
+                          label={`Reset anchor (${formatLocalOffset(new Date())})`}
+                          type="datetime-local"
+                          step={1}
+                          error={form.formState.errors.reset_at_local?.message}
+                          {...form.register("reset_at_local")}
+                        />
+                      </div>
+                      {form.watch("reset_at_local") ? (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => form.setValue("reset_at_local", "")}
+                        >
+                          Clear
+                        </Button>
+                      ) : null}
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <Select
+                      className="w-full"
+                      label="Billing direction"
+                      value={form.watch("billing_mode")}
+                      onValueChange={(value) =>
+                        form.setValue("billing_mode", (value ?? "bidirectional") as NodeTrafficBillingMode)
                       }
-                    })}
-                  />
-                </div>
-                <Select
-                  className="w-full"
-                  aria-label="Calibration unit"
-                  value={form.watch("calibrate_unit")}
-                  onValueChange={(value) => form.setValue("calibrate_unit", (value ?? "GB") as "GB" | "TB")}
-                  items={{ GB: "GB", TB: "TB" }}
-                />
-                {Boolean(node.traffic_cycle?.calibration_offset_bytes) && !form.watch("clear_calibration") ? (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => {
-                      form.setValue("calibrate_amount", "");
-                      form.setValue("clear_calibration", true);
-                    }}
-                  >
-                    Reset
-                  </Button>
-                ) : null}
-              </div>
+                      items={BILLING_MODE_LABELS}
+                    />
+                    <Select
+                      className="w-full"
+                      label="Traffic source"
+                      value={form.watch("traffic_source")}
+                      onValueChange={(value) =>
+                        form.setValue("traffic_source", (value ?? "auto") as NodeTrafficSource)
+                      }
+                      items={TRAFFIC_SOURCE_LABELS}
+                    />
+                  </div>
+                  <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_5.25rem_auto] items-end gap-2">
+                    <div className="min-w-0">
+                      <Input
+                        className="w-full min-w-0"
+                        label="Calibrate current usage"
+                        labelTooltip="Align current cycle usage with your VPS provider panel. Resets automatically on the next billing cycle."
+                        placeholder={
+                          node.traffic_cycle
+                            ? `Current: ${formatBytes(node.traffic_cycle.used_bytes)}`
+                            : "Optional"
+                        }
+                        type="text"
+                        inputMode="decimal"
+                        autoCorrect="off"
+                        autoCapitalize="none"
+                        spellCheck={false}
+                        error={form.formState.errors.calibrate_amount?.message}
+                        {...form.register("calibrate_amount", {
+                          onChange: () => {
+                            if (form.getValues("clear_calibration")) {
+                              form.setValue("clear_calibration", false);
+                            }
+                          }
+                        })}
+                      />
+                    </div>
+                    <Select
+                      className="w-full"
+                      aria-label="Calibration unit"
+                      value={form.watch("calibrate_unit")}
+                      onValueChange={(value) => form.setValue("calibrate_unit", (value ?? "GB") as "GB" | "TB")}
+                      items={{ GB: "GB", TB: "TB" }}
+                    />
+                    {Boolean(node.traffic_cycle?.calibration_offset_bytes) && !form.watch("clear_calibration") ? (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => {
+                          form.setValue("calibrate_amount", "");
+                          form.setValue("clear_calibration", true);
+                        }}
+                      >
+                        Reset
+                      </Button>
+                    ) : null}
+                  </div>
+                </>
+              )}
             </fieldset>
           </div>
 

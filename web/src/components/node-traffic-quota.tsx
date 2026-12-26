@@ -2,6 +2,7 @@ import type { CSSProperties } from "react";
 import { format } from "date-fns";
 import {
   ArrowDownIcon,
+  ArrowsClockwiseIcon,
   ArrowUpIcon,
   CalendarBlankIcon,
   PencilSimpleIcon,
@@ -11,7 +12,12 @@ import {
 import { Badge, Button, Tooltip } from "@cloudflare/kumo";
 import { Meter as BaseMeter } from "@cloudflare/kumo/primitives/meter";
 
-import type { NodeTrafficBillingMode, NodeTrafficCycle, NodeTrafficSource } from "@/types";
+import type {
+  NodeTrafficBillingMode,
+  NodeTrafficCycle,
+  NodeTrafficProviderStatus,
+  NodeTrafficSource
+} from "@/types";
 import { formatBytes, formatRelativeDistance } from "@/utils";
 
 export const GIB = 1024 ** 3;
@@ -39,7 +45,19 @@ export const TRAFFIC_SOURCE_LABELS: Record<NodeTrafficSource, string> = {
   sing_box: "sing-box"
 };
 
-export function effectiveSourceLabel(source: NodeTrafficCycle["effective_source"]): string {
+export function providerDisplayName(provider?: string): string {
+  switch (provider) {
+    case "kiwivm":
+      return "KiwiVM";
+    default:
+      return provider ? provider.toUpperCase() : "Provider API";
+  }
+}
+
+export function effectiveSourceLabel(
+  source: NodeTrafficCycle["effective_source"],
+  provider?: NodeTrafficProviderStatus
+): string {
   switch (source) {
     case "nic":
       return "Host NIC";
@@ -47,6 +65,8 @@ export function effectiveSourceLabel(source: NodeTrafficCycle["effective_source"
       return "sing-box";
     case "hybrid":
       return "NIC + sing-box";
+    case "provider":
+      return providerDisplayName(provider?.provider);
     default:
       return "No data";
   }
@@ -164,7 +184,13 @@ function valueTextClass(tone: "danger" | "warning" | "normal"): string {
   }
 }
 
-function QuotaTooltipContent({ cycle }: { cycle: NodeTrafficCycle }) {
+function QuotaTooltipContent({
+  cycle,
+  provider
+}: {
+  cycle: NodeTrafficCycle;
+  provider?: NodeTrafficProviderStatus;
+}) {
   const hasQuota = cycle.quota_bytes > 0;
   const remaining = hasQuota ? cycle.quota_bytes - cycle.used_bytes : 0;
   const overage = remaining < 0 ? Math.abs(remaining) : 0;
@@ -232,8 +258,19 @@ function QuotaTooltipContent({ cycle }: { cycle: NodeTrafficCycle }) {
         ) : null}
         <div className="flex items-center justify-between gap-4">
           <span>{BILLING_MODE_SHORT[cycle.billing_mode]}</span>
-          <span>{effectiveSourceLabel(cycle.effective_source)}</span>
+          <span>{effectiveSourceLabel(cycle.effective_source, provider)}</span>
         </div>
+        {provider?.last_synced_at ? (
+          <div className="flex items-center justify-between gap-4">
+            <span>Synced</span>
+            <span>
+              {formatRelativeDistance(provider.last_synced_at, { pastUnderMinute: "just now" })}
+            </span>
+          </div>
+        ) : null}
+        {provider?.last_error ? (
+          <div className="text-kumo-warning">{provider.last_error}</div>
+        ) : null}
       </div>
     </div>
   );
@@ -247,9 +284,11 @@ function QuotaTooltipContent({ cycle }: { cycle: NodeTrafficCycle }) {
  */
 export function NodeTrafficCell({
   cycle,
+  provider,
   maxCycleBytes = 0
 }: {
   cycle?: NodeTrafficCycle;
+  provider?: NodeTrafficProviderStatus;
   maxCycleBytes?: number;
 }) {
   if (!cycle) {
@@ -264,7 +303,7 @@ export function NodeTrafficCell({
     return (
       <Tooltip
         side="top"
-        content={<QuotaTooltipContent cycle={cycle} />}
+        content={<QuotaTooltipContent cycle={cycle} provider={provider} />}
         render={
           <div
             tabIndex={0}
@@ -304,7 +343,7 @@ export function NodeTrafficCell({
   return (
     <Tooltip
       side="top"
-      content={<QuotaTooltipContent cycle={cycle} />}
+      content={<QuotaTooltipContent cycle={cycle} provider={provider} />}
       render={
         <div
           tabIndex={0}
@@ -358,10 +397,16 @@ export function NodeTrafficCell({
  */
 export function NodeTrafficQuotaCard({
   cycle,
-  onEdit
+  provider,
+  onEdit,
+  onSync,
+  syncing = false
 }: {
   cycle: NodeTrafficCycle;
+  provider?: NodeTrafficProviderStatus;
   onEdit: () => void;
+  onSync?: () => void;
+  syncing?: boolean;
 }) {
   const hasQuota = cycle.quota_bytes > 0;
   const tone = hasQuota ? quotaTone(cycle.percent) : "normal";
@@ -475,9 +520,59 @@ export function NodeTrafficQuotaCard({
 
           <div className="flex items-center gap-1.5">
             <Badge variant="outline">{BILLING_MODE_SHORT[cycle.billing_mode]}</Badge>
-            <Badge variant="outline">{effectiveSourceLabel(cycle.effective_source)}</Badge>
+            {provider ? (
+              <Tooltip
+                side="top"
+                content={
+                  <div className="flex min-w-[210px] flex-col gap-1 py-0.5 text-xs">
+                    <div className="font-medium">
+                      {providerDisplayName(provider.provider)}
+                      {provider.veid ? ` · VEID ${provider.veid}` : ""}
+                    </div>
+                    {provider.node_datacenter ? (
+                      <div className="opacity-85">{provider.node_datacenter}</div>
+                    ) : null}
+                    {provider.plan ? (
+                      <div className="opacity-75">Plan: {provider.plan}</div>
+                    ) : null}
+                    {provider.data_multiplier && provider.data_multiplier !== 1 ? (
+                      <div className="opacity-85">Multiplier: ×{provider.data_multiplier}</div>
+                    ) : null}
+                    {provider.last_synced_at ? (
+                      <div className="opacity-75">
+                        Synced {formatRelativeDistance(provider.last_synced_at, { pastUnderMinute: "just now" })} (
+                        {formatExactDateTime(provider.last_synced_at)})
+                      </div>
+                    ) : null}
+                    {provider.last_error ? (
+                      <div className="text-kumo-warning">Last error: {provider.last_error}</div>
+                    ) : null}
+                  </div>
+                }
+                render={
+                  <span>
+                    <Badge variant={provider.last_error ? "warning" : "info"}>
+                      {effectiveSourceLabel(cycle.effective_source, provider)}
+                    </Badge>
+                  </span>
+                }
+              />
+            ) : (
+              <Badge variant="outline">{effectiveSourceLabel(cycle.effective_source)}</Badge>
+            )}
             {cycle.calibration_offset_bytes ? (
               <Badge variant="outline">Calibrated</Badge>
+            ) : null}
+            {provider && onSync ? (
+              <Button
+                size="xs"
+                variant="ghost"
+                icon={ArrowsClockwiseIcon}
+                loading={syncing}
+                onClick={onSync}
+              >
+                Sync
+              </Button>
             ) : null}
             <Button size="xs" variant="ghost" icon={PencilSimpleIcon} onClick={onEdit}>
               {hasQuota ? "Edit" : "Set quota"}

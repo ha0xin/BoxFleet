@@ -117,6 +117,9 @@ func runServer(ctx context.Context) error {
 	store.StartConnectionEventMaintenance(ctx, func(err error) {
 		logger.Warn().Err(err).Msg("flush stale active connections")
 	})
+	store.StartTrafficProviderSync(ctx, func(nodeID string, err error) {
+		logger.Warn().Str("node_id", nodeID).Err(err).Msg("sync node traffic provider")
+	})
 	if allowInsecureAdmin {
 		logger.Warn().Msg("admin API authentication disabled by --allow-insecure-admin")
 	}

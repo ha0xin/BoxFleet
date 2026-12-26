@@ -29,6 +29,7 @@
 *.local.json
 .env
 .env.*
+*.env
 
 # Go
 /coverage.out

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"net/http"
 	"net/url"
 	"cmp"
 	"slices"
@@ -38,6 +39,9 @@ type DB struct {
 	liveMetrics *NodeMetricsTracker
 	// eventStore is an optional columnar backend (ClickHouse) for connection_events.
 	eventStore ConnectionEventStore
+	// Optional overrides for traffic provider API tests (e.g. KiwiVM).
+	kiwiVMBaseURL      string
+	providerHTTPClient *http.Client
 	// transactional is only set on a private, transaction-scoped facade.
 	transactional bool
 }
@@ -77,6 +81,8 @@ func (db *DB) atomic(ctx context.Context, fn func(*DB) error) error {
 			activeConns:               db.activeConns,
 			liveMetrics:               db.liveMetrics,
 			eventStore:                db.eventStore,
+			kiwiVMBaseURL:             db.kiwiVMBaseURL,
+			providerHTTPClient:        db.providerHTTPClient,
 			transactional:             true,
 		})
 	})

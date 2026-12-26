@@ -51,11 +51,12 @@ type adminNode struct {
 	HasActiveToken bool                 `json:"has_active_token"`
 	// Hosts is the full ordered host list; public_host mirrors Hosts[0]. Each
 	// selected host produces a client connection profile.
-	Hosts        []db.NodeHost           `json:"hosts,omitempty"`
-	TrafficCycle *db.NodeTrafficCycle    `json:"traffic_cycle,omitempty"`
-	HostSpecs    *db.HostSpecs           `json:"host_specs,omitempty"`
-	LiveMetrics  *db.SystemMetricsReport `json:"live_metrics,omitempty"`
-	NATProfile   *db.NodeNATProfile      `json:"nat_profile,omitempty"`
+	Hosts           []db.NodeHost                 `json:"hosts,omitempty"`
+	TrafficCycle    *db.NodeTrafficCycle          `json:"traffic_cycle,omitempty"`
+	TrafficProvider *db.NodeTrafficProviderStatus `json:"traffic_provider,omitempty"`
+	HostSpecs       *db.HostSpecs                 `json:"host_specs,omitempty"`
+	LiveMetrics     *db.SystemMetricsReport       `json:"live_metrics,omitempty"`
+	NATProfile      *db.NodeNATProfile            `json:"nat_profile,omitempty"`
 }
 
 type adminNodePayload struct {
@@ -74,9 +75,10 @@ type adminNodePatchPayload struct {
 	// and public_host is then derived from the first entry). Single-host clients
 	// may still send public_host instead.
 	Hosts        *[]db.NodeHost       `json:"hosts"`
-	CountryCode  *string              `json:"country_code"`
-	TrafficQuota *db.NodeTrafficQuota `json:"traffic_quota"`
-	Status       *string              `json:"status"`
+	CountryCode     *string                      `json:"country_code"`
+	TrafficQuota    *db.NodeTrafficQuota         `json:"traffic_quota"`
+	TrafficProvider *db.NodeTrafficProviderInput `json:"traffic_provider"`
+	Status          *string                      `json:"status"`
 }
 
 type adminNodeBootstrapPayload struct {
@@ -422,7 +424,34 @@ func adminUpdateNodeHandler(store *db.DB) http.HandlerFunc {
 		if payload.TrafficQuota != nil {
 			params.TrafficQuota = payload.TrafficQuota
 		}
+		if payload.TrafficProvider != nil {
+			if _, err := store.ConfigureNodeTrafficProvider(r.Context(), existing.ID, *payload.TrafficProvider); err != nil {
+				writeAdminError(w, err)
+				return
+			}
+		}
 		node, err := store.UpdateNodeByName(r.Context(), chi.URLParam(r, "node"), params)
+		if err != nil {
+			writeAdminError(w, err)
+			return
+		}
+		resp, err := adminNodeResponse(r.Context(), store, node)
+		if err != nil {
+			writeAdminError(w, err)
+			return
+		}
+		writeJSON(w, resp)
+	}
+}
+
+func adminSyncNodeTrafficProviderHandler(store *db.DB) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		nodeRef := chi.URLParam(r, "node")
+		if _, err := store.SyncNodeTrafficProvider(r.Context(), nodeRef); err != nil {
+			writeAdminError(w, err)
+			return
+		}
+		node, err := store.GetNode(r.Context(), nodeRef)
 		if err != nil {
 			writeAdminError(w, err)
 			return
@@ -541,6 +570,10 @@ func adminNodesFromDB(ctx context.Context, store *db.DB, nodes []db.Node) ([]adm
 	if err != nil {
 		return nil, err
 	}
+	trafficProviders, err := store.ListNodeTrafficProviders(ctx)
+	if err != nil {
+		return nil, err
+	}
 	hostSpecs, err := store.ListNodeHostSpecs(ctx)
 	if err != nil {
 		return nil, err
@@ -564,6 +597,10 @@ func adminNodesFromDB(ctx context.Context, store *db.DB, nodes []db.Node) ([]adm
 		if cycle, ok := trafficCycles[node.ID]; ok {
 			cycleCopy := cycle
 			item.TrafficCycle = &cycleCopy
+		}
+		if prov, ok := trafficProviders[node.ID]; ok {
+			provCopy := prov
+			item.TrafficProvider = &provCopy
 		}
 		if specs, ok := hostSpecs[node.ID]; ok {
 			specsCopy := specs
@@ -637,6 +674,14 @@ func adminNodeResponse(ctx context.Context, store *db.DB, node db.Node) (adminNo
 	if cycle, ok := trafficCycles[node.ID]; ok {
 		cycleCopy := cycle
 		item.TrafficCycle = &cycleCopy
+	}
+	trafficProviders, err := store.ListNodeTrafficProviders(ctx)
+	if err != nil {
+		return adminNode{}, err
+	}
+	if prov, ok := trafficProviders[node.ID]; ok {
+		provCopy := prov
+		item.TrafficProvider = &provCopy
 	}
 	hostSpecs, err := store.ListNodeHostSpecs(ctx)
 	if err != nil {

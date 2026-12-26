@@ -447,7 +447,11 @@ export function NodesPage() {
                             <NodeHostCell node={node} onOpenAddresses={setAddressesNode} />
                           </Table.Cell>
                           <Table.Cell>
-                            <NodeTrafficCell cycle={node.traffic_cycle} maxCycleBytes={maxCycleBytes} />
+                            <NodeTrafficCell
+                              cycle={node.traffic_cycle}
+                              provider={node.traffic_provider}
+                              maxCycleBytes={maxCycleBytes}
+                            />
                           </Table.Cell>
                           <Table.Cell>
                             <NodeResourcesCell metrics={node.live_metrics} specs={node.host_specs} />

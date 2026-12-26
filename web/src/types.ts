@@ -20,8 +20,24 @@ export type NodeTrafficQuota = {
   clear_calibration?: boolean;
 };
 
+export type NodeTrafficProviderStatus = {
+  provider: "kiwivm" | string;
+  veid?: string;
+  has_api_key: boolean;
+  last_synced_at?: string;
+  last_error?: string;
+  quota_bytes?: number;
+  used_bytes?: number;
+  reset_at?: string;
+  plan?: string;
+  node_datacenter?: string;
+  node_location?: string;
+  data_multiplier?: number;
+  suspended?: boolean;
+};
+
 export type NodeTrafficCycle = NodeTrafficQuota & {
-  effective_source: "nic" | "sing_box" | "hybrid" | "none";
+  effective_source: "nic" | "sing_box" | "hybrid" | "provider" | "none";
   cycle_start: string;
   cycle_end: string;
   used_bytes: number;
@@ -124,6 +140,7 @@ export type NodeNATProfile = {
 export type AdminNode = {
   network?: NodeNetworkSummary;
   traffic_cycle?: NodeTrafficCycle;
+  traffic_provider?: NodeTrafficProviderStatus;
   host_specs?: NodeHostSpecs;
   live_metrics?: NodeLiveMetrics;
   nat_profile?: NodeNATProfile;

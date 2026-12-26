@@ -358,6 +358,19 @@ type NodeToken struct {
 	RevokedAt   sql.NullString `db:"revoked_at" json:"revoked_at"`
 }
 
+type NodeTrafficProvider struct {
+	NodeID             string `db:"node_id" json:"node_id"`
+	Provider           string `db:"provider" json:"provider"`
+	ConfigJson         string `db:"config_json" json:"config_json"`
+	LastSyncedAt       string `db:"last_synced_at" json:"last_synced_at"`
+	LastError          string `db:"last_error" json:"last_error"`
+	ProviderQuotaBytes int64  `db:"provider_quota_bytes" json:"provider_quota_bytes"`
+	ProviderUsedBytes  int64  `db:"provider_used_bytes" json:"provider_used_bytes"`
+	ProviderResetAt    string `db:"provider_reset_at" json:"provider_reset_at"`
+	ProviderMetaJson   string `db:"provider_meta_json" json:"provider_meta_json"`
+	UpdatedAt          string `db:"updated_at" json:"updated_at"`
+}
+
 type NodeTrafficQuota struct {
 	NodeID                 string `db:"node_id" json:"node_id"`
 	QuotaBytes             int64  `db:"quota_bytes" json:"quota_bytes"`
