@@ -260,6 +260,13 @@ type NodeNetworkSnapshot struct {
 	Error         string `db:"error" json:"error"`
 }
 
+type NodeNetworkTrafficMinutely struct {
+	NodeID       string `db:"node_id" json:"node_id"`
+	BucketMinute string `db:"bucket_minute" json:"bucket_minute"`
+	RxBytes      int64  `db:"rx_bytes" json:"rx_bytes"`
+	TxBytes      int64  `db:"tx_bytes" json:"tx_bytes"`
+}
+
 type NodeObservedIp struct {
 	NodeID     string `db:"node_id" json:"node_id"`
 	Family     int64  `db:"family" json:"family"`
@@ -327,6 +334,15 @@ type NodeToken struct {
 	CreatedAt   string         `db:"created_at" json:"created_at"`
 	LastUsedAt  sql.NullString `db:"last_used_at" json:"last_used_at"`
 	RevokedAt   sql.NullString `db:"revoked_at" json:"revoked_at"`
+}
+
+type NodeTrafficQuota struct {
+	NodeID        string `db:"node_id" json:"node_id"`
+	QuotaBytes    int64  `db:"quota_bytes" json:"quota_bytes"`
+	ResetAt       string `db:"reset_at" json:"reset_at"`
+	BillingMode   string `db:"billing_mode" json:"billing_mode"`
+	TrafficSource string `db:"traffic_source" json:"traffic_source"`
+	UpdatedAt     string `db:"updated_at" json:"updated_at"`
 }
 
 type NodeUpdateCampaign struct {

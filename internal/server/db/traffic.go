@@ -22,6 +22,7 @@ const (
 
 type TrafficReport = model.TrafficReport
 type TrafficDelta = model.TrafficDelta
+type HostNetworkDelta = model.HostNetworkDelta
 
 func (db *DB) TrafficDeltaRetentionDays(ctx context.Context) (int64, error) {
 	value, err := db.settingInt(ctx, SettingTrafficDeltaRetentionDays, DefaultTrafficDeltaRetentionDays)
@@ -133,6 +134,24 @@ func (db *DB) RecordTrafficReport(ctx context.Context, report TrafficReport) err
 				return err
 			}
 		}
+		if report.HostNetwork != nil && (report.HostNetwork.RxBytesDelta > 0 || report.HostNetwork.TxBytesDelta > 0) {
+			obsStr := report.HostNetwork.ObservedAt
+			if obsStr == "" {
+				obsStr = reportedAt
+			}
+			obsTime := parseInstantOrNow(obsStr, nowTime)
+			if skew := nowTime.Sub(obsTime); skew > 5*time.Minute || skew < -5*time.Minute {
+				obsTime = nowTime
+			}
+			if err := db.eventStore.InsertNodeNetworkTrafficMinutes(ctx, []NodeNetworkTrafficMinuteRow{{
+				BucketMinute: obsTime.UTC().Truncate(time.Minute),
+				NodeID:       node.ID,
+				RxBytes:      max(0, report.HostNetwork.RxBytesDelta),
+				TxBytes:      max(0, report.HostNetwork.TxBytesDelta),
+			}}); err != nil {
+				return err
+			}
+		}
 		return db.withTx(ctx, func(q *store.Queries) error {
 			if err := q.CreateTrafficReport(ctx, store.CreateTrafficReportParams{
 				ID:          reportID,
@@ -241,9 +260,29 @@ func (db *DB) RecordTrafficReport(ctx context.Context, report TrafficReport) err
 				return err
 			}
 		}
+		if report.HostNetwork != nil && (report.HostNetwork.RxBytesDelta > 0 || report.HostNetwork.TxBytesDelta > 0) {
+			obsStr := report.HostNetwork.ObservedAt
+			if obsStr == "" {
+				obsStr = reportedAt
+			}
+			obsTime := parseInstantOrNow(obsStr, time.Now().UTC())
+			if err := q.UpsertNodeNetworkTrafficMinute(ctx, store.UpsertNodeNetworkTrafficMinuteParams{
+				NodeID:       node.ID,
+				BucketMinute: obsTime.UTC().Truncate(time.Minute).Format(time.RFC3339),
+				RxBytes:      max(0, report.HostNetwork.RxBytesDelta),
+				TxBytes:      max(0, report.HostNetwork.TxBytesDelta),
+			}); err != nil {
+				return err
+			}
+		}
 		if pruneCutoff != "" {
 			if err := q.DeleteTrafficUsageDeltasBefore(ctx, pruneCutoff); err != nil {
 				return err
+			}
+			if report.HostNetwork != nil {
+				if err := q.DeleteNodeNetworkTrafficMinutesBefore(ctx, pruneCutoff); err != nil {
+					return err
+				}
 			}
 		}
 		return nil

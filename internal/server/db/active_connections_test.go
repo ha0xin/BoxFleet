@@ -8,10 +8,11 @@ import (
 )
 
 type fakeEventStore struct {
-	mu       sync.Mutex
-	inserted []ConnectionEventRow
-	traffic  []TrafficMinuteRow
-	retDays  int64
+	mu          sync.Mutex
+	inserted    []ConnectionEventRow
+	traffic     []TrafficMinuteRow
+	nodeNetRows []NodeNetworkTrafficMinuteRow
+	retDays     int64
 }
 
 func (f *fakeEventStore) InsertConnectionEvents(_ context.Context, rows []ConnectionEventRow) error {
@@ -38,6 +39,57 @@ func (f *fakeEventStore) InsertTrafficMinutes(_ context.Context, rows []TrafficM
 	defer f.mu.Unlock()
 	f.traffic = append(f.traffic, rows...)
 	return nil
+}
+
+func (f *fakeEventStore) InsertNodeNetworkTrafficMinutes(_ context.Context, rows []NodeNetworkTrafficMinuteRow) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.nodeNetRows = append(f.nodeNetRows, rows...)
+	return nil
+}
+
+func (f *fakeEventStore) SumNodeNICTraffic(_ context.Context, windows map[string]NodeTrafficWindow) (map[string]NodeNICRangeSummary, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	out := make(map[string]NodeNICRangeSummary)
+	for _, r := range f.nodeNetRows {
+		w, ok := windows[r.NodeID]
+		if !ok {
+			continue
+		}
+		if r.BucketMinute.Before(w.Start.UTC().Truncate(time.Minute)) || !r.BucketMinute.Before(w.End.UTC().Truncate(time.Minute)) {
+			continue
+		}
+		cur := out[r.NodeID]
+		cur.RxBytes += r.RxBytes
+		cur.TxBytes += r.TxBytes
+		if !cur.HasData || r.BucketMinute.Before(cur.FirstMinute) {
+			cur.FirstMinute = r.BucketMinute
+		}
+		cur.HasData = true
+		out[r.NodeID] = cur
+	}
+	return out, nil
+}
+
+func (f *fakeEventStore) SumNodeSingBoxTraffic(_ context.Context, windows map[string]NodeTrafficWindow) (map[string]NodeSingBoxRangeSummary, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	out := make(map[string]NodeSingBoxRangeSummary)
+	for _, r := range f.traffic {
+		w, ok := windows[r.NodeID]
+		if !ok {
+			continue
+		}
+		if r.BucketMinute.Before(w.Start.UTC().Truncate(time.Minute)) || !r.BucketMinute.Before(w.End.UTC().Truncate(time.Minute)) {
+			continue
+		}
+		cur := out[r.NodeID]
+		cur.UplinkRawBytes += r.UplinkRawBytes
+		cur.DownlinkRawBytes += r.DownlinkRawBytes
+		out[r.NodeID] = cur
+	}
+	return out, nil
 }
 
 func (f *fakeEventStore) TrafficSeries(context.Context, TrafficSeriesFilter, trafficSeriesScope, []string, map[string]string, map[string]string) (TrafficSeriesResult, error) {

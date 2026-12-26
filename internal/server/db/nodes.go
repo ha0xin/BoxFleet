@@ -48,7 +48,10 @@ type UpdateNodeParams struct {
 	// CountryCode, when non-nil, replaces the node's ISO 3166-1 alpha-2 country
 	// code ("" clears it). Nil preserves the existing code.
 	CountryCode *string
-	Status      string
+	// TrafficQuota, when non-nil, replaces the node's monthly traffic quota
+	// configuration. Nil preserves the existing configuration.
+	TrafficQuota *NodeTrafficQuota
+	Status       string
 }
 
 func normalizeCountryCode(raw string) (string, error) {
@@ -353,6 +356,14 @@ func (db *DB) UpdateNodeByName(ctx context.Context, currentName string, params U
 		}
 		nextCountryCode = &code
 	}
+	var nextTrafficQuota *NodeTrafficQuota
+	if params.TrafficQuota != nil {
+		normalizedQuota, err := normalizeNodeTrafficQuota(*params.TrafficQuota)
+		if err != nil {
+			return Node{}, err
+		}
+		nextTrafficQuota = &normalizedQuota
+	}
 	err = db.withTx(ctx, func(qtx *store.Queries) error {
 		existing, err := resolveNode(ctx, qtx, currentName, false)
 		if err != nil {
@@ -378,12 +389,30 @@ func (db *DB) UpdateNodeByName(ctx context.Context, currentName string, params U
 		}
 		if nextCountryCode != nil {
 			if *nextCountryCode == "" {
-				return qtx.DeleteNodeLocation(ctx, existing.ID)
-			}
-			return qtx.UpsertNodeLocation(ctx, store.UpsertNodeLocationParams{
+				if err := qtx.DeleteNodeLocation(ctx, existing.ID); err != nil {
+					return err
+				}
+			} else if err := qtx.UpsertNodeLocation(ctx, store.UpsertNodeLocationParams{
 				NodeID:      existing.ID,
 				CountryCode: *nextCountryCode,
-			})
+			}); err != nil {
+				return err
+			}
+		}
+		if nextTrafficQuota != nil {
+			if isDefaultNodeTrafficQuota(*nextTrafficQuota) {
+				if err := qtx.DeleteNodeTrafficQuota(ctx, existing.ID); err != nil {
+					return err
+				}
+			} else if err := qtx.UpsertNodeTrafficQuota(ctx, store.UpsertNodeTrafficQuotaParams{
+				NodeID:        existing.ID,
+				QuotaBytes:    nextTrafficQuota.QuotaBytes,
+				ResetAt:       nextTrafficQuota.ResetAt,
+				BillingMode:   nextTrafficQuota.BillingMode,
+				TrafficSource: nextTrafficQuota.TrafficSource,
+			}); err != nil {
+				return err
+			}
 		}
 		return nil
 	})

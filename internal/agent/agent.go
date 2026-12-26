@@ -88,7 +88,9 @@ type Agent struct {
 	heartbeatConfirmed atomic.Bool
 	lastClockWarnUnix  atomic.Int64
 	TrafficReporter    func(context.Context) error
-	maintenanceMu      sync.Mutex
+	// HostNetworkReader overrides /proc/net/dev sampling in tests.
+	HostNetworkReader func() (map[string]HostInterfaceCounter, error)
+	maintenanceMu     sync.Mutex
 	// stateMu serializes LoadState/SaveState across the 1m config poll loop and
 	// the 15s telemetry reporting ticker so concurrent saves never clobber
 	// LastCounters or PendingTraffic.
@@ -115,12 +117,14 @@ type ConfigResponse struct {
 }
 
 type State struct {
-	BootID                    string               `json:"boot_id"`
-	Sequence                  int64                `json:"sequence"`
-	LastCounters              map[string]int64     `json:"last_counters"`
-	CounterEpoch              map[string]int64     `json:"counter_epoch"`
-	AppliedConfigHash         string               `json:"applied_config_hash"`
-	PendingTraffic            *model.TrafficReport `json:"pending_traffic,omitempty"`
+	BootID                    string                          `json:"boot_id"`
+	Sequence                  int64                           `json:"sequence"`
+	LastCounters              map[string]int64                `json:"last_counters"`
+	CounterEpoch              map[string]int64                `json:"counter_epoch"`
+	HostNetworkCounters       map[string]HostInterfaceCounter `json:"host_network_counters,omitempty"`
+	HostNetworkInitialized    bool                            `json:"host_network_initialized,omitempty"`
+	AppliedConfigHash         string                          `json:"applied_config_hash"`
+	PendingTraffic            *model.TrafficReport            `json:"pending_traffic,omitempty"`
 	// PendingConnections stages one connection telemetry report across the POST,
 	// exactly as PendingTraffic does. ConnectionSequence is its own counter so
 	// the two reports keep independent, gapless (boot id, sequence) idempotency
@@ -729,7 +733,15 @@ func (a *Agent) ReportTraffic(ctx context.Context) error {
 			ObservedAt:    now,
 		})
 	}
-	if len(deltas) == 0 {
+	var hostNetDelta *model.HostNetworkDelta
+	reader := a.HostNetworkReader
+	if reader == nil {
+		reader = readHostNetworkCounters
+	}
+	if counters, netErr := reader(); netErr == nil && len(counters) > 0 {
+		hostNetDelta = computeHostNetworkDelta(&state, counters, now)
+	}
+	if len(deltas) == 0 && hostNetDelta == nil {
 		return a.SaveState(state)
 	}
 	state.Sequence++
@@ -738,6 +750,7 @@ func (a *Agent) ReportTraffic(ctx context.Context) error {
 		AgentBootID: state.BootID,
 		ReportedAt:  now,
 		Deltas:      deltas,
+		HostNetwork: hostNetDelta,
 	}
 	state.PendingTraffic = &payload
 	if err := a.SaveState(state); err != nil {

@@ -185,7 +185,8 @@ describe("ActivityPanel", () => {
         onTimeRangeChange={() => {}}
       />
     ));
-    expect(screen.getByRole("button", { name: "Hourly" }).hasAttribute("disabled")).toBe(true);
+    const hourlyButton = screen.getByRole("button", { name: "Hourly" });
+    expect(hourlyButton.hasAttribute("disabled") || hourlyButton.getAttribute("aria-disabled") === "true").toBe(true);
     expect(screen.getByRole("button", { name: "Daily" }).getAttribute("aria-pressed")).toBe("true");
   });
 });

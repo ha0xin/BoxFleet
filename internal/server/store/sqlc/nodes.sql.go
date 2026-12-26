@@ -90,6 +90,15 @@ func (q *Queries) DeleteNodeNameAlias(ctx context.Context, arg DeleteNodeNameAli
 	return err
 }
 
+const deleteNodeTrafficQuota = `-- name: DeleteNodeTrafficQuota :exec
+DELETE FROM node_traffic_quotas WHERE node_id = ?1
+`
+
+func (q *Queries) DeleteNodeTrafficQuota(ctx context.Context, nodeID string) error {
+	_, err := q.db.ExecContext(ctx, deleteNodeTrafficQuota, nodeID)
+	return err
+}
+
 const getNodeByIDIncludingDeleted = `-- name: GetNodeByIDIncludingDeleted :one
 SELECT id, name, public_host, hosts_json, status, sing_box_version, last_seen_at, deleted_at, created_at, updated_at FROM nodes WHERE id = ?1
 `
@@ -219,6 +228,47 @@ func (q *Queries) ListNodeLocations(ctx context.Context) ([]ListNodeLocationsRow
 	for rows.Next() {
 		var i ListNodeLocationsRow
 		if err := rows.Scan(&i.NodeID, &i.CountryCode); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listNodeTrafficQuotas = `-- name: ListNodeTrafficQuotas :many
+SELECT
+  node_id,
+  quota_bytes,
+  reset_at,
+  billing_mode,
+  traffic_source,
+  updated_at
+FROM node_traffic_quotas
+`
+
+func (q *Queries) ListNodeTrafficQuotas(ctx context.Context) ([]NodeTrafficQuota, error) {
+	rows, err := q.db.QueryContext(ctx, listNodeTrafficQuotas)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []NodeTrafficQuota
+	for rows.Next() {
+		var i NodeTrafficQuota
+		if err := rows.Scan(
+			&i.NodeID,
+			&i.QuotaBytes,
+			&i.ResetAt,
+			&i.BillingMode,
+			&i.TrafficSource,
+			&i.UpdatedAt,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -425,5 +475,48 @@ type UpsertNodeLocationParams struct {
 
 func (q *Queries) UpsertNodeLocation(ctx context.Context, arg UpsertNodeLocationParams) error {
 	_, err := q.db.ExecContext(ctx, upsertNodeLocation, arg.NodeID, arg.CountryCode)
+	return err
+}
+
+const upsertNodeTrafficQuota = `-- name: UpsertNodeTrafficQuota :exec
+INSERT INTO node_traffic_quotas (
+  node_id,
+  quota_bytes,
+  reset_at,
+  billing_mode,
+  traffic_source,
+  updated_at
+) VALUES (
+  ?1,
+  ?2,
+  ?3,
+  ?4,
+  ?5,
+  strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+)
+ON CONFLICT(node_id) DO UPDATE SET
+  quota_bytes = excluded.quota_bytes,
+  reset_at = excluded.reset_at,
+  billing_mode = excluded.billing_mode,
+  traffic_source = excluded.traffic_source,
+  updated_at = excluded.updated_at
+`
+
+type UpsertNodeTrafficQuotaParams struct {
+	NodeID        string `db:"node_id" json:"node_id"`
+	QuotaBytes    int64  `db:"quota_bytes" json:"quota_bytes"`
+	ResetAt       string `db:"reset_at" json:"reset_at"`
+	BillingMode   string `db:"billing_mode" json:"billing_mode"`
+	TrafficSource string `db:"traffic_source" json:"traffic_source"`
+}
+
+func (q *Queries) UpsertNodeTrafficQuota(ctx context.Context, arg UpsertNodeTrafficQuotaParams) error {
+	_, err := q.db.ExecContext(ctx, upsertNodeTrafficQuota,
+		arg.NodeID,
+		arg.QuotaBytes,
+		arg.ResetAt,
+		arg.BillingMode,
+		arg.TrafficSource,
+	)
 	return err
 }

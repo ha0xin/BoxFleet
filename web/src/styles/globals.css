@@ -541,3 +541,75 @@
     border-end-end-radius: 0;
   }
 }
+
+@property --bf-ring-value {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
+
+@property --bf-ring-projected {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
+
+/* Semantic <progress> styled as a circular gauge ring using conic-gradient +
+   background-clip: border-area with mask-image fallback for Firefox. */
+progress.bf-progress-ring {
+  appearance: none;
+  --ring-size: 74px;
+  --ring-thickness: 7px;
+  --ring-track: var(--color-kumo-tint);
+  --ring-fill: var(--color-kumo-brand);
+  --ring-projected: color-mix(in oklab, var(--ring-fill) 28%, var(--ring-track));
+  inline-size: var(--ring-size);
+  block-size: var(--ring-size);
+  border-radius: 50%;
+  border: var(--ring-thickness) solid transparent;
+  background-origin: border-box;
+  background-clip: border-area;
+  background-image: conic-gradient(
+    var(--ring-fill) calc(var(--bf-ring-value) * 1%),
+    var(--ring-projected) calc(var(--bf-ring-value) * 1%) calc(var(--bf-ring-projected) * 1%),
+    var(--ring-track) 0
+  );
+  transition: --bf-ring-value 0s ease-out, --bf-ring-projected 0s ease-out;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  progress.bf-progress-ring {
+    transition-duration: 0.4s;
+  }
+}
+
+progress.bf-progress-ring::-webkit-progress-bar,
+progress.bf-progress-ring::-webkit-progress-value {
+  display: none;
+  background: none;
+}
+
+progress.bf-progress-ring::-moz-progress-bar {
+  display: none;
+  background: none;
+}
+
+@supports not (background-clip: border-area) {
+  progress.bf-progress-ring {
+    border: 0;
+    mask-image: radial-gradient(
+      circle closest-side,
+      transparent calc(100% - var(--ring-thickness)),
+      black calc(100% - var(--ring-thickness) + 0.5px)
+    );
+  }
+}
+
+@media (forced-colors: active) {
+  progress.bf-progress-ring {
+    forced-color-adjust: none;
+    --ring-fill: CanvasText;
+    --ring-projected: GrayText;
+    --ring-track: Canvas;
+  }
+}

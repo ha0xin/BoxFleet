@@ -27,6 +27,7 @@ import { useUrlFilters } from "@/admin/use-url-filters";
 import { AppPageHeader } from "@/components/app-page-header";
 import { CountryFlag } from "@/components/country-flag";
 import { NodeHostCell } from "@/components/node-ip-strip";
+import { NodeTrafficCell } from "@/components/node-traffic-quota";
 import { RowActionsMenu } from "@/components/row-actions-menu";
 import { StatusBadge } from "@/components/status-badge";
 import {
@@ -56,7 +57,7 @@ import { NodeUpdateDialog, phaseLabel, UpdateAllDialog, versionsEqual } from "./
 const filterSchema = z.object({
   search: z.string(),
   status: z.enum(["all", "active", "disabled", "degraded", "deleted"]),
-  sort: z.enum(["name", "status", "public_host", "last_seen_at", "sing_box_version"]),
+  sort: z.enum(["name", "status", "public_host", "traffic", "last_seen_at", "sing_box_version"]),
   direction: z.enum(["asc", "desc"])
 });
 
@@ -77,14 +78,15 @@ const nodeUrlFilters = { schema: filterSchema, defaults: defaultFilters };
  * the leftover width and truncate.
  */
 const nodeColumns: TableColumnWidth[] = [
-  160, // Node
-  144, // Status — "Needs attention" is the widest badge and must not truncate
-  { min: 220 }, // Public host
-  112, // Agent
-  112, // sing-box
-  92, // Config
-  108, // Last seen
-  52 // Actions
+  152, // Node
+  118, // Status
+  { min: 180 }, // Public host
+  164, // Traffic
+  100, // Agent
+  108, // sing-box
+  80, // Config
+  104, // Last seen
+  48 // Actions
 ];
 
 type UpdateDialogState =
@@ -242,7 +244,7 @@ export function NodesPage() {
     setFilters((current) =>
       current.sort === column
         ? { direction: current.direction === "asc" ? "desc" : "asc" }
-        : { sort: column, direction: column === "last_seen_at" ? "desc" : "asc" }
+        : { sort: column, direction: column === "last_seen_at" || column === "traffic" ? "desc" : "asc" }
     );
   }
 
@@ -267,6 +269,10 @@ export function NodesPage() {
   });
   const pageData = nodesQuery.data;
   const nodes = pageData?.nodes ?? [];
+  const maxCycleBytes = nodes.reduce((maxVal, item) => {
+    const used = item.traffic_cycle?.used_bytes ?? 0;
+    return used > maxVal ? used : maxVal;
+  }, 0);
   const total = pageData?.total ?? 0;
   const error = nodesQuery.error instanceof Error ? nodesQuery.error.message : "Request failed.";
   const release = releaseQuery.data;
@@ -392,6 +398,7 @@ export function NodesPage() {
                     <SortHead label="Node" column="name" sort={filters.sort} direction={filters.direction} setSort={setSort} sticky="left" />
                     <SortHead label="Status" column="status" sort={filters.sort} direction={filters.direction} setSort={setSort} />
                     <SortHead label="Public host" column="public_host" sort={filters.sort} direction={filters.direction} setSort={setSort} />
+                    <SortHead label="Traffic" column="traffic" sort={filters.sort} direction={filters.direction} setSort={setSort} />
                     <Table.Head>Agent</Table.Head>
                     <SortHead label="sing-box" column="sing_box_version" sort={filters.sort} direction={filters.direction} setSort={setSort} />
                     <Table.Head>Config</Table.Head>
@@ -403,9 +410,9 @@ export function NodesPage() {
                 </Table.Header>
                 <Table.Body>
                   {nodesQuery.error ? (
-                    <TableError colSpan={8} onRetry={() => { void nodesQuery.refetch(); }} retrying={nodesQuery.isFetching}>{error}</TableError>
+                    <TableError colSpan={9} onRetry={() => { void nodesQuery.refetch(); }} retrying={nodesQuery.isFetching}>{error}</TableError>
                   ) : nodesQuery.isLoading ? (
-                    <TableLoading colSpan={8} />
+                    <TableLoading colSpan={9} />
                   ) : nodes.length > 0 ? (
                     nodes.map((node) => {
                       const health = node.deleted_at
@@ -435,6 +442,9 @@ export function NodesPage() {
                           </Table.Cell>
                           <Table.Cell>
                             <NodeHostCell node={node} onOpenAddresses={setAddressesNode} />
+                          </Table.Cell>
+                          <Table.Cell>
+                            <NodeTrafficCell cycle={node.traffic_cycle} maxCycleBytes={maxCycleBytes} />
                           </Table.Cell>
                           <Table.Cell>
                             <VersionTarget
@@ -544,7 +554,7 @@ export function NodesPage() {
                       );
                     })
                   ) : (
-                    <TableEmpty colSpan={8}>No nodes match this filter.</TableEmpty>
+                    <TableEmpty colSpan={9}>No nodes match this filter.</TableEmpty>
                   )}
                 </Table.Body>
               </Table>

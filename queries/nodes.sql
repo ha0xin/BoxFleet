@@ -148,3 +148,39 @@ DELETE FROM node_locations WHERE node_id = sqlc.arg(node_id);
 
 -- name: ListNodeLocations :many
 SELECT node_id, country_code FROM node_locations;
+
+-- name: UpsertNodeTrafficQuota :exec
+INSERT INTO node_traffic_quotas (
+  node_id,
+  quota_bytes,
+  reset_at,
+  billing_mode,
+  traffic_source,
+  updated_at
+) VALUES (
+  sqlc.arg(node_id),
+  sqlc.arg(quota_bytes),
+  sqlc.arg(reset_at),
+  sqlc.arg(billing_mode),
+  sqlc.arg(traffic_source),
+  strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+)
+ON CONFLICT(node_id) DO UPDATE SET
+  quota_bytes = excluded.quota_bytes,
+  reset_at = excluded.reset_at,
+  billing_mode = excluded.billing_mode,
+  traffic_source = excluded.traffic_source,
+  updated_at = excluded.updated_at;
+
+-- name: DeleteNodeTrafficQuota :exec
+DELETE FROM node_traffic_quotas WHERE node_id = sqlc.arg(node_id);
+
+-- name: ListNodeTrafficQuotas :many
+SELECT
+  node_id,
+  quota_bytes,
+  reset_at,
+  billing_mode,
+  traffic_source,
+  updated_at
+FROM node_traffic_quotas;

@@ -112,6 +112,16 @@ func (q *Queries) CreateTrafficUsageDelta(ctx context.Context, arg CreateTraffic
 	return err
 }
 
+const deleteNodeNetworkTrafficMinutesBefore = `-- name: DeleteNodeNetworkTrafficMinutesBefore :exec
+DELETE FROM node_network_traffic_minutely
+WHERE bucket_minute < ?1
+`
+
+func (q *Queries) DeleteNodeNetworkTrafficMinutesBefore(ctx context.Context, before string) error {
+	_, err := q.db.ExecContext(ctx, deleteNodeNetworkTrafficMinutesBefore, before)
+	return err
+}
+
 const deleteTrafficUsageDeltasBefore = `-- name: DeleteTrafficUsageDeltasBefore :exec
 DELETE FROM traffic_usage_deltas
 WHERE id IN (
@@ -285,6 +295,40 @@ func (q *Queries) SumTrafficByUser(ctx context.Context, userName string) ([]SumT
 		return nil, err
 	}
 	return items, nil
+}
+
+const upsertNodeNetworkTrafficMinute = `-- name: UpsertNodeNetworkTrafficMinute :exec
+INSERT INTO node_network_traffic_minutely (
+  node_id,
+  bucket_minute,
+  rx_bytes,
+  tx_bytes
+) VALUES (
+  ?1,
+  ?2,
+  ?3,
+  ?4
+)
+ON CONFLICT(node_id, bucket_minute) DO UPDATE SET
+  rx_bytes = node_network_traffic_minutely.rx_bytes + excluded.rx_bytes,
+  tx_bytes = node_network_traffic_minutely.tx_bytes + excluded.tx_bytes
+`
+
+type UpsertNodeNetworkTrafficMinuteParams struct {
+	NodeID       string `db:"node_id" json:"node_id"`
+	BucketMinute string `db:"bucket_minute" json:"bucket_minute"`
+	RxBytes      int64  `db:"rx_bytes" json:"rx_bytes"`
+	TxBytes      int64  `db:"tx_bytes" json:"tx_bytes"`
+}
+
+func (q *Queries) UpsertNodeNetworkTrafficMinute(ctx context.Context, arg UpsertNodeNetworkTrafficMinuteParams) error {
+	_, err := q.db.ExecContext(ctx, upsertNodeNetworkTrafficMinute,
+		arg.NodeID,
+		arg.BucketMinute,
+		arg.RxBytes,
+		arg.TxBytes,
+	)
+	return err
 }
 
 const upsertTrafficUsageTotal = `-- name: UpsertTrafficUsageTotal :exec

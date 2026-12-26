@@ -7,7 +7,9 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"sort"
 	"strings"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 
@@ -46,10 +48,11 @@ type adminNode struct {
 	// HasActiveToken distinguishes a reversible pause (disabled, token intact)
 	// from a decommission (disabled, tokens revoked) so the UI does not offer to
 	// re-enable a node whose agent could never authenticate.
-	HasActiveToken bool `json:"has_active_token"`
+	HasActiveToken bool                 `json:"has_active_token"`
 	// Hosts is the full ordered host list; public_host mirrors Hosts[0]. Each
 	// selected host produces a client connection profile.
-	Hosts []db.NodeHost `json:"hosts,omitempty"`
+	Hosts        []db.NodeHost        `json:"hosts,omitempty"`
+	TrafficCycle *db.NodeTrafficCycle `json:"traffic_cycle,omitempty"`
 }
 
 type adminNodePayload struct {
@@ -67,9 +70,10 @@ type adminNodePatchPayload struct {
 	// Hosts, when present, replaces the full host list (the edit dialog sends it
 	// and public_host is then derived from the first entry). Single-host clients
 	// may still send public_host instead.
-	Hosts       *[]db.NodeHost `json:"hosts"`
-	CountryCode *string        `json:"country_code"`
-	Status      *string        `json:"status"`
+	Hosts        *[]db.NodeHost       `json:"hosts"`
+	CountryCode  *string              `json:"country_code"`
+	TrafficQuota *db.NodeTrafficQuota `json:"traffic_quota"`
+	Status       *string              `json:"status"`
 }
 
 type adminNodeBootstrapPayload struct {
@@ -89,14 +93,53 @@ type adminNodeBootstrapResponse struct {
 func adminNodesHandler(store *db.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if adminPageRequested(r) {
+			sortCol := strings.TrimSpace(r.URL.Query().Get("sort"))
+			direction := strings.TrimSpace(r.URL.Query().Get("direction"))
+			limit := queryLimit(r, 50)
+			offset := queryOffset(r)
+			if sortCol == "traffic" {
+				allPage, err := store.ListNodesPage(r.Context(), db.NodeFilter{
+					Search:  strings.TrimSpace(r.URL.Query().Get("search")),
+					Status:  strings.TrimSpace(r.URL.Query().Get("status")),
+					Deleted: deletedFilter(r),
+					Sort:    "name",
+					Limit:   10000,
+					Offset:  0,
+				})
+				if err != nil {
+					writeAdminError(w, err)
+					return
+				}
+				nodes, err := adminNodesFromDB(r.Context(), store, allPage.Nodes)
+				if err != nil {
+					writeAdminError(w, err)
+					return
+				}
+				sortAdminNodesByTraffic(nodes, strings.EqualFold(direction, "desc"))
+				start := int(offset)
+				if start > len(nodes) {
+					start = len(nodes)
+				}
+				end := start + int(limit)
+				if end > len(nodes) {
+					end = len(nodes)
+				}
+				writeJSON(w, adminNodesPage{
+					Nodes:  nodes[start:end],
+					Total:  allPage.Total,
+					Limit:  limit,
+					Offset: offset,
+				})
+				return
+			}
 			page, err := store.ListNodesPage(r.Context(), db.NodeFilter{
 				Search:    strings.TrimSpace(r.URL.Query().Get("search")),
 				Status:    strings.TrimSpace(r.URL.Query().Get("status")),
 				Deleted:   deletedFilter(r),
-				Sort:      strings.TrimSpace(r.URL.Query().Get("sort")),
-				Direction: strings.TrimSpace(r.URL.Query().Get("direction")),
-				Limit:     queryLimit(r, 50),
-				Offset:    queryOffset(r),
+				Sort:      sortCol,
+				Direction: direction,
+				Limit:     limit,
+				Offset:    offset,
 			})
 			if err != nil {
 				writeAdminError(w, err)
@@ -122,6 +165,35 @@ func adminNodesHandler(store *db.DB) http.HandlerFunc {
 		}
 		writeJSON(w, nodes)
 	}
+}
+
+func sortAdminNodesByTraffic(nodes []adminNode, desc bool) {
+	sort.SliceStable(nodes, func(i, j int) bool {
+		ci, cj := nodes[i].TrafficCycle, nodes[j].TrafficCycle
+		var pi, pj float64
+		var ui, uj int64
+		if ci != nil {
+			pi = ci.Percent
+			ui = ci.UsedBytes
+		}
+		if cj != nil {
+			pj = cj.Percent
+			uj = cj.UsedBytes
+		}
+		if pi != pj {
+			if desc {
+				return pi > pj
+			}
+			return pi < pj
+		}
+		if ui != uj {
+			if desc {
+				return ui > uj
+			}
+			return ui < uj
+		}
+		return nodes[i].Name < nodes[j].Name
+	})
 }
 
 func adminCreateNodeHandler(store *db.DB) http.HandlerFunc {
@@ -329,6 +401,9 @@ func adminUpdateNodeHandler(store *db.DB) http.HandlerFunc {
 		if payload.CountryCode != nil {
 			params.CountryCode = payload.CountryCode
 		}
+		if payload.TrafficQuota != nil {
+			params.TrafficQuota = payload.TrafficQuota
+		}
 		node, err := store.UpdateNodeByName(r.Context(), chi.URLParam(r, "node"), params)
 		if err != nil {
 			writeAdminError(w, err)
@@ -444,6 +519,10 @@ func adminNodesFromDB(ctx context.Context, store *db.DB, nodes []db.Node) ([]adm
 	if err != nil {
 		return nil, err
 	}
+	trafficCycles, err := store.NodeTrafficCycles(ctx, ids, time.Now().UTC())
+	if err != nil {
+		return nil, err
+	}
 	out := make([]adminNode, 0, len(nodes))
 	for _, node := range nodes {
 		// Base off adminNodeFromNode so list responses carry the same fields as
@@ -454,6 +533,10 @@ func adminNodesFromDB(ctx context.Context, store *db.DB, nodes []db.Node) ([]adm
 		}
 		if network, ok := networks[node.ID]; ok {
 			item.Network = &network
+		}
+		if cycle, ok := trafficCycles[node.ID]; ok {
+			cycleCopy := cycle
+			item.TrafficCycle = &cycleCopy
 		}
 		item.HasActiveToken = !node.DeletedAt.Valid && hasToken[node.Name]
 		if operation, ok := operationByNodeID[node.ID]; ok {
@@ -507,6 +590,14 @@ func adminNodeResponse(ctx context.Context, store *db.DB, node db.Node) (adminNo
 	}
 	if code := countryCodes[node.ID]; code != "" {
 		item.CountryCode = code
+	}
+	trafficCycles, err := store.NodeTrafficCycles(ctx, []string{node.ID}, time.Now().UTC())
+	if err != nil {
+		return adminNode{}, err
+	}
+	if cycle, ok := trafficCycles[node.ID]; ok {
+		cycleCopy := cycle
+		item.TrafficCycle = &cycleCopy
 	}
 	return item, nil
 }

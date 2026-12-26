@@ -35,6 +35,9 @@ type ConnectionEventStore interface {
 	NetworkEventSeries(ctx context.Context, scope logEventScope, group NetworkEventSeriesGroup, bucket Bucket, offsetMinutes int, start, end time.Time, limit int64, nodeNames, userNames map[string]string) (NetworkEventSeriesResult, error)
 	NetworkEventHostCounts(ctx context.Context, scope logEventScope, limit int64, nodeNames, userNames map[string]string) ([]HostCount, bool, error)
 	InsertTrafficMinutes(ctx context.Context, rows []TrafficMinuteRow) error
+	InsertNodeNetworkTrafficMinutes(ctx context.Context, rows []NodeNetworkTrafficMinuteRow) error
+	SumNodeNICTraffic(ctx context.Context, windows map[string]NodeTrafficWindow) (map[string]NodeNICRangeSummary, error)
+	SumNodeSingBoxTraffic(ctx context.Context, windows map[string]NodeTrafficWindow) (map[string]NodeSingBoxRangeSummary, error)
 	TrafficSeries(ctx context.Context, filter TrafficSeriesFilter, scope trafficSeriesScope, deletedUserIDs []string, nodeNames, userNames map[string]string) (TrafficSeriesResult, error)
 	SetRetentionDays(ctx context.Context, days int64) error
 	Close() error
@@ -179,7 +182,20 @@ CREATE TABLE IF NOT EXISTS traffic_usage_minutely (
 PARTITION BY toYYYYMM(bucket_minute)
 ORDER BY (bucket_minute, node_id, proxy_user_id, proxy_id)
 SETTINGS index_granularity = 8192`
-	return c.conn.Exec(ctx, trafficDDL)
+	if err := c.conn.Exec(ctx, trafficDDL); err != nil {
+		return err
+	}
+	nodeNetDDL := `
+CREATE TABLE IF NOT EXISTS node_network_traffic_minutely (
+    bucket_minute DateTime('UTC'),
+    node_id       LowCardinality(String),
+    rx_bytes      UInt64,
+    tx_bytes      UInt64
+) ENGINE = SummingMergeTree((rx_bytes, tx_bytes))
+PARTITION BY toYYYYMM(bucket_minute)
+ORDER BY (bucket_minute, node_id)
+SETTINGS index_granularity = 8192`
+	return c.conn.Exec(ctx, nodeNetDDL)
 }
 
 func (c *ClickHouseEventStore) SetRetentionDays(ctx context.Context, days int64) error {
@@ -920,4 +936,125 @@ GROUP BY series_key, bucket_key`, bucketArgs...)
 		series = append(series, trafficSeriesFromBuckets(label, label, buckets[id], filter, bucket))
 	}
 	return TrafficSeriesResult{Series: series, Truncated: truncated}, nil
+}
+
+func (c *ClickHouseEventStore) InsertNodeNetworkTrafficMinutes(ctx context.Context, rows []NodeNetworkTrafficMinuteRow) error {
+	if len(rows) == 0 {
+		return nil
+	}
+	batch, err := c.conn.PrepareBatch(ctx, `INSERT INTO node_network_traffic_minutely (
+		bucket_minute, node_id, rx_bytes, tx_bytes
+	)`)
+	if err != nil {
+		return fmt.Errorf("prepare clickhouse node network traffic batch: %w", err)
+	}
+	for _, r := range rows {
+		if err := batch.Append(
+			r.BucketMinute.UTC().Truncate(time.Minute),
+			r.NodeID,
+			uint64(max(0, r.RxBytes)),
+			uint64(max(0, r.TxBytes)),
+		); err != nil {
+			return fmt.Errorf("append clickhouse node network traffic row: %w", err)
+		}
+	}
+	return batch.Send()
+}
+
+func (c *ClickHouseEventStore) SumNodeNICTraffic(ctx context.Context, windows map[string]NodeTrafficWindow) (map[string]NodeNICRangeSummary, error) {
+	out := make(map[string]NodeNICRangeSummary, len(windows))
+	if len(windows) == 0 {
+		return out, nil
+	}
+	clauses := make([]string, 0, len(windows))
+	args := make([]any, 0, len(windows)*3)
+	for nodeID, w := range windows {
+		startMin := w.Start.UTC().Truncate(time.Minute)
+		endMin := w.End.UTC().Truncate(time.Minute)
+		if !startMin.Before(endMin) {
+			continue
+		}
+		clauses = append(clauses, "(node_id = ? AND bucket_minute >= ? AND bucket_minute < ?)")
+		args = append(args, nodeID, startMin, endMin)
+	}
+	if len(clauses) == 0 {
+		return out, nil
+	}
+	rows, err := c.conn.Query(ctx, `
+SELECT
+  node_id,
+  sum(rx_bytes),
+  sum(tx_bytes),
+  min(bucket_minute)
+FROM node_network_traffic_minutely
+WHERE `+strings.Join(clauses, " OR ")+`
+GROUP BY node_id`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var (
+			nodeID   string
+			rx, tx   uint64
+			firstMin time.Time
+		)
+		if err := rows.Scan(&nodeID, &rx, &tx, &firstMin); err != nil {
+			return nil, err
+		}
+		out[nodeID] = NodeNICRangeSummary{
+			RxBytes:     int64(rx),
+			TxBytes:     int64(tx),
+			FirstMinute: firstMin.UTC(),
+			HasData:     !firstMin.IsZero(),
+		}
+	}
+	return out, rows.Err()
+}
+
+func (c *ClickHouseEventStore) SumNodeSingBoxTraffic(ctx context.Context, windows map[string]NodeTrafficWindow) (map[string]NodeSingBoxRangeSummary, error) {
+	out := make(map[string]NodeSingBoxRangeSummary, len(windows))
+	if len(windows) == 0 {
+		return out, nil
+	}
+	clauses := make([]string, 0, len(windows))
+	args := make([]any, 0, len(windows)*3)
+	for nodeID, w := range windows {
+		startMin := w.Start.UTC().Truncate(time.Minute)
+		endMin := w.End.UTC().Truncate(time.Minute)
+		if !startMin.Before(endMin) {
+			continue
+		}
+		clauses = append(clauses, "(node_id = ? AND bucket_minute >= ? AND bucket_minute < ?)")
+		args = append(args, nodeID, startMin, endMin)
+	}
+	if len(clauses) == 0 {
+		return out, nil
+	}
+	rows, err := c.conn.Query(ctx, `
+SELECT
+  node_id,
+  sum(uplink_raw_bytes),
+  sum(downlink_raw_bytes)
+FROM traffic_usage_minutely
+WHERE `+strings.Join(clauses, " OR ")+`
+GROUP BY node_id`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var (
+			nodeID   string
+			up, down uint64
+		)
+		if err := rows.Scan(&nodeID, &up, &down); err != nil {
+			return nil, err
+		}
+		out[nodeID] = NodeSingBoxRangeSummary{
+			UplinkRawBytes:   int64(up),
+			DownlinkRawBytes: int64(down),
+		}
+	}
+	return out, rows.Err()
 }

@@ -98,6 +98,26 @@ WHERE (u.id = sqlc.arg(user_name) OR (u.name = sqlc.arg(user_name) AND u.deleted
   AND u.deleted_at IS NULL
 ORDER BY d.direction;
 
+-- name: UpsertNodeNetworkTrafficMinute :exec
+INSERT INTO node_network_traffic_minutely (
+  node_id,
+  bucket_minute,
+  rx_bytes,
+  tx_bytes
+) VALUES (
+  sqlc.arg(node_id),
+  sqlc.arg(bucket_minute),
+  sqlc.arg(rx_bytes),
+  sqlc.arg(tx_bytes)
+)
+ON CONFLICT(node_id, bucket_minute) DO UPDATE SET
+  rx_bytes = node_network_traffic_minutely.rx_bytes + excluded.rx_bytes,
+  tx_bytes = node_network_traffic_minutely.tx_bytes + excluded.tx_bytes;
+
+-- name: DeleteNodeNetworkTrafficMinutesBefore :exec
+DELETE FROM node_network_traffic_minutely
+WHERE bucket_minute < sqlc.arg(before);
+
 -- name: SumTrafficByAllUsers :many
 SELECT
   u.name AS user_name,

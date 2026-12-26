@@ -46,6 +46,7 @@ import { TrafficActivityPanel, summarizeTrafficActivity } from "@/components/act
 import { CountryFlag, countryName } from "@/components/country-flag";
 import { NodeIPStrip, collectNodeAddresses, formatCompactAddress } from "@/components/node-ip-strip";
 import { NodeSelect } from "@/components/node-select";
+import { NodeTrafficQuotaCard, formatPercent } from "@/components/node-traffic-quota";
 import { InsightList, ServiceIconStrip, StatStrip } from "@/components/profile-primitives";
 import { StatusBadge } from "@/components/status-badge";
 import type { StatusTone } from "@/components/status-badge";
@@ -362,6 +363,8 @@ export function NodeDetailPage() {
   const leadUser = topUsers.rows[0];
   const renderedJson = configRenderQuery.data ? JSON.stringify(configRenderQuery.data, null, 2) : "";
   const regionLabel = node.country_code ? `${countryName(node.country_code)} (${node.country_code})` : "Not set";
+  const cycle = node.traffic_cycle;
+  const hasQuota = Boolean(cycle && cycle.quota_bytes > 0);
 
   const insights = [
     ...(leadUser
@@ -384,6 +387,14 @@ export function NodeDetailPage() {
                 </span>
               </Link>
             )
+          }
+        ]
+      : []),
+    ...(cycle
+      ? [
+          {
+            label: "Traffic (1y)",
+            value: `${formatBytes(summary.totalBytes)}${topUsers.total > 0 ? ` · ${formatBytes(topUsers.total)} last 30d` : ""}`
           }
         ]
       : []),
@@ -541,11 +552,19 @@ export function NodeDetailPage() {
         {/* Single rounded 5-metric bar */}
         <StatStrip
           items={[
-            {
-              label: "Traffic (1y)",
-              value: formatBytes(summary.totalBytes),
-              sublabel: topUsers.total > 0 ? `${formatBytes(topUsers.total)} last 30d` : undefined
-            },
+            cycle
+              ? {
+                  label: "Cycle traffic",
+                  value: formatBytes(cycle.used_bytes),
+                  sublabel: hasQuota
+                    ? `of ${formatBytes(cycle.quota_bytes)} · ${formatPercent(cycle.percent)}`
+                    : `resets ${formatRelativeDistance(cycle.cycle_end, { pastUnderMinute: "now", futureUnderMinute: "in <1m" })}`
+                }
+              : {
+                  label: "Traffic (1y)",
+                  value: formatBytes(summary.totalBytes),
+                  sublabel: topUsers.total > 0 ? `${formatBytes(topUsers.total)} last 30d` : undefined
+                },
             {
               label: "Peak day",
               value: summary.peakDay ? formatBytes(summary.peakDay.bytes) : "0 B",
@@ -569,6 +588,10 @@ export function NodeDetailPage() {
             }
           ]}
         />
+
+        {cycle ? (
+          <NodeTrafficQuotaCard cycle={cycle} onEdit={() => setDialog("edit")} />
+        ) : null}
 
         {/* Compact section tabs */}
         <div className="flex items-center justify-between border-b border-kumo-hairline pb-2">

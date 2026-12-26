@@ -100,11 +100,20 @@ type NodeUpdatePayload struct {
 }
 
 type TrafficReport struct {
-	NodeName    string         `json:"node_name"`
-	Sequence    int64          `json:"sequence"`
-	AgentBootID string         `json:"agent_boot_id"`
-	ReportedAt  string         `json:"reported_at"`
-	Deltas      []TrafficDelta `json:"deltas"`
+	NodeName    string            `json:"node_name"`
+	Sequence    int64             `json:"sequence"`
+	AgentBootID string            `json:"agent_boot_id"`
+	ReportedAt  string            `json:"reported_at"`
+	Deltas      []TrafficDelta    `json:"deltas"`
+	HostNetwork *HostNetworkDelta `json:"host_network,omitempty"`
+}
+
+type HostNetworkDelta struct {
+	RxBytesDelta int64  `json:"rx_bytes_delta"`
+	TxBytesDelta int64  `json:"tx_bytes_delta"`
+	RxCounter    int64  `json:"rx_counter"`
+	TxCounter    int64  `json:"tx_counter"`
+	ObservedAt   string `json:"observed_at"`
 }
 
 type TrafficDelta struct {

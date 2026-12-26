@@ -3,12 +3,21 @@ import { useFieldArray, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { PlusIcon, TrashIcon } from "@phosphor-icons/react";
-import { Banner, Button, ClipboardText, Dialog, Input, Switch } from "@cloudflare/kumo";
+import { Banner, Button, ClipboardText, Dialog, Input, Select, Switch } from "@cloudflare/kumo";
 
-import type { AdminNode, AdminNodeBootstrap } from "../types";
+import type { AdminNode, AdminNodeBootstrap, NodeTrafficBillingMode, NodeTrafficSource } from "../types";
 import type { AdminRequest } from "@/admin/api";
 import { useAdminMutation } from "@/admin/use-admin-mutation";
 import { CountrySelect } from "@/components/country-flag";
+import {
+  BILLING_MODE_LABELS,
+  TRAFFIC_SOURCE_LABELS,
+  bytesToQuotaInput,
+  formatLocalOffset,
+  localInputToRfc3339,
+  quotaInputToBytes,
+  rfc3339ToLocalInput
+} from "@/components/node-traffic-quota";
 import { SoftDeleteDialog } from "./soft-delete-dialog";
 
 export type NodeDialogState =
@@ -199,6 +208,16 @@ export function ReenrollNodeDialog({
 const editSchema = z.object({
   name: z.string().trim().min(1, "Name is required").max(64, "Use at most 64 characters"),
   country_code: z.string(),
+  quota_amount: z.string().refine((val) => {
+    const trimmed = val.trim();
+    if (trimmed === "") return true;
+    const n = Number(trimmed);
+    return Number.isFinite(n) && n >= 0;
+  }, "Enter a valid non-negative number"),
+  quota_unit: z.enum(["GB", "TB"]),
+  reset_at_local: z.string().refine((val) => localInputToRfc3339(val) !== null, "Enter a valid date and time"),
+  billing_mode: z.enum(["bidirectional", "outbound", "inbound", "max"]),
+  traffic_source: z.enum(["auto", "nic", "sing_box"]),
   // A node may publish several addresses (domain, IPv4, IPv6). The first is the
   // primary (mirrored to public_host server-side); each "selected" host yields a
   // client profile. Require at least one non-empty host and one selected.
@@ -260,7 +279,17 @@ function editDefaults(node: AdminNode): EditValues {
     node.hosts && node.hosts.length > 0
       ? node.hosts.map((h) => ({ id: h.id, host: h.host, tag: h.tag ?? "", selected: h.selected }))
       : [{ id: undefined, host: node.public_host, tag: "", selected: true }];
-  return { name: node.name, country_code: node.country_code ?? "", hosts };
+  const quota = bytesToQuotaInput(node.traffic_cycle?.quota_bytes);
+  return {
+    name: node.name,
+    country_code: node.country_code ?? "",
+    quota_amount: quota.amount,
+    quota_unit: quota.unit,
+    reset_at_local: rfc3339ToLocalInput(node.traffic_cycle?.reset_at),
+    billing_mode: node.traffic_cycle?.billing_mode ?? "bidirectional",
+    traffic_source: node.traffic_cycle?.traffic_source ?? "auto",
+    hosts
+  };
 }
 
 export function EditNodeDialog({
@@ -287,11 +316,19 @@ export function EditNodeDialog({
       const hosts = values.hosts
         .map((h) => ({ id: h.id, host: h.host.trim(), tag: h.tag.trim(), selected: h.selected }))
         .filter((h) => h.host !== "");
+      const quotaBytes = quotaInputToBytes(values.quota_amount, values.quota_unit) ?? 0;
+      const resetAt = localInputToRfc3339(values.reset_at_local) ?? "";
       return req(`/api/admin/nodes/${encodeURIComponent(node.id)}`, {
         method: "PATCH",
         body: JSON.stringify({
           name: values.name.trim(),
           country_code: values.country_code.trim(),
+          traffic_quota: {
+            quota_bytes: quotaBytes,
+            reset_at: resetAt,
+            billing_mode: values.billing_mode,
+            traffic_source: values.traffic_source
+          },
           hosts
         })
       });
@@ -377,6 +414,80 @@ export function EditNodeDialog({
             </div>
             {hostsError ? <span className="text-xs text-kumo-danger">{hostsError}</span> : null}
           </div>
+
+          <div className="border-t border-kumo-hairline pt-4">
+            <fieldset className="m-0 flex flex-col gap-3 border-0 p-0">
+              <legend className="mb-3 text-sm font-medium text-kumo-default">Monthly traffic quota</legend>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_5.25rem] items-end gap-2">
+                  <div className="min-w-0">
+                    <Input
+                      className="w-full min-w-0"
+                      label="Monthly limit"
+                      placeholder="Unlimited"
+                      type="text"
+                      inputMode="decimal"
+                      autoCorrect="off"
+                      autoCapitalize="none"
+                      spellCheck={false}
+                      error={form.formState.errors.quota_amount?.message}
+                      {...form.register("quota_amount")}
+                    />
+                  </div>
+                  <Select
+                    className="w-full"
+                    aria-label="Quota unit"
+                    value={form.watch("quota_unit")}
+                    onValueChange={(value) => form.setValue("quota_unit", (value ?? "GB") as "GB" | "TB")}
+                    items={{ GB: "GB", TB: "TB" }}
+                  />
+                </div>
+                <div className="flex min-w-0 items-end gap-1.5">
+                  <div className="min-w-0 flex-1">
+                    <Input
+                      className="w-full min-w-0"
+                      label={`Reset anchor (${formatLocalOffset(new Date())})`}
+                      type="datetime-local"
+                      step={1}
+                      error={form.formState.errors.reset_at_local?.message}
+                      {...form.register("reset_at_local")}
+                    />
+                  </div>
+                  {form.watch("reset_at_local") ? (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => form.setValue("reset_at_local", "")}
+                    >
+                      Clear
+                    </Button>
+                  ) : null}
+                </div>
+              </div>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <Select
+                  className="w-full"
+                  label="Billing direction"
+                  value={form.watch("billing_mode")}
+                  onValueChange={(value) =>
+                    form.setValue("billing_mode", (value ?? "bidirectional") as NodeTrafficBillingMode)
+                  }
+                  items={BILLING_MODE_LABELS}
+                />
+                <Select
+                  className="w-full"
+                  label="Traffic source"
+                  value={form.watch("traffic_source")}
+                  onValueChange={(value) =>
+                    form.setValue("traffic_source", (value ?? "auto") as NodeTrafficSource)
+                  }
+                  items={TRAFFIC_SOURCE_LABELS}
+                />
+              </div>
+            </fieldset>
+          </div>
+
           <div className="mt-2 flex justify-end gap-2">
             <Button type="button" variant="ghost" disabled={mutation.isPending} onClick={onClose}>
               Cancel

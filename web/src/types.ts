@@ -8,8 +8,31 @@ export type AdminNodeHost = {
   selected: boolean;
 };
 
+export type NodeTrafficBillingMode = "bidirectional" | "outbound" | "inbound" | "max";
+export type NodeTrafficSource = "auto" | "nic" | "sing_box";
+
+export type NodeTrafficQuota = {
+  quota_bytes: number;
+  reset_at?: string;
+  billing_mode: NodeTrafficBillingMode;
+  traffic_source: NodeTrafficSource;
+};
+
+export type NodeTrafficCycle = NodeTrafficQuota & {
+  effective_source: "nic" | "sing_box" | "hybrid" | "none";
+  cycle_start: string;
+  cycle_end: string;
+  used_bytes: number;
+  rx_bytes: number;
+  tx_bytes: number;
+  projected_bytes: number;
+  percent: number;
+  elapsed_fraction: number;
+};
+
 export type AdminNode = {
   network?: NodeNetworkSummary;
+  traffic_cycle?: NodeTrafficCycle;
   id: string;
   name: string;
   public_host: string;
