@@ -354,11 +354,13 @@ export function NodeTrafficCell({
               <span className={`font-medium ${valueTextClass(tone)}`}>{formatBytes(cycle.used_bytes)}</span>
               <span className="text-kumo-subtle"> / {formatBytes(cycle.quota_bytes)}</span>
             </span>
-            <span className="inline-flex shrink-0 items-center gap-1.5">
-              <span className="text-[11px] text-kumo-subtle">{formatShortDate(cycle.cycle_end)}</span>
+            <span className="inline-flex shrink-0 items-center gap-2">
               <span className={`inline-flex items-center gap-0.5 ${tone === "normal" ? "text-kumo-subtle" : valueTextClass(tone)}`}>
                 {tone !== "normal" ? <WarningCircleIcon className="size-3" weight="fill" aria-hidden="true" /> : null}
                 {formatPercent(cycle.percent)}
+              </span>
+              <span className="w-[2.625rem] text-right text-[11px] text-kumo-subtle">
+                {formatShortDate(cycle.cycle_end)}
               </span>
             </span>
           </div>
