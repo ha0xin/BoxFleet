@@ -337,12 +337,14 @@ type NodeToken struct {
 }
 
 type NodeTrafficQuota struct {
-	NodeID        string `db:"node_id" json:"node_id"`
-	QuotaBytes    int64  `db:"quota_bytes" json:"quota_bytes"`
-	ResetAt       string `db:"reset_at" json:"reset_at"`
-	BillingMode   string `db:"billing_mode" json:"billing_mode"`
-	TrafficSource string `db:"traffic_source" json:"traffic_source"`
-	UpdatedAt     string `db:"updated_at" json:"updated_at"`
+	NodeID                 string `db:"node_id" json:"node_id"`
+	QuotaBytes             int64  `db:"quota_bytes" json:"quota_bytes"`
+	ResetAt                string `db:"reset_at" json:"reset_at"`
+	BillingMode            string `db:"billing_mode" json:"billing_mode"`
+	TrafficSource          string `db:"traffic_source" json:"traffic_source"`
+	CalibrationOffsetBytes int64  `db:"calibration_offset_bytes" json:"calibration_offset_bytes"`
+	CalibrationCycleStart  string `db:"calibration_cycle_start" json:"calibration_cycle_start"`
+	UpdatedAt              string `db:"updated_at" json:"updated_at"`
 }
 
 type NodeUpdateCampaign struct {

@@ -60,9 +60,17 @@ func isVirtualHostInterface(name string) bool {
 	return false
 }
 
+// maxSaneInterfaceDeltaBytes guards against driver counter bugs emitting
+// impossible single-interval jumps (1 TiB within one polling cycle).
+const maxSaneInterfaceDeltaBytes = int64(1) << 40
+
 // parseProcNetDev parses Linux /proc/net/dev output into per-interface RX/TX
 // byte counters, skipping loopback and common virtual/container interfaces.
 func parseProcNetDev(r io.Reader) map[string]HostInterfaceCounter {
+	return parseProcNetDevWithFilter(r, isVirtualHostInterface)
+}
+
+func parseProcNetDevWithFilter(r io.Reader, skip func(string) bool) map[string]HostInterfaceCounter {
 	out := make(map[string]HostInterfaceCounter)
 	scanner := bufio.NewScanner(r)
 	lineNo := 0
@@ -77,7 +85,7 @@ func parseProcNetDev(r io.Reader) map[string]HostInterfaceCounter {
 			continue
 		}
 		iface := strings.TrimSpace(line[:colon])
-		if isVirtualHostInterface(iface) {
+		if skip != nil && skip(iface) {
 			continue
 		}
 		fields := strings.Fields(line[colon+1:])
@@ -131,9 +139,15 @@ func computeHostNetworkDelta(state *State, current map[string]HostInterfaceCount
 			// Counter reset (host reboot or driver reload).
 			rxDelta = counter.RxBytes
 		}
+		if rxDelta > maxSaneInterfaceDeltaBytes {
+			rxDelta = 0
+		}
 		txDelta := counter.TxBytes - prev.TxBytes
 		if txDelta < 0 {
 			txDelta = counter.TxBytes
+		}
+		if txDelta > maxSaneInterfaceDeltaBytes {
+			txDelta = 0
 		}
 		totalRxDelta += rxDelta
 		totalTxDelta += txDelta

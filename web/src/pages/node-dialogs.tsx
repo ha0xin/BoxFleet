@@ -18,6 +18,7 @@ import {
   quotaInputToBytes,
   rfc3339ToLocalInput
 } from "@/components/node-traffic-quota";
+import { formatBytes } from "@/utils";
 import { SoftDeleteDialog } from "./soft-delete-dialog";
 
 export type NodeDialogState =
@@ -218,6 +219,14 @@ const editSchema = z.object({
   reset_at_local: z.string().refine((val) => localInputToRfc3339(val) !== null, "Enter a valid date and time"),
   billing_mode: z.enum(["bidirectional", "outbound", "inbound", "max"]),
   traffic_source: z.enum(["auto", "nic", "sing_box"]),
+  calibrate_amount: z.string().refine((val) => {
+    const trimmed = val.trim();
+    if (trimmed === "") return true;
+    const n = Number(trimmed);
+    return Number.isFinite(n) && n >= 0;
+  }, "Enter a valid non-negative number"),
+  calibrate_unit: z.enum(["GB", "TB"]),
+  clear_calibration: z.boolean(),
   // A node may publish several addresses (domain, IPv4, IPv6). The first is the
   // primary (mirrored to public_host server-side); each "selected" host yields a
   // client profile. Require at least one non-empty host and one selected.
@@ -288,6 +297,9 @@ function editDefaults(node: AdminNode): EditValues {
     reset_at_local: rfc3339ToLocalInput(node.traffic_cycle?.reset_at),
     billing_mode: node.traffic_cycle?.billing_mode ?? "bidirectional",
     traffic_source: node.traffic_cycle?.traffic_source ?? "auto",
+    calibrate_amount: "",
+    calibrate_unit: quota.unit,
+    clear_calibration: false,
     hosts
   };
 }
@@ -318,6 +330,10 @@ export function EditNodeDialog({
         .filter((h) => h.host !== "");
       const quotaBytes = quotaInputToBytes(values.quota_amount, values.quota_unit) ?? 0;
       const resetAt = localInputToRfc3339(values.reset_at_local) ?? "";
+      const calibratedBytes =
+        values.calibrate_amount.trim() !== ""
+          ? quotaInputToBytes(values.calibrate_amount, values.calibrate_unit)
+          : null;
       return req(`/api/admin/nodes/${encodeURIComponent(node.id)}`, {
         method: "PATCH",
         body: JSON.stringify({
@@ -327,7 +343,9 @@ export function EditNodeDialog({
             quota_bytes: quotaBytes,
             reset_at: resetAt,
             billing_mode: values.billing_mode,
-            traffic_source: values.traffic_source
+            traffic_source: values.traffic_source,
+            ...(calibratedBytes !== null ? { calibrated_used_bytes: calibratedBytes } : {}),
+            ...(values.clear_calibration && calibratedBytes === null ? { clear_calibration: true } : {})
           },
           hosts
         })
@@ -484,6 +502,53 @@ export function EditNodeDialog({
                   }
                   items={TRAFFIC_SOURCE_LABELS}
                 />
+              </div>
+              <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_5.25rem_auto] items-end gap-2">
+                <div className="min-w-0">
+                  <Input
+                    className="w-full min-w-0"
+                    label="Calibrate current usage"
+                    labelTooltip="Align current cycle usage with your VPS provider panel. Resets automatically on the next billing cycle."
+                    placeholder={
+                      node.traffic_cycle
+                        ? `Current: ${formatBytes(node.traffic_cycle.used_bytes)}`
+                        : "Optional"
+                    }
+                    type="text"
+                    inputMode="decimal"
+                    autoCorrect="off"
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    error={form.formState.errors.calibrate_amount?.message}
+                    {...form.register("calibrate_amount", {
+                      onChange: () => {
+                        if (form.getValues("clear_calibration")) {
+                          form.setValue("clear_calibration", false);
+                        }
+                      }
+                    })}
+                  />
+                </div>
+                <Select
+                  className="w-full"
+                  aria-label="Calibration unit"
+                  value={form.watch("calibrate_unit")}
+                  onValueChange={(value) => form.setValue("calibrate_unit", (value ?? "GB") as "GB" | "TB")}
+                  items={{ GB: "GB", TB: "TB" }}
+                />
+                {Boolean(node.traffic_cycle?.calibration_offset_bytes) && !form.watch("clear_calibration") ? (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      form.setValue("calibrate_amount", "");
+                      form.setValue("clear_calibration", true);
+                    }}
+                  >
+                    Reset
+                  </Button>
+                ) : null}
               </div>
             </fieldset>
           </div>

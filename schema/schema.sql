@@ -759,6 +759,8 @@ CREATE TABLE IF NOT EXISTS node_traffic_quotas (
     CHECK (billing_mode IN ('bidirectional', 'outbound', 'inbound', 'max')),
   traffic_source TEXT NOT NULL DEFAULT 'auto'
     CHECK (traffic_source IN ('auto', 'nic', 'sing_box')),
+  calibration_offset_bytes INTEGER NOT NULL DEFAULT 0,
+  calibration_cycle_start TEXT NOT NULL DEFAULT '',
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
 

@@ -56,4 +56,12 @@ func TestComputeHostNetworkDeltaBaselineAndReboot(t *testing.T) {
 	if d3 == nil || d3.RxBytesDelta != 800 || d3.TxBytesDelta != 1200 {
 		t.Fatalf("reboot delta = %+v, want rx=800 tx=1200", d3)
 	}
+
+	// Bogus driver spike (>1 TiB in one interval) is ignored safely.
+	d4 := computeHostNetworkDelta(state, map[string]HostInterfaceCounter{
+		"eth0": {RxBytes: 800 + maxSaneInterfaceDeltaBytes + 1, TxBytes: 1200 + 500},
+	}, "2026-12-26T00:05:15Z")
+	if d4 == nil || d4.RxBytesDelta != 0 || d4.TxBytesDelta != 500 {
+		t.Fatalf("insane spike delta = %+v, want rx=0 tx=500", d4)
+	}
 }

@@ -248,6 +248,8 @@ SELECT
   reset_at,
   billing_mode,
   traffic_source,
+  calibration_offset_bytes,
+  calibration_cycle_start,
   updated_at
 FROM node_traffic_quotas
 `
@@ -267,6 +269,8 @@ func (q *Queries) ListNodeTrafficQuotas(ctx context.Context) ([]NodeTrafficQuota
 			&i.ResetAt,
 			&i.BillingMode,
 			&i.TrafficSource,
+			&i.CalibrationOffsetBytes,
+			&i.CalibrationCycleStart,
 			&i.UpdatedAt,
 		); err != nil {
 			return nil, err
@@ -485,6 +489,8 @@ INSERT INTO node_traffic_quotas (
   reset_at,
   billing_mode,
   traffic_source,
+  calibration_offset_bytes,
+  calibration_cycle_start,
   updated_at
 ) VALUES (
   ?1,
@@ -492,6 +498,8 @@ INSERT INTO node_traffic_quotas (
   ?3,
   ?4,
   ?5,
+  ?6,
+  ?7,
   strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
 )
 ON CONFLICT(node_id) DO UPDATE SET
@@ -499,15 +507,19 @@ ON CONFLICT(node_id) DO UPDATE SET
   reset_at = excluded.reset_at,
   billing_mode = excluded.billing_mode,
   traffic_source = excluded.traffic_source,
+  calibration_offset_bytes = excluded.calibration_offset_bytes,
+  calibration_cycle_start = excluded.calibration_cycle_start,
   updated_at = excluded.updated_at
 `
 
 type UpsertNodeTrafficQuotaParams struct {
-	NodeID        string `db:"node_id" json:"node_id"`
-	QuotaBytes    int64  `db:"quota_bytes" json:"quota_bytes"`
-	ResetAt       string `db:"reset_at" json:"reset_at"`
-	BillingMode   string `db:"billing_mode" json:"billing_mode"`
-	TrafficSource string `db:"traffic_source" json:"traffic_source"`
+	NodeID                 string `db:"node_id" json:"node_id"`
+	QuotaBytes             int64  `db:"quota_bytes" json:"quota_bytes"`
+	ResetAt                string `db:"reset_at" json:"reset_at"`
+	BillingMode            string `db:"billing_mode" json:"billing_mode"`
+	TrafficSource          string `db:"traffic_source" json:"traffic_source"`
+	CalibrationOffsetBytes int64  `db:"calibration_offset_bytes" json:"calibration_offset_bytes"`
+	CalibrationCycleStart  string `db:"calibration_cycle_start" json:"calibration_cycle_start"`
 }
 
 func (q *Queries) UpsertNodeTrafficQuota(ctx context.Context, arg UpsertNodeTrafficQuotaParams) error {
@@ -517,6 +529,8 @@ func (q *Queries) UpsertNodeTrafficQuota(ctx context.Context, arg UpsertNodeTraf
 		arg.ResetAt,
 		arg.BillingMode,
 		arg.TrafficSource,
+		arg.CalibrationOffsetBytes,
+		arg.CalibrationCycleStart,
 	)
 	return err
 }

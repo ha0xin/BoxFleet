@@ -16,6 +16,8 @@ export type NodeTrafficQuota = {
   reset_at?: string;
   billing_mode: NodeTrafficBillingMode;
   traffic_source: NodeTrafficSource;
+  calibrated_used_bytes?: number;
+  clear_calibration?: boolean;
 };
 
 export type NodeTrafficCycle = NodeTrafficQuota & {
@@ -23,6 +25,7 @@ export type NodeTrafficCycle = NodeTrafficQuota & {
   cycle_start: string;
   cycle_end: string;
   used_bytes: number;
+  calibration_offset_bytes?: number;
   rx_bytes: number;
   tx_bytes: number;
   projected_bytes: number;

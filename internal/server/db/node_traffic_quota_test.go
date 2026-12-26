@@ -166,3 +166,101 @@ func TestNodeTrafficCyclesHybridAndBillingModes(t *testing.T) {
 		}
 	}
 }
+
+func TestNodeTrafficCalibrationAutoExpiresNextCycle(t *testing.T) {
+	ctx := context.Background()
+	store := openTestDB(t)
+
+	node, err := store.CreateNode(ctx, "calib-node", "198.51.100.55")
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	nowStr := now.Format(time.RFC3339)
+	if err := store.RecordTrafficReport(ctx, TrafficReport{
+		NodeName:    node.Name,
+		AgentBootID: "boot-c",
+		Sequence:    1,
+		ReportedAt:  nowStr,
+		HostNetwork: &HostNetworkDelta{RxBytesDelta: 1000, TxBytesDelta: 2000, ObservedAt: nowStr},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Calibrate current cycle to 5000 bytes (raw bidirectional = 3000 -> offset = +2000).
+	target := int64(5000)
+	if _, err := store.UpdateNodeByName(ctx, node.ID, UpdateNodeParams{
+		Name:   node.Name,
+		Hosts:  node.Hosts,
+		Status: node.Status,
+		TrafficQuota: &NodeTrafficQuota{
+			QuotaBytes:          10000,
+			BillingMode:         TrafficBillingBidirectional,
+			TrafficSource:       TrafficSourceNIC,
+			CalibratedUsedBytes: &target,
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	cycles, err := store.NodeTrafficCycles(ctx, []string{node.ID}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := cycles[node.ID]; got.UsedBytes != 5000 || got.CalibrationOffsetBytes != 2000 {
+		t.Fatalf("calibrated cycle = %+v, want used=5000 offset=2000", got)
+	}
+
+	// Unrelated edit (no CalibratedUsedBytes, no ClearCalibration) preserves calibration.
+	if _, err := store.UpdateNodeByName(ctx, node.ID, UpdateNodeParams{
+		Name:   node.Name,
+		Hosts:  node.Hosts,
+		Status: node.Status,
+		TrafficQuota: &NodeTrafficQuota{
+			QuotaBytes:    20000,
+			BillingMode:   TrafficBillingBidirectional,
+			TrafficSource: TrafficSourceNIC,
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	cycles2, err := store.NodeTrafficCycles(ctx, []string{node.ID}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := cycles2[node.ID]; got.UsedBytes != 5000 || got.CalibrationOffsetBytes != 2000 {
+		t.Fatalf("after quota-only edit = %+v, want preserved offset=2000", got)
+	}
+
+	// In the next billing cycle, calibration automatically expires to 0.
+	nextMonth := now.AddDate(0, 1, 5)
+	nextCycles, err := store.NodeTrafficCycles(ctx, []string{node.ID}, nextMonth)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := nextCycles[node.ID]; got.UsedBytes != 0 || got.CalibrationOffsetBytes != 0 {
+		t.Fatalf("next cycle = %+v, want used=0 offset=0", got)
+	}
+
+	// Explicit ClearCalibration resets offset immediately.
+	if _, err := store.UpdateNodeByName(ctx, node.ID, UpdateNodeParams{
+		Name:   node.Name,
+		Hosts:  node.Hosts,
+		Status: node.Status,
+		TrafficQuota: &NodeTrafficQuota{
+			QuotaBytes:       20000,
+			BillingMode:      TrafficBillingBidirectional,
+			TrafficSource:    TrafficSourceNIC,
+			ClearCalibration: true,
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	cleared, err := store.NodeTrafficCycles(ctx, []string{node.ID}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := cleared[node.ID]; got.UsedBytes != 3000 || got.CalibrationOffsetBytes != 0 {
+		t.Fatalf("after clear = %+v, want used=3000 offset=0", got)
+	}
+}

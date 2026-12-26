@@ -216,6 +216,15 @@ function QuotaTooltipContent({ cycle }: { cycle: NodeTrafficCycle }) {
             {formatBytes(cycle.rx_bytes)} ↓ · {formatBytes(cycle.tx_bytes)} ↑
           </span>
         </div>
+        {cycle.calibration_offset_bytes ? (
+          <div className="flex items-center justify-between gap-4">
+            <span>Calibration</span>
+            <span className="tabular-nums">
+              {cycle.calibration_offset_bytes > 0 ? "+" : "-"}
+              {formatBytes(Math.abs(cycle.calibration_offset_bytes))}
+            </span>
+          </div>
+        ) : null}
         <div className="flex items-center justify-between gap-4">
           <span>{BILLING_MODE_SHORT[cycle.billing_mode]}</span>
           <span>{effectiveSourceLabel(cycle.effective_source)}</span>
@@ -462,6 +471,9 @@ export function NodeTrafficQuotaCard({
           <div className="flex items-center gap-1.5">
             <Badge variant="outline">{BILLING_MODE_SHORT[cycle.billing_mode]}</Badge>
             <Badge variant="outline">{effectiveSourceLabel(cycle.effective_source)}</Badge>
+            {cycle.calibration_offset_bytes ? (
+              <Badge variant="outline">Calibrated</Badge>
+            ) : null}
             <Button size="xs" variant="ghost" icon={PencilSimpleIcon} onClick={onEdit}>
               {hasQuota ? "Edit" : "Set quota"}
             </Button>

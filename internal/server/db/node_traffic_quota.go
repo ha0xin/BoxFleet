@@ -22,30 +22,39 @@ const (
 
 // NodeTrafficQuota configures a node's monthly traffic allowance, second-precision
 // reset anchor (RFC3339 with optional timezone offset), billing direction mode,
-// and preferred telemetry source.
+// preferred telemetry source, and optional current-cycle calibration.
 type NodeTrafficQuota struct {
-	QuotaBytes    int64  `json:"quota_bytes"`
-	ResetAt       string `json:"reset_at,omitempty"`
-	BillingMode   string `json:"billing_mode"`
-	TrafficSource string `json:"traffic_source"`
+	QuotaBytes             int64  `json:"quota_bytes"`
+	ResetAt                string `json:"reset_at,omitempty"`
+	BillingMode            string `json:"billing_mode"`
+	TrafficSource          string `json:"traffic_source"`
+	CalibrationOffsetBytes int64  `json:"calibration_offset_bytes,omitempty"`
+	CalibrationCycleStart  string `json:"calibration_cycle_start,omitempty"`
+	// CalibratedUsedBytes is an optional write-only input: when provided on update,
+	// the server computes CalibrationOffsetBytes = *CalibratedUsedBytes - rawUsed
+	// for the active billing cycle. It automatically expires on the next reset.
+	CalibratedUsedBytes *int64 `json:"calibrated_used_bytes,omitempty"`
+	// ClearCalibration explicitly removes any active calibration offset.
+	ClearCalibration bool `json:"clear_calibration,omitempty"`
 }
 
 // NodeTrafficCycle is the server-computed traffic consumption for a node's
 // current monthly billing cycle.
 type NodeTrafficCycle struct {
-	QuotaBytes      int64   `json:"quota_bytes"`
-	ResetAt         string  `json:"reset_at,omitempty"`
-	BillingMode     string  `json:"billing_mode"`
-	TrafficSource   string  `json:"traffic_source"`
-	EffectiveSource string  `json:"effective_source"`
-	CycleStart      string  `json:"cycle_start"`
-	CycleEnd        string  `json:"cycle_end"`
-	UsedBytes       int64   `json:"used_bytes"`
-	RxBytes         int64   `json:"rx_bytes"`
-	TxBytes         int64   `json:"tx_bytes"`
-	ProjectedBytes  int64   `json:"projected_bytes"`
-	Percent         float64 `json:"percent"`
-	ElapsedFraction float64 `json:"elapsed_fraction"`
+	QuotaBytes             int64   `json:"quota_bytes"`
+	ResetAt                string  `json:"reset_at,omitempty"`
+	BillingMode            string  `json:"billing_mode"`
+	TrafficSource          string  `json:"traffic_source"`
+	EffectiveSource        string  `json:"effective_source"`
+	CycleStart             string  `json:"cycle_start"`
+	CycleEnd               string  `json:"cycle_end"`
+	UsedBytes              int64   `json:"used_bytes"`
+	CalibrationOffsetBytes int64   `json:"calibration_offset_bytes,omitempty"`
+	RxBytes                int64   `json:"rx_bytes"`
+	TxBytes                int64   `json:"tx_bytes"`
+	ProjectedBytes         int64   `json:"projected_bytes"`
+	Percent                float64 `json:"percent"`
+	ElapsedFraction        float64 `json:"elapsed_fraction"`
 }
 
 // NodeNetworkTrafficMinuteRow is one minute-bucketed host NIC RX/TX contribution.
@@ -89,6 +98,9 @@ func normalizeNodeTrafficQuota(raw NodeTrafficQuota) (NodeTrafficQuota, error) {
 	if raw.QuotaBytes < 0 {
 		return NodeTrafficQuota{}, fmt.Errorf("quota_bytes %d must not be negative", raw.QuotaBytes)
 	}
+	if raw.CalibratedUsedBytes != nil && *raw.CalibratedUsedBytes < 0 {
+		return NodeTrafficQuota{}, fmt.Errorf("calibrated_used_bytes %d must not be negative", *raw.CalibratedUsedBytes)
+	}
 	mode := strings.ToLower(strings.TrimSpace(raw.BillingMode))
 	if mode == "" {
 		mode = TrafficBillingBidirectional
@@ -120,16 +132,21 @@ func normalizeNodeTrafficQuota(raw NodeTrafficQuota) (NodeTrafficQuota, error) {
 		resetAt = parsed.Truncate(time.Second).Format(time.RFC3339)
 	}
 	return NodeTrafficQuota{
-		QuotaBytes:    raw.QuotaBytes,
-		ResetAt:       resetAt,
-		BillingMode:   mode,
-		TrafficSource: source,
+		QuotaBytes:             raw.QuotaBytes,
+		ResetAt:                resetAt,
+		BillingMode:            mode,
+		TrafficSource:          source,
+		CalibrationOffsetBytes: raw.CalibrationOffsetBytes,
+		CalibrationCycleStart:  strings.TrimSpace(raw.CalibrationCycleStart),
+		CalibratedUsedBytes:    raw.CalibratedUsedBytes,
+		ClearCalibration:       raw.ClearCalibration,
 	}, nil
 }
 
 func isDefaultNodeTrafficQuota(q NodeTrafficQuota) bool {
 	return q.QuotaBytes == 0 &&
 		q.ResetAt == "" &&
+		q.CalibrationOffsetBytes == 0 &&
 		(q.BillingMode == "" || q.BillingMode == TrafficBillingBidirectional) &&
 		(q.TrafficSource == "" || q.TrafficSource == TrafficSourceAuto)
 }
@@ -184,27 +201,87 @@ func (db *DB) ListNodeTrafficQuotas(ctx context.Context) (map[string]NodeTraffic
 	out := make(map[string]NodeTrafficQuota, len(rows))
 	for _, row := range rows {
 		out[row.NodeID] = NodeTrafficQuota{
-			QuotaBytes:    row.QuotaBytes,
-			ResetAt:       row.ResetAt,
-			BillingMode:   row.BillingMode,
-			TrafficSource: row.TrafficSource,
+			QuotaBytes:             row.QuotaBytes,
+			ResetAt:                row.ResetAt,
+			BillingMode:            row.BillingMode,
+			TrafficSource:          row.TrafficSource,
+			CalibrationOffsetBytes: row.CalibrationOffsetBytes,
+			CalibrationCycleStart:  row.CalibrationCycleStart,
 		}
 	}
 	return out, nil
+}
+
+// resolveNodeTrafficQuotaCalibration computes or preserves the active cycle
+// calibration offset before persisting a node's traffic quota update.
+func (db *DB) resolveNodeTrafficQuotaCalibration(ctx context.Context, nodeID string, next NodeTrafficQuota, now time.Time) (NodeTrafficQuota, error) {
+	cycleStart, _ := computeMonthlyTrafficCycle(next.ResetAt, now.UTC())
+	cycleStartStr := cycleStart.Format(time.RFC3339)
+
+	if next.ClearCalibration {
+		next.CalibrationOffsetBytes = 0
+		next.CalibrationCycleStart = ""
+		next.CalibratedUsedBytes = nil
+		next.ClearCalibration = false
+		return next, nil
+	}
+
+	if next.CalibratedUsedBytes != nil {
+		rawQuota := next
+		rawQuota.CalibrationOffsetBytes = 0
+		rawQuota.CalibrationCycleStart = ""
+		cycles, err := db.computeNodeTrafficCyclesWithQuotas(ctx, []string{nodeID}, map[string]NodeTrafficQuota{nodeID: rawQuota}, now.UTC())
+		if err != nil {
+			return NodeTrafficQuota{}, err
+		}
+		rawUsed := cycles[nodeID].UsedBytes
+		offset := *next.CalibratedUsedBytes - rawUsed
+		if offset == 0 {
+			next.CalibrationOffsetBytes = 0
+			next.CalibrationCycleStart = ""
+		} else {
+			next.CalibrationOffsetBytes = offset
+			next.CalibrationCycleStart = cycleStartStr
+		}
+		next.CalibratedUsedBytes = nil
+		return next, nil
+	}
+
+	// Preserve existing calibration when it still belongs to the same active cycle.
+	quotas, err := db.ListNodeTrafficQuotas(ctx)
+	if err != nil {
+		return NodeTrafficQuota{}, err
+	}
+	if prev, ok := quotas[nodeID]; ok && prev.CalibrationOffsetBytes != 0 && prev.CalibrationCycleStart == cycleStartStr {
+		next.CalibrationOffsetBytes = prev.CalibrationOffsetBytes
+		next.CalibrationCycleStart = prev.CalibrationCycleStart
+	} else {
+		next.CalibrationOffsetBytes = 0
+		next.CalibrationCycleStart = ""
+	}
+	return next, nil
 }
 
 // NodeTrafficCycles computes current-cycle traffic usage and quota progress for
 // each requested node ID using host NIC counters (Plan A) and/or sing-box raw
 // traffic (Plan B) with seamless mid-cycle hybrid stitching in "auto" mode.
 func (db *DB) NodeTrafficCycles(ctx context.Context, nodeIDs []string, now time.Time) (map[string]NodeTrafficCycle, error) {
-	out := make(map[string]NodeTrafficCycle, len(nodeIDs))
 	if len(nodeIDs) == 0 {
-		return out, nil
+		return make(map[string]NodeTrafficCycle), nil
 	}
 	quotas, err := db.ListNodeTrafficQuotas(ctx)
 	if err != nil {
 		return nil, err
 	}
+	return db.computeNodeTrafficCyclesWithQuotas(ctx, nodeIDs, quotas, now)
+}
+
+func (db *DB) computeNodeTrafficCyclesWithQuotas(ctx context.Context, nodeIDs []string, quotas map[string]NodeTrafficQuota, now time.Time) (map[string]NodeTrafficCycle, error) {
+	out := make(map[string]NodeTrafficCycle, len(nodeIDs))
+	if len(nodeIDs) == 0 {
+		return out, nil
+	}
+	var err error
 	nowUTC := now.UTC()
 
 	type nodePlan struct {
@@ -308,7 +385,13 @@ func (db *DB) NodeTrafficCycles(ctx context.Context, nodeIDs []string, now time.
 			}
 		}
 
-		usedBytes := billedTrafficBytes(plan.quota.BillingMode, rxBytes, txBytes)
+		cycleStartStr := plan.start.Format(time.RFC3339)
+		rawUsedBytes := billedTrafficBytes(plan.quota.BillingMode, rxBytes, txBytes)
+		var appliedOffset int64
+		if plan.quota.CalibrationOffsetBytes != 0 && plan.quota.CalibrationCycleStart == cycleStartStr {
+			appliedOffset = plan.quota.CalibrationOffsetBytes
+		}
+		usedBytes := max(int64(0), rawUsedBytes+appliedOffset)
 		cycleDur := plan.end.Sub(plan.start)
 		elapsed := nowUTC.Sub(plan.start)
 		if elapsed < 0 {
@@ -331,19 +414,20 @@ func (db *DB) NodeTrafficCycles(ctx context.Context, nodeIDs []string, now time.
 		}
 
 		out[id] = NodeTrafficCycle{
-			QuotaBytes:      plan.quota.QuotaBytes,
-			ResetAt:         plan.quota.ResetAt,
-			BillingMode:     plan.quota.BillingMode,
-			TrafficSource:   plan.quota.TrafficSource,
-			EffectiveSource: effectiveSource,
-			CycleStart:      plan.start.Format(time.RFC3339),
-			CycleEnd:        plan.end.Format(time.RFC3339),
-			UsedBytes:       usedBytes,
-			RxBytes:         rxBytes,
-			TxBytes:         txBytes,
-			ProjectedBytes:  projected,
-			Percent:         percent,
-			ElapsedFraction: elapsedFraction,
+			QuotaBytes:             plan.quota.QuotaBytes,
+			ResetAt:                plan.quota.ResetAt,
+			BillingMode:            plan.quota.BillingMode,
+			TrafficSource:          plan.quota.TrafficSource,
+			EffectiveSource:        effectiveSource,
+			CycleStart:             cycleStartStr,
+			CycleEnd:               plan.end.Format(time.RFC3339),
+			UsedBytes:              usedBytes,
+			CalibrationOffsetBytes: appliedOffset,
+			RxBytes:                rxBytes,
+			TxBytes:                txBytes,
+			ProjectedBytes:         projected,
+			Percent:                percent,
+			ElapsedFraction:        elapsedFraction,
 		}
 	}
 	return out, nil

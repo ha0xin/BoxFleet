@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -362,7 +363,11 @@ func (db *DB) UpdateNodeByName(ctx context.Context, currentName string, params U
 		if err != nil {
 			return Node{}, err
 		}
-		nextTrafficQuota = &normalizedQuota
+		resolvedQuota, err := db.resolveNodeTrafficQuotaCalibration(ctx, existingNode.ID, normalizedQuota, time.Now().UTC())
+		if err != nil {
+			return Node{}, err
+		}
+		nextTrafficQuota = &resolvedQuota
 	}
 	err = db.withTx(ctx, func(qtx *store.Queries) error {
 		existing, err := resolveNode(ctx, qtx, currentName, false)
@@ -405,11 +410,13 @@ func (db *DB) UpdateNodeByName(ctx context.Context, currentName string, params U
 					return err
 				}
 			} else if err := qtx.UpsertNodeTrafficQuota(ctx, store.UpsertNodeTrafficQuotaParams{
-				NodeID:        existing.ID,
-				QuotaBytes:    nextTrafficQuota.QuotaBytes,
-				ResetAt:       nextTrafficQuota.ResetAt,
-				BillingMode:   nextTrafficQuota.BillingMode,
-				TrafficSource: nextTrafficQuota.TrafficSource,
+				NodeID:                 existing.ID,
+				QuotaBytes:             nextTrafficQuota.QuotaBytes,
+				ResetAt:                nextTrafficQuota.ResetAt,
+				BillingMode:            nextTrafficQuota.BillingMode,
+				TrafficSource:          nextTrafficQuota.TrafficSource,
+				CalibrationOffsetBytes: nextTrafficQuota.CalibrationOffsetBytes,
+				CalibrationCycleStart:  nextTrafficQuota.CalibrationCycleStart,
 			}); err != nil {
 				return err
 			}

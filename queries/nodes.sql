@@ -156,6 +156,8 @@ INSERT INTO node_traffic_quotas (
   reset_at,
   billing_mode,
   traffic_source,
+  calibration_offset_bytes,
+  calibration_cycle_start,
   updated_at
 ) VALUES (
   sqlc.arg(node_id),
@@ -163,6 +165,8 @@ INSERT INTO node_traffic_quotas (
   sqlc.arg(reset_at),
   sqlc.arg(billing_mode),
   sqlc.arg(traffic_source),
+  sqlc.arg(calibration_offset_bytes),
+  sqlc.arg(calibration_cycle_start),
   strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
 )
 ON CONFLICT(node_id) DO UPDATE SET
@@ -170,6 +174,8 @@ ON CONFLICT(node_id) DO UPDATE SET
   reset_at = excluded.reset_at,
   billing_mode = excluded.billing_mode,
   traffic_source = excluded.traffic_source,
+  calibration_offset_bytes = excluded.calibration_offset_bytes,
+  calibration_cycle_start = excluded.calibration_cycle_start,
   updated_at = excluded.updated_at;
 
 -- name: DeleteNodeTrafficQuota :exec
@@ -182,5 +188,7 @@ SELECT
   reset_at,
   billing_mode,
   traffic_source,
+  calibration_offset_bytes,
+  calibration_cycle_start,
   updated_at
 FROM node_traffic_quotas;
