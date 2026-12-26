@@ -6,8 +6,7 @@ import {
   CpuIcon,
   HardDrivesIcon,
   MemoryIcon,
-  PulseIcon,
-  WarningCircleIcon
+  PulseIcon
 } from "@phosphor-icons/react";
 import { Badge, Button, Tooltip } from "@cloudflare/kumo";
 import { Meter as BaseMeter } from "@cloudflare/kumo/primitives/meter";
@@ -156,8 +155,68 @@ export function NodeSpecsStrip({
   );
 }
 
+function meterTone(pct: number): "danger" | "warning" | "normal" {
+  if (pct >= 90) return "danger";
+  if (pct >= 75) return "warning";
+  return "normal";
+}
+
+function verticalFillColor(tone: "danger" | "warning" | "normal"): string {
+  switch (tone) {
+    case "danger":
+      return "bg-kumo-danger";
+    case "warning":
+      return "bg-kumo-warning";
+    default:
+      return "bg-kumo-success";
+  }
+}
+
+function VerticalResourceBar({
+  label,
+  percent
+}: {
+  label: string;
+  percent: number;
+}) {
+  const clamped = Math.max(0, Math.min(100, percent));
+  const tone = meterTone(clamped);
+  const fillHeight = clamped > 0 ? Math.max(10, clamped) : 0;
+
+  return (
+    <div className="flex flex-col items-center gap-0.5">
+      <div className="relative flex h-[20px] w-[11px] items-end overflow-hidden rounded-[3px] border border-kumo-line bg-kumo-tint/60">
+        {fillHeight > 0 ? (
+          <div
+            className={`w-full transition-[height] duration-300 ${verticalFillColor(tone)}`}
+            style={{ height: `${fillHeight}%` }}
+          />
+        ) : null}
+        {/* Subtle 4-step LED grid dividers for iStat-style quick height reading */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0"
+          style={{
+            backgroundImage:
+              "repeating-linear-gradient(to top, transparent 0, transparent 4px, color-mix(in oklab, var(--color-kumo-base) 55%, transparent) 4px, color-mix(in oklab, var(--color-kumo-base) 55%, transparent) 5px)"
+          }}
+        />
+      </div>
+      <span
+        className={`text-[9px] font-medium leading-none tracking-tight ${
+          tone === "normal" ? "text-kumo-subtle" : textTone(tone)
+        }`}
+      >
+        {label}
+      </span>
+    </div>
+  );
+}
+
 /**
- * Compact single-row CPU/RAM micro-bar indicator for the Nodes table.
+ * Compact iStat Menus / Activity Monitor style vertical micro-bars for the
+ * Nodes table: 3 side-by-side columns (CPU, Memory, Disk) whose fill height
+ * encodes utilization and color shifts on warning/critical thresholds.
  */
 export function NodeResourcesCell({
   metrics,
@@ -173,9 +232,6 @@ export function NodeResourcesCell({
   const cpuPct = Math.max(0, Math.min(100, metrics.cpu_percent));
   const memPct = calcPercent(metrics.mem_used_bytes, metrics.mem_total_bytes);
   const diskPct = calcPercent(metrics.disk_used_bytes, metrics.disk_total_bytes);
-  const cpuTone = usageTone(cpuPct);
-  const memTone = usageTone(memPct);
-  const diskTone = usageTone(diskPct);
   const uptime = formatUptime(metrics.uptime_seconds);
 
   const tooltip = (
@@ -235,37 +291,13 @@ export function NodeResourcesCell({
       render={
         <div
           tabIndex={0}
-          className="flex min-w-0 flex-col gap-1 rounded py-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kumo-brand"
+          role="img"
+          aria-label={`CPU ${Math.round(cpuPct)}%, Memory ${Math.round(memPct)}%, Disk ${Math.round(diskPct)}%`}
+          className="inline-flex items-end gap-1.5 rounded px-0.5 py-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kumo-brand"
         >
-          <div className="flex items-center gap-1.5 text-[11px] leading-none tabular-nums">
-            <span className="w-3 shrink-0 text-kumo-subtle">C</span>
-            <div className="h-1 min-w-0 flex-1 overflow-hidden rounded-full bg-kumo-tint">
-              <div className={`h-full rounded-full ${barColor(cpuTone)}`} style={{ width: `${Math.max(2, cpuPct)}%` }} />
-            </div>
-            <span className={`w-7 shrink-0 text-right ${cpuTone === "normal" ? "text-kumo-subtle" : textTone(cpuTone)}`}>
-              {Math.round(cpuPct)}%
-            </span>
-          </div>
-          <div className="flex items-center gap-1.5 text-[11px] leading-none tabular-nums">
-            <span className="w-3 shrink-0 text-kumo-subtle">M</span>
-            <div className="h-1 min-w-0 flex-1 overflow-hidden rounded-full bg-kumo-tint">
-              <div className={`h-full rounded-full ${barColor(memTone)}`} style={{ width: `${Math.max(2, memPct)}%` }} />
-            </div>
-            <span
-              className={`inline-flex w-7 shrink-0 items-center justify-end gap-0.5 ${
-                memTone !== "normal"
-                  ? textTone(memTone)
-                  : diskTone !== "normal"
-                    ? textTone(diskTone)
-                    : "text-kumo-subtle"
-              }`}
-            >
-              {memTone !== "normal" || diskTone !== "normal" ? (
-                <WarningCircleIcon className="size-2.5 shrink-0" weight="fill" aria-hidden="true" />
-              ) : null}
-              {Math.round(memPct)}%
-            </span>
-          </div>
+          <VerticalResourceBar label="C" percent={cpuPct} />
+          <VerticalResourceBar label="M" percent={memPct} />
+          <VerticalResourceBar label="D" percent={diskPct} />
         </div>
       }
     />

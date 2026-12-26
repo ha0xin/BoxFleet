@@ -83,11 +83,11 @@ const nodeColumns: TableColumnWidth[] = [
   112, // Status
   { min: 164 }, // Public host
   224, // Traffic
-  104, // Resources (CPU/RAM)
+  88, // Resources (C/M/D vertical bars)
   96, // Agent
-  100, // sing-box
+  104, // sing-box
   76, // Config
-  96, // Last seen
+  106, // Last seen
   48 // Actions
 ];
 
