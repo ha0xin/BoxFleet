@@ -80,8 +80,8 @@ const nodeUrlFilters = { schema: filterSchema, defaults: defaultFilters };
 const nodeColumns: TableColumnWidth[] = [
   152, // Node
   118, // Status
-  { min: 180 }, // Public host
-  164, // Traffic
+  { min: 172 }, // Public host
+  232, // Traffic
   100, // Agent
   108, // sing-box
   80, // Config

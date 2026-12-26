@@ -296,14 +296,17 @@ export function NodeTrafficCell({
           tabIndex={0}
           className="flex min-w-0 flex-col gap-1 rounded py-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kumo-brand"
         >
-          <div className="flex items-center justify-between gap-1.5 text-xs leading-none tabular-nums">
+          <div className="flex items-center justify-between gap-2 text-xs leading-none tabular-nums">
             <span className="min-w-0 truncate">
               <span className={`font-medium ${valueTextClass(tone)}`}>{formatBytes(cycle.used_bytes)}</span>
               <span className="text-kumo-subtle"> / {formatBytes(cycle.quota_bytes)}</span>
             </span>
-            <span className={`inline-flex shrink-0 items-center gap-0.5 ${tone === "normal" ? "text-kumo-subtle" : valueTextClass(tone)}`}>
-              {tone !== "normal" ? <WarningCircleIcon className="size-3" weight="fill" aria-hidden="true" /> : null}
-              {formatPercent(cycle.percent)}
+            <span className="inline-flex shrink-0 items-center gap-1.5">
+              <span className="text-[11px] text-kumo-subtle">{formatShortDate(cycle.cycle_end)}</span>
+              <span className={`inline-flex items-center gap-0.5 ${tone === "normal" ? "text-kumo-subtle" : valueTextClass(tone)}`}>
+                {tone !== "normal" ? <WarningCircleIcon className="size-3" weight="fill" aria-hidden="true" /> : null}
+                {formatPercent(cycle.percent)}
+              </span>
             </span>
           </div>
           <BaseMeter.Root value={clamped} min={0} max={100} aria-label={label}>
@@ -322,7 +325,7 @@ export function NodeTrafficCell({
                 <span
                   aria-hidden="true"
                   style={{ left: `${elapsedPct}%` }}
-                  className="pointer-events-none absolute -top-0.5 h-2.5 w-px -translate-x-1/2 bg-kumo-default/50"
+                  className="pointer-events-none absolute -top-0.5 h-2.5 w-0.5 -translate-x-1/2 rounded-full bg-kumo-default/75 ring-1 ring-kumo-base"
                 />
               ) : null}
             </div>
