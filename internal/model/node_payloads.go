@@ -24,19 +24,59 @@ type ApplyResult struct {
 }
 
 type Heartbeat struct {
-	NodeName             string   `json:"node_name"`
-	AgentVersion         string   `json:"agent_version"`
-	AgentGOOS            string   `json:"agent_goos,omitempty"`
-	AgentGOARCH          string   `json:"agent_goarch,omitempty"`
-	Capabilities         []string `json:"capabilities,omitempty"`
-	SingBoxVersion       string   `json:"sing_box_version"`
-	Status               string   `json:"status"`
-	MemoryBytes          int64    `json:"memory_bytes"`
-	RxBytes              int64    `json:"rx_bytes"`
-	TxBytes              int64    `json:"tx_bytes"`
-	CurrentConfigVersion string   `json:"current_config_version"`
-	CurrentConfigHash    string   `json:"current_config_hash"`
-	ReportedAt           string   `json:"reported_at"`
+	NodeName             string     `json:"node_name"`
+	AgentVersion         string     `json:"agent_version"`
+	AgentGOOS            string     `json:"agent_goos,omitempty"`
+	AgentGOARCH          string     `json:"agent_goarch,omitempty"`
+	Capabilities         []string   `json:"capabilities,omitempty"`
+	SingBoxVersion       string     `json:"sing_box_version"`
+	Status               string     `json:"status"`
+	MemoryBytes          int64      `json:"memory_bytes"`
+	RxBytes              int64      `json:"rx_bytes"`
+	TxBytes              int64      `json:"tx_bytes"`
+	CurrentConfigVersion string     `json:"current_config_version"`
+	CurrentConfigHash    string     `json:"current_config_hash"`
+	ReportedAt           string     `json:"reported_at"`
+	HostSpecs            *HostSpecs `json:"host_specs,omitempty"`
+}
+
+// HostSpecs describes slowly-changing node hardware, OS, and kernel network
+// settings reported alongside agent heartbeats.
+type HostSpecs struct {
+	CPUModel       string `json:"cpu_model,omitempty"`
+	CPUCores       int    `json:"cpu_cores,omitempty"`
+	MemTotalBytes  uint64 `json:"mem_total_bytes,omitempty"`
+	SwapTotalBytes uint64 `json:"swap_total_bytes,omitempty"`
+	DiskTotalBytes uint64 `json:"disk_total_bytes,omitempty"`
+	Platform       string `json:"platform,omitempty"`
+	KernelVersion  string `json:"kernel_version,omitempty"`
+	Arch           string `json:"arch,omitempty"`
+	Virtualization string `json:"virtualization,omitempty"`
+	TCPCongestion  string `json:"tcp_congestion,omitempty"`
+}
+
+// SystemMetricsReport is a lightweight periodic node resource snapshot.
+type SystemMetricsReport struct {
+	NodeName         string  `json:"node_name,omitempty"`
+	ObservedAt       string  `json:"observed_at"`
+	CPUPercent       float64 `json:"cpu_percent"`
+	MemUsedBytes     uint64  `json:"mem_used_bytes"`
+	MemTotalBytes    uint64  `json:"mem_total_bytes"`
+	SwapUsedBytes    uint64  `json:"swap_used_bytes"`
+	SwapTotalBytes   uint64  `json:"swap_total_bytes"`
+	DiskUsedBytes    uint64  `json:"disk_used_bytes"`
+	DiskTotalBytes   uint64  `json:"disk_total_bytes"`
+	Load1            float64 `json:"load1"`
+	Load5            float64 `json:"load5"`
+	Load15           float64 `json:"load15"`
+	UptimeSeconds    uint64  `json:"uptime_seconds"`
+	NetRxBytesPerSec float64 `json:"net_rx_bytes_per_sec"`
+	NetTxBytesPerSec float64 `json:"net_tx_bytes_per_sec"`
+	TCPConnections   int     `json:"tcp_connections"`
+	UDPConnections   int     `json:"udp_connections"`
+	SingBoxRSSBytes  uint64  `json:"sing_box_rss_bytes"`
+	SingBoxFDs       int     `json:"sing_box_fds"`
+	SingBoxFDLimit   uint64  `json:"sing_box_fd_limit"`
 }
 
 // NodeOperationClaimRequest is sent by an authenticated agent. Supplying the

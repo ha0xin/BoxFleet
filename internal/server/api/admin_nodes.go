@@ -51,8 +51,10 @@ type adminNode struct {
 	HasActiveToken bool                 `json:"has_active_token"`
 	// Hosts is the full ordered host list; public_host mirrors Hosts[0]. Each
 	// selected host produces a client connection profile.
-	Hosts        []db.NodeHost        `json:"hosts,omitempty"`
-	TrafficCycle *db.NodeTrafficCycle `json:"traffic_cycle,omitempty"`
+	Hosts        []db.NodeHost           `json:"hosts,omitempty"`
+	TrafficCycle *db.NodeTrafficCycle    `json:"traffic_cycle,omitempty"`
+	HostSpecs    *db.HostSpecs           `json:"host_specs,omitempty"`
+	LiveMetrics  *db.SystemMetricsReport `json:"live_metrics,omitempty"`
 }
 
 type adminNodePayload struct {
@@ -368,6 +370,21 @@ func adminNodeHandler(store *db.DB) http.HandlerFunc {
 	}
 }
 
+func adminNodeMetricsHandler(store *db.DB) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		result, err := store.NodeMetricsSeries(
+			r.Context(),
+			chi.URLParam(r, "node"),
+			strings.TrimSpace(r.URL.Query().Get("range")),
+		)
+		if err != nil {
+			writeAdminError(w, err)
+			return
+		}
+		writeJSON(w, result)
+	}
+}
+
 func adminUpdateNodeHandler(store *db.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		existing, err := store.GetNode(r.Context(), chi.URLParam(r, "node"))
@@ -523,6 +540,11 @@ func adminNodesFromDB(ctx context.Context, store *db.DB, nodes []db.Node) ([]adm
 	if err != nil {
 		return nil, err
 	}
+	hostSpecs, err := store.ListNodeHostSpecs(ctx)
+	if err != nil {
+		return nil, err
+	}
+	liveMetrics := store.LiveNodeMetrics(ids)
 	out := make([]adminNode, 0, len(nodes))
 	for _, node := range nodes {
 		// Base off adminNodeFromNode so list responses carry the same fields as
@@ -537,6 +559,14 @@ func adminNodesFromDB(ctx context.Context, store *db.DB, nodes []db.Node) ([]adm
 		if cycle, ok := trafficCycles[node.ID]; ok {
 			cycleCopy := cycle
 			item.TrafficCycle = &cycleCopy
+		}
+		if specs, ok := hostSpecs[node.ID]; ok {
+			specsCopy := specs
+			item.HostSpecs = &specsCopy
+		}
+		if metrics, ok := liveMetrics[node.ID]; ok {
+			metricsCopy := metrics
+			item.LiveMetrics = &metricsCopy
 		}
 		item.HasActiveToken = !node.DeletedAt.Valid && hasToken[node.Name]
 		if operation, ok := operationByNodeID[node.ID]; ok {
@@ -598,6 +628,18 @@ func adminNodeResponse(ctx context.Context, store *db.DB, node db.Node) (adminNo
 	if cycle, ok := trafficCycles[node.ID]; ok {
 		cycleCopy := cycle
 		item.TrafficCycle = &cycleCopy
+	}
+	hostSpecs, err := store.ListNodeHostSpecs(ctx)
+	if err != nil {
+		return adminNode{}, err
+	}
+	if specs, ok := hostSpecs[node.ID]; ok {
+		specsCopy := specs
+		item.HostSpecs = &specsCopy
+	}
+	if metrics, ok := store.LiveNodeMetrics([]string{node.ID})[node.ID]; ok {
+		metricsCopy := metrics
+		item.LiveMetrics = &metricsCopy
 	}
 	return item, nil
 }

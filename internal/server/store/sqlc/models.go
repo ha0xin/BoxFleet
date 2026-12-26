@@ -231,6 +231,21 @@ type NodeHeartbeat struct {
 	CreatedAt      string `db:"created_at" json:"created_at"`
 }
 
+type NodeHostSpec struct {
+	NodeID         string `db:"node_id" json:"node_id"`
+	CpuModel       string `db:"cpu_model" json:"cpu_model"`
+	CpuCores       int64  `db:"cpu_cores" json:"cpu_cores"`
+	MemTotalBytes  int64  `db:"mem_total_bytes" json:"mem_total_bytes"`
+	SwapTotalBytes int64  `db:"swap_total_bytes" json:"swap_total_bytes"`
+	DiskTotalBytes int64  `db:"disk_total_bytes" json:"disk_total_bytes"`
+	Platform       string `db:"platform" json:"platform"`
+	KernelVersion  string `db:"kernel_version" json:"kernel_version"`
+	Arch           string `db:"arch" json:"arch"`
+	Virtualization string `db:"virtualization" json:"virtualization"`
+	TcpCongestion  string `db:"tcp_congestion" json:"tcp_congestion"`
+	UpdatedAt      string `db:"updated_at" json:"updated_at"`
+}
+
 type NodeLatestHeartbeat struct {
 	NodeID      string `db:"node_id" json:"node_id"`
 	HeartbeatID string `db:"heartbeat_id" json:"heartbeat_id"`

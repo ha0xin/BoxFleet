@@ -34,6 +34,8 @@ type DB struct {
 	lastTrafficDeltaPruneUnix *atomic.Int64
 	// activeConns tracks live unclosed proxy sessions in memory.
 	activeConns *ActiveConnectionTracker
+	// liveMetrics tracks each node's latest probe metrics snapshot in memory.
+	liveMetrics *NodeMetricsTracker
 	// eventStore is an optional columnar backend (ClickHouse) for connection_events.
 	eventStore ConnectionEventStore
 	// transactional is only set on a private, transaction-scoped facade.
@@ -73,6 +75,7 @@ func (db *DB) atomic(ctx context.Context, fn func(*DB) error) error {
 			q:                         q,
 			lastTrafficDeltaPruneUnix: db.lastTrafficDeltaPruneUnix,
 			activeConns:               db.activeConns,
+			liveMetrics:               db.liveMetrics,
 			eventStore:                db.eventStore,
 			transactional:             true,
 		})
@@ -110,6 +113,7 @@ func OpenSQLite(path string) (*DB, error) {
 		q:                         store.New(sqlDB),
 		lastTrafficDeltaPruneUnix: &atomic.Int64{},
 		activeConns:               newActiveConnectionTracker(),
+		liveMetrics:               newNodeMetricsTracker(),
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()

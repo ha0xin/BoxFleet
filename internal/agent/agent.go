@@ -91,6 +91,8 @@ type Agent struct {
 	// HostNetworkReader overrides /proc/net/dev sampling in tests.
 	HostNetworkReader func() (map[string]HostInterfaceCounter, error)
 	maintenanceMu     sync.Mutex
+	metricsMu         sync.Mutex
+	metricsSampler    *systemMetricsSampler
 	// stateMu serializes LoadState/SaveState across the 1m config poll loop and
 	// the 15s telemetry reporting ticker so concurrent saves never clobber
 	// LastCounters or PendingTraffic.
@@ -551,6 +553,7 @@ func (a *Agent) reportRuntimeState(ctx context.Context, response ConfigResponse)
 		{"heartbeat", func(ctx context.Context) error { return a.ReportHeartbeat(ctx, response, "ok") }},
 		{"apply result", func(ctx context.Context) error { return a.ReportApplyResult(ctx, response, "applied", "") }},
 		{"traffic", a.ReportTraffic},
+		{"metrics", a.ReportSystemMetrics},
 		// Connection telemetry is a no-op unless the node is opted in and the
 		// collector produced something, so it costs an idle node nothing.
 		{"connections", a.ReportConnections},
@@ -645,6 +648,9 @@ func (a *Agent) Run(ctx context.Context) error {
 				case <-ticker.C:
 					if err := a.ReportTraffic(runCtx); err != nil && !errors.Is(err, context.Canceled) {
 						fmt.Fprintf(os.Stderr, "boxfleet-agent report traffic failed: %v\n", err)
+					}
+					if err := a.ReportSystemMetrics(runCtx); err != nil && !errors.Is(err, context.Canceled) {
+						fmt.Fprintf(os.Stderr, "boxfleet-agent report metrics failed: %v\n", err)
 					}
 					if err := a.ReportConnections(runCtx); err != nil && !errors.Is(err, context.Canceled) {
 						fmt.Fprintf(os.Stderr, "boxfleet-agent report connections failed: %v\n", err)
@@ -865,6 +871,7 @@ func (a *Agent) ReportHeartbeat(ctx context.Context, response ConfigResponse, st
 		CurrentConfigVersion: response.VersionID,
 		CurrentConfigHash:    response.Hash,
 		ReportedAt:           time.Now().UTC().Format(time.RFC3339Nano),
+		HostSpecs:            a.sampler().hostSpecs(),
 	}
 	return a.postJSON(ctx, "/api/node/heartbeat", payload)
 }

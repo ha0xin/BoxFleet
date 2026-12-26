@@ -209,6 +209,59 @@ func (q *Queries) GetNodeIDByNameOrAlias(ctx context.Context, name string) (stri
 	return id, err
 }
 
+const listNodeHostSpecs = `-- name: ListNodeHostSpecs :many
+SELECT
+  node_id,
+  cpu_model,
+  cpu_cores,
+  mem_total_bytes,
+  swap_total_bytes,
+  disk_total_bytes,
+  platform,
+  kernel_version,
+  arch,
+  virtualization,
+  tcp_congestion,
+  updated_at
+FROM node_host_specs
+`
+
+func (q *Queries) ListNodeHostSpecs(ctx context.Context) ([]NodeHostSpec, error) {
+	rows, err := q.db.QueryContext(ctx, listNodeHostSpecs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []NodeHostSpec
+	for rows.Next() {
+		var i NodeHostSpec
+		if err := rows.Scan(
+			&i.NodeID,
+			&i.CpuModel,
+			&i.CpuCores,
+			&i.MemTotalBytes,
+			&i.SwapTotalBytes,
+			&i.DiskTotalBytes,
+			&i.Platform,
+			&i.KernelVersion,
+			&i.Arch,
+			&i.Virtualization,
+			&i.TcpCongestion,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listNodeLocations = `-- name: ListNodeLocations :many
 SELECT node_id, country_code FROM node_locations
 `
@@ -462,6 +515,79 @@ func (q *Queries) UpdateNode(ctx context.Context, arg UpdateNodeParams) (int64, 
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const upsertNodeHostSpecs = `-- name: UpsertNodeHostSpecs :exec
+INSERT INTO node_host_specs (
+  node_id,
+  cpu_model,
+  cpu_cores,
+  mem_total_bytes,
+  swap_total_bytes,
+  disk_total_bytes,
+  platform,
+  kernel_version,
+  arch,
+  virtualization,
+  tcp_congestion,
+  updated_at
+) VALUES (
+  ?1,
+  ?2,
+  ?3,
+  ?4,
+  ?5,
+  ?6,
+  ?7,
+  ?8,
+  ?9,
+  ?10,
+  ?11,
+  strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+)
+ON CONFLICT(node_id) DO UPDATE SET
+  cpu_model = excluded.cpu_model,
+  cpu_cores = excluded.cpu_cores,
+  mem_total_bytes = excluded.mem_total_bytes,
+  swap_total_bytes = excluded.swap_total_bytes,
+  disk_total_bytes = excluded.disk_total_bytes,
+  platform = excluded.platform,
+  kernel_version = excluded.kernel_version,
+  arch = excluded.arch,
+  virtualization = excluded.virtualization,
+  tcp_congestion = excluded.tcp_congestion,
+  updated_at = excluded.updated_at
+`
+
+type UpsertNodeHostSpecsParams struct {
+	NodeID         string `db:"node_id" json:"node_id"`
+	CpuModel       string `db:"cpu_model" json:"cpu_model"`
+	CpuCores       int64  `db:"cpu_cores" json:"cpu_cores"`
+	MemTotalBytes  int64  `db:"mem_total_bytes" json:"mem_total_bytes"`
+	SwapTotalBytes int64  `db:"swap_total_bytes" json:"swap_total_bytes"`
+	DiskTotalBytes int64  `db:"disk_total_bytes" json:"disk_total_bytes"`
+	Platform       string `db:"platform" json:"platform"`
+	KernelVersion  string `db:"kernel_version" json:"kernel_version"`
+	Arch           string `db:"arch" json:"arch"`
+	Virtualization string `db:"virtualization" json:"virtualization"`
+	TcpCongestion  string `db:"tcp_congestion" json:"tcp_congestion"`
+}
+
+func (q *Queries) UpsertNodeHostSpecs(ctx context.Context, arg UpsertNodeHostSpecsParams) error {
+	_, err := q.db.ExecContext(ctx, upsertNodeHostSpecs,
+		arg.NodeID,
+		arg.CpuModel,
+		arg.CpuCores,
+		arg.MemTotalBytes,
+		arg.SwapTotalBytes,
+		arg.DiskTotalBytes,
+		arg.Platform,
+		arg.KernelVersion,
+		arg.Arch,
+		arg.Virtualization,
+		arg.TcpCongestion,
+	)
+	return err
 }
 
 const upsertNodeLocation = `-- name: UpsertNodeLocation :exec

@@ -31,6 +31,7 @@ export const adminKeys = {
   nodes: ["admin", "nodes-all"] as const,
   node: (id: string) => ["admin", "node", id] as const,
   nodeAddresses: (id: string) => ["admin", "node-addresses", id] as const,
+  nodeMetrics: (id: string, range: string) => ["admin", "node-metrics", id, range] as const,
   nodeProxies: (id: string) => ["admin", "node-proxies", id] as const,
   nodeOperations: (id: string) => ["admin", "node-operations", id] as const,
   nodeConfigRender: (id: string) => ["admin", "node-config-render", id] as const,

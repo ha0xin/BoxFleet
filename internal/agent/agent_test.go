@@ -147,7 +147,7 @@ func TestOnceRetriesRestartWhenConfigFileMatchesButApplyWasNotSaved(t *testing.T
 			w.Header().Set("X-BoxFleet-Config-Version-ID", "cfg_1")
 			w.Header().Set("X-BoxFleet-Config-SHA256", bytesSHA256Hex(config))
 			_, _ = w.Write(config)
-		case "/api/node/apply-result", "/api/node/heartbeat", "/api/node/traffic", "/api/node/logs", "/api/node/system-logs":
+		case "/api/node/apply-result", "/api/node/heartbeat", "/api/node/traffic", "/api/node/metrics", "/api/node/logs", "/api/node/system-logs":
 			w.WriteHeader(http.StatusNoContent)
 		default:
 			t.Fatalf("unexpected path %s", r.URL.Path)
@@ -195,7 +195,7 @@ func TestOnceDisabledStopsSingBoxThenRestartsOnReEnable(t *testing.T) {
 			w.Header().Set("X-BoxFleet-Config-Version-ID", "cfg_1")
 			w.Header().Set("X-BoxFleet-Config-SHA256", bytesSHA256Hex(config))
 			_, _ = w.Write(config)
-		case "/api/node/apply-result", "/api/node/heartbeat", "/api/node/traffic", "/api/node/logs", "/api/node/system-logs":
+		case "/api/node/apply-result", "/api/node/heartbeat", "/api/node/traffic", "/api/node/metrics", "/api/node/logs", "/api/node/system-logs":
 			w.WriteHeader(http.StatusNoContent)
 		default:
 			t.Fatalf("unexpected path %s", r.URL.Path)
@@ -368,7 +368,7 @@ func TestOnceRestartsWhenServiceNotConfirmedActive(t *testing.T) {
 			w.Header().Set("X-BoxFleet-Config-Version-ID", "cfg_1")
 			w.Header().Set("X-BoxFleet-Config-SHA256", hash)
 			_, _ = w.Write(config)
-		case "/api/node/apply-result", "/api/node/heartbeat", "/api/node/traffic", "/api/node/logs", "/api/node/system-logs":
+		case "/api/node/apply-result", "/api/node/heartbeat", "/api/node/traffic", "/api/node/metrics", "/api/node/logs", "/api/node/system-logs":
 			w.WriteHeader(http.StatusNoContent)
 		default:
 			t.Fatalf("unexpected path %s", r.URL.Path)

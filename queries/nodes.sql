@@ -192,3 +192,60 @@ SELECT
   calibration_cycle_start,
   updated_at
 FROM node_traffic_quotas;
+
+-- name: UpsertNodeHostSpecs :exec
+INSERT INTO node_host_specs (
+  node_id,
+  cpu_model,
+  cpu_cores,
+  mem_total_bytes,
+  swap_total_bytes,
+  disk_total_bytes,
+  platform,
+  kernel_version,
+  arch,
+  virtualization,
+  tcp_congestion,
+  updated_at
+) VALUES (
+  sqlc.arg(node_id),
+  sqlc.arg(cpu_model),
+  sqlc.arg(cpu_cores),
+  sqlc.arg(mem_total_bytes),
+  sqlc.arg(swap_total_bytes),
+  sqlc.arg(disk_total_bytes),
+  sqlc.arg(platform),
+  sqlc.arg(kernel_version),
+  sqlc.arg(arch),
+  sqlc.arg(virtualization),
+  sqlc.arg(tcp_congestion),
+  strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+)
+ON CONFLICT(node_id) DO UPDATE SET
+  cpu_model = excluded.cpu_model,
+  cpu_cores = excluded.cpu_cores,
+  mem_total_bytes = excluded.mem_total_bytes,
+  swap_total_bytes = excluded.swap_total_bytes,
+  disk_total_bytes = excluded.disk_total_bytes,
+  platform = excluded.platform,
+  kernel_version = excluded.kernel_version,
+  arch = excluded.arch,
+  virtualization = excluded.virtualization,
+  tcp_congestion = excluded.tcp_congestion,
+  updated_at = excluded.updated_at;
+
+-- name: ListNodeHostSpecs :many
+SELECT
+  node_id,
+  cpu_model,
+  cpu_cores,
+  mem_total_bytes,
+  swap_total_bytes,
+  disk_total_bytes,
+  platform,
+  kernel_version,
+  arch,
+  virtualization,
+  tcp_congestion,
+  updated_at
+FROM node_host_specs;

@@ -45,6 +45,7 @@ import { useCopyFeedback } from "@/admin/use-copy-feedback";
 import { TrafficActivityPanel, summarizeTrafficActivity } from "@/components/activity-heatmap";
 import { CountryFlag, countryName } from "@/components/country-flag";
 import { NodeIPStrip, collectNodeAddresses, formatCompactAddress } from "@/components/node-ip-strip";
+import { NodeLiveMetricsSection, NodeSpecsStrip } from "@/components/node-probe-panel";
 import { NodeSelect } from "@/components/node-select";
 import { NodeTrafficQuotaCard, formatPercent } from "@/components/node-traffic-quota";
 import { InsightList, ServiceIconStrip, StatStrip } from "@/components/profile-primitives";
@@ -549,6 +550,8 @@ export function NodeDetailPage() {
           <Banner variant="error" title="Last config apply failed" description={node.apply_error} />
         ) : null}
 
+        <NodeSpecsStrip specs={node.host_specs} uptimeSeconds={node.live_metrics?.uptime_seconds} />
+
         {/* Single rounded 5-metric bar */}
         <StatStrip
           items={[
@@ -618,6 +621,12 @@ export function NodeDetailPage() {
 
         {tab === "overview" ? (
           <div className="flex flex-col gap-6">
+            <NodeLiveMetricsSection
+              nodeId={node.id}
+              metrics={node.live_metrics}
+              specs={node.host_specs}
+            />
+
             <TrafficActivityPanel
               points={activityPoints}
               loading={activityQuery.isLoading}

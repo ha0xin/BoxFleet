@@ -290,6 +290,23 @@ func (db *DB) RecordHeartbeat(ctx context.Context, heartbeat Heartbeat) error {
 				return err
 			}
 		}
+		if heartbeat.HostSpecs != nil {
+			if err := q.UpsertNodeHostSpecs(ctx, store.UpsertNodeHostSpecsParams{
+				NodeID:         node.ID,
+				CpuModel:       heartbeat.HostSpecs.CPUModel,
+				CpuCores:       int64(heartbeat.HostSpecs.CPUCores),
+				MemTotalBytes:  int64(heartbeat.HostSpecs.MemTotalBytes),
+				SwapTotalBytes: int64(heartbeat.HostSpecs.SwapTotalBytes),
+				DiskTotalBytes: int64(heartbeat.HostSpecs.DiskTotalBytes),
+				Platform:       heartbeat.HostSpecs.Platform,
+				KernelVersion:  heartbeat.HostSpecs.KernelVersion,
+				Arch:           heartbeat.HostSpecs.Arch,
+				Virtualization: heartbeat.HostSpecs.Virtualization,
+				TcpCongestion:  heartbeat.HostSpecs.TCPCongestion,
+			}); err != nil {
+				return err
+			}
+		}
 		return q.TouchNodeSeen(ctx, store.TouchNodeSeenParams{
 			LastSeenAt:     sql.NullString{String: reportedAt, Valid: true},
 			SingBoxVersion: heartbeat.SingBoxVersion,

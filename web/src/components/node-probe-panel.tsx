@@ -1,0 +1,543 @@
+import { useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import {
+  ArrowDownIcon,
+  ArrowUpIcon,
+  CpuIcon,
+  HardDrivesIcon,
+  MemoryIcon,
+  PulseIcon,
+  WarningCircleIcon
+} from "@phosphor-icons/react";
+import { Badge, Button, Tooltip } from "@cloudflare/kumo";
+import { Meter as BaseMeter } from "@cloudflare/kumo/primitives/meter";
+
+import type { NodeHostSpecs, NodeLiveMetrics, NodeMetricsSeriesResponse } from "@/types";
+import { useAdminApi } from "@/admin/api";
+import { adminKeys, queryString, refreshIntervals } from "@/admin/query";
+import { TimeBarChart } from "@/components/chart/time-bar-chart";
+import type { TimeBucket, TimeSeries } from "@/components/chart/time-bar-chart";
+import { formatBytes, formatBytesPerSecond } from "@/utils";
+
+type MetricsRange = "1h" | "6h" | "24h" | "7d";
+
+const METRICS_RANGES: Array<{ value: MetricsRange; label: string; bucket: TimeBucket }> = [
+  { value: "1h", label: "1h", bucket: "1m" },
+  { value: "6h", label: "6h", bucket: "5m" },
+  { value: "24h", label: "24h", bucket: "5m" },
+  { value: "7d", label: "7d", bucket: "hour" }
+];
+
+export function formatUptime(seconds?: number): string {
+  if (!seconds || !Number.isFinite(seconds) || seconds <= 0) return "";
+  const days = Math.floor(seconds / 86400);
+  const hours = Math.floor((seconds % 86400) / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  if (days > 0) return hours > 0 ? `${days}d ${hours}h` : `${days}d`;
+  if (hours > 0) return minutes > 0 ? `${hours}h ${minutes}m` : `${hours}h`;
+  return `${Math.max(1, minutes)}m`;
+}
+
+function formatCompactCount(n: number): string {
+  if (!Number.isFinite(n) || n <= 0) return "0";
+  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
+  if (n >= 10_000) return `${Math.round(n / 1000)}k`;
+  if (n >= 1_000) return `${(n / 1000).toFixed(1)}k`;
+  return String(n);
+}
+
+function usageTone(pct: number): "danger" | "warning" | "normal" {
+  if (pct >= 90) return "danger";
+  if (pct >= 80) return "warning";
+  return "normal";
+}
+
+function barColor(tone: "danger" | "warning" | "normal"): string {
+  switch (tone) {
+    case "danger":
+      return "bg-kumo-danger";
+    case "warning":
+      return "bg-kumo-warning";
+    default:
+      return "bg-kumo-brand";
+  }
+}
+
+function textTone(tone: "danger" | "warning" | "normal"): string {
+  switch (tone) {
+    case "danger":
+      return "text-kumo-danger";
+    case "warning":
+      return "text-kumo-warning";
+    default:
+      return "text-kumo-default";
+  }
+}
+
+function calcPercent(used: number, total: number): number {
+  if (!total || total <= 0) return 0;
+  return Math.max(0, Math.min(100, (used / total) * 100));
+}
+
+function formatPlatform(raw?: string): string {
+  if (!raw) return "";
+  return raw
+    .split(" ")
+    .map((part, idx) => (idx === 0 && part.length > 0 ? part[0].toUpperCase() + part.slice(1) : part))
+    .join(" ");
+}
+
+/**
+ * Compact hardware & kernel spec badges shown beneath the Node Detail header.
+ */
+export function NodeSpecsStrip({
+  specs,
+  uptimeSeconds
+}: {
+  specs?: NodeHostSpecs;
+  uptimeSeconds?: number;
+}) {
+  if (!specs && !uptimeSeconds) return null;
+  const uptime = formatUptime(uptimeSeconds);
+  const items: Array<{ key: string; label: string; tooltip?: string; highlight?: boolean }> = [];
+
+  if (specs?.cpu_cores) {
+    items.push({
+      key: "cpu",
+      label: `${specs.cpu_cores} vCPU`,
+      tooltip: specs.cpu_model || undefined
+    });
+  }
+  if (specs?.mem_total_bytes) {
+    items.push({ key: "ram", label: `${formatBytes(specs.mem_total_bytes)} RAM` });
+  }
+  if (specs?.disk_total_bytes) {
+    items.push({ key: "disk", label: `${formatBytes(specs.disk_total_bytes)} Disk` });
+  }
+  if (specs?.virtualization) {
+    items.push({ key: "virt", label: specs.virtualization.toUpperCase() });
+  }
+  if (specs?.tcp_congestion) {
+    items.push({
+      key: "cc",
+      label: specs.tcp_congestion.toUpperCase(),
+      tooltip: `TCP congestion control: ${specs.tcp_congestion}`,
+      highlight: specs.tcp_congestion.toLowerCase() === "bbr"
+    });
+  }
+  if (specs?.platform) {
+    items.push({
+      key: "os",
+      label: formatPlatform(specs.platform),
+      tooltip: specs.kernel_version ? `Kernel ${specs.kernel_version}${specs.arch ? ` (${specs.arch})` : ""}` : undefined
+    });
+  }
+  if (uptime) {
+    items.push({ key: "uptime", label: `up ${uptime}` });
+  }
+
+  if (items.length === 0) return null;
+
+  return (
+    <div className="flex flex-wrap items-center gap-1.5">
+      {items.map((item) => {
+        const badge = (
+          <Badge key={item.key} variant={item.highlight ? "info" : "outline"}>
+            {item.label}
+          </Badge>
+        );
+        return item.tooltip ? (
+          <Tooltip key={item.key} side="top" content={item.tooltip} render={<span>{badge}</span>} />
+        ) : (
+          badge
+        );
+      })}
+    </div>
+  );
+}
+
+/**
+ * Compact single-row CPU/RAM micro-bar indicator for the Nodes table.
+ */
+export function NodeResourcesCell({
+  metrics,
+  specs
+}: {
+  metrics?: NodeLiveMetrics;
+  specs?: NodeHostSpecs;
+}) {
+  if (!metrics) {
+    return <span className="text-sm text-kumo-subtle">—</span>;
+  }
+
+  const cpuPct = Math.max(0, Math.min(100, metrics.cpu_percent));
+  const memPct = calcPercent(metrics.mem_used_bytes, metrics.mem_total_bytes);
+  const diskPct = calcPercent(metrics.disk_used_bytes, metrics.disk_total_bytes);
+  const cpuTone = usageTone(cpuPct);
+  const memTone = usageTone(memPct);
+  const diskTone = usageTone(diskPct);
+  const uptime = formatUptime(metrics.uptime_seconds);
+
+  const tooltip = (
+    <div className="flex min-w-[230px] flex-col gap-1.5 py-0.5 text-xs">
+      <div className="flex items-center justify-between gap-4">
+        <span className="opacity-80">CPU / Load</span>
+        <span className="tabular-nums font-medium">
+          {cpuPct.toFixed(1)}% · {metrics.load1.toFixed(2)} {metrics.load5.toFixed(2)} {metrics.load15.toFixed(2)}
+        </span>
+      </div>
+      <div className="flex items-center justify-between gap-4">
+        <span className="opacity-80">Memory</span>
+        <span className="tabular-nums">
+          {formatBytes(metrics.mem_used_bytes)} / {formatBytes(metrics.mem_total_bytes)} ({Math.round(memPct)}%)
+        </span>
+      </div>
+      {metrics.sing_box_rss_bytes > 0 ? (
+        <div className="flex items-center justify-between gap-4 opacity-85">
+          <span>sing-box RSS</span>
+          <span className="tabular-nums">{formatBytes(metrics.sing_box_rss_bytes)}</span>
+        </div>
+      ) : null}
+      <div className="flex items-center justify-between gap-4">
+        <span className="opacity-80">Disk</span>
+        <span className="tabular-nums">
+          {formatBytes(metrics.disk_used_bytes)} / {formatBytes(metrics.disk_total_bytes)} ({Math.round(diskPct)}%)
+        </span>
+      </div>
+      <div className="border-t border-current/15 pt-1">
+        <div className="flex items-center justify-between gap-4">
+          <span className="opacity-80">Live speed</span>
+          <span className="tabular-nums">
+            {formatBytesPerSecond(metrics.net_rx_bytes_per_sec)} ↓ · {formatBytesPerSecond(metrics.net_tx_bytes_per_sec)} ↑
+          </span>
+        </div>
+        <div className="flex items-center justify-between gap-4 opacity-85">
+          <span>Sockets / FD</span>
+          <span className="tabular-nums">
+            TCP {metrics.tcp_connections} · UDP {metrics.udp_connections}
+            {metrics.sing_box_fds > 0 ? ` · FD ${metrics.sing_box_fds}` : ""}
+          </span>
+        </div>
+        {uptime || specs?.tcp_congestion ? (
+          <div className="flex items-center justify-between gap-4 opacity-75">
+            <span>{specs?.tcp_congestion ? specs.tcp_congestion.toUpperCase() : "Host"}</span>
+            <span>{uptime ? `up ${uptime}` : specs?.platform ?? ""}</span>
+          </div>
+        ) : null}
+      </div>
+    </div>
+  );
+
+  return (
+    <Tooltip
+      side="top"
+      content={tooltip}
+      render={
+        <div
+          tabIndex={0}
+          className="flex min-w-0 flex-col gap-1 rounded py-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kumo-brand"
+        >
+          <div className="flex items-center gap-1.5 text-[11px] leading-none tabular-nums">
+            <span className="w-3 shrink-0 text-kumo-subtle">C</span>
+            <div className="h-1 min-w-0 flex-1 overflow-hidden rounded-full bg-kumo-tint">
+              <div className={`h-full rounded-full ${barColor(cpuTone)}`} style={{ width: `${Math.max(2, cpuPct)}%` }} />
+            </div>
+            <span className={`w-7 shrink-0 text-right ${cpuTone === "normal" ? "text-kumo-subtle" : textTone(cpuTone)}`}>
+              {Math.round(cpuPct)}%
+            </span>
+          </div>
+          <div className="flex items-center gap-1.5 text-[11px] leading-none tabular-nums">
+            <span className="w-3 shrink-0 text-kumo-subtle">M</span>
+            <div className="h-1 min-w-0 flex-1 overflow-hidden rounded-full bg-kumo-tint">
+              <div className={`h-full rounded-full ${barColor(memTone)}`} style={{ width: `${Math.max(2, memPct)}%` }} />
+            </div>
+            <span
+              className={`inline-flex w-7 shrink-0 items-center justify-end gap-0.5 ${
+                memTone !== "normal"
+                  ? textTone(memTone)
+                  : diskTone !== "normal"
+                    ? textTone(diskTone)
+                    : "text-kumo-subtle"
+              }`}
+            >
+              {memTone !== "normal" || diskTone !== "normal" ? (
+                <WarningCircleIcon className="size-2.5 shrink-0" weight="fill" aria-hidden="true" />
+              ) : null}
+              {Math.round(memPct)}%
+            </span>
+          </div>
+        </div>
+      }
+    />
+  );
+}
+
+/**
+ * Node Detail live resource telemetry panel: 4 visual resource cards (CPU,
+ * Memory with sing-box RSS highlight, Disk, Live Speed & Sockets) plus live
+ * CPU/Memory and Network throughput trend charts.
+ */
+export function NodeLiveMetricsSection({
+  nodeId,
+  metrics,
+  specs
+}: {
+  nodeId: string;
+  metrics?: NodeLiveMetrics;
+  specs?: NodeHostSpecs;
+}) {
+  const { request } = useAdminApi();
+  const [range, setRange] = useState<MetricsRange>("1h");
+  const activeRange = METRICS_RANGES.find((r) => r.value === range) ?? METRICS_RANGES[0];
+
+  const seriesQuery = useQuery({
+    queryKey: adminKeys.nodeMetrics(nodeId, range),
+    queryFn: ({ signal }) =>
+      request<NodeMetricsSeriesResponse>(
+        `/api/admin/nodes/${encodeURIComponent(nodeId)}/metrics${queryString({ range })}`,
+        { signal }
+      ),
+    enabled: Boolean(nodeId && (metrics || specs)),
+    refetchInterval: range === "1h" ? refreshIntervals.live : refreshIntervals.telemetry
+  });
+
+  const points = useMemo(() => seriesQuery.data?.points ?? [], [seriesQuery.data?.points]);
+
+  const cpuMemSeries = useMemo<TimeSeries[]>(() => {
+    if (points.length === 0) return [];
+    const cpuPts: [number, number][] = [];
+    const memPts: [number, number][] = [];
+    for (const p of points) {
+      const ts = new Date(p.bucket_start).getTime();
+      if (!Number.isFinite(ts)) continue;
+      cpuPts.push([ts, Number(p.cpu_percent.toFixed(1))]);
+      const memPct = p.mem_total_bytes > 0 ? (p.mem_used_bytes / p.mem_total_bytes) * 100 : 0;
+      memPts.push([ts, Number(memPct.toFixed(1))]);
+    }
+    return [
+      { key: "cpu", label: "CPU", points: cpuPts },
+      { key: "memory", label: "Memory", points: memPts }
+    ];
+  }, [points]);
+
+  const netSpeedSeries = useMemo<TimeSeries[]>(() => {
+    if (points.length === 0) return [];
+    const rxPts: [number, number][] = [];
+    const txPts: [number, number][] = [];
+    for (const p of points) {
+      const ts = new Date(p.bucket_start).getTime();
+      if (!Number.isFinite(ts)) continue;
+      rxPts.push([ts, Math.round(p.net_rx_bytes_per_sec)]);
+      txPts.push([ts, Math.round(p.net_tx_bytes_per_sec)]);
+    }
+    return [
+      { key: "rx", label: "Inbound (RX)", points: rxPts },
+      { key: "tx", label: "Outbound (TX)", points: txPts }
+    ];
+  }, [points]);
+
+  if (!metrics && points.length === 0) {
+    return null;
+  }
+
+  const cpuPct = metrics ? Math.max(0, Math.min(100, metrics.cpu_percent)) : 0;
+  const memPct = metrics ? calcPercent(metrics.mem_used_bytes, metrics.mem_total_bytes) : 0;
+  const singBoxMemPct = metrics ? calcPercent(metrics.sing_box_rss_bytes, metrics.mem_total_bytes) : 0;
+  const diskPct = metrics ? calcPercent(metrics.disk_used_bytes, metrics.disk_total_bytes) : 0;
+  const fdPct = metrics && metrics.sing_box_fd_limit > 0 ? calcPercent(metrics.sing_box_fds, metrics.sing_box_fd_limit) : 0;
+
+  const cpuTone = usageTone(cpuPct);
+  const memTone = usageTone(memPct);
+  const diskTone = usageTone(diskPct);
+  const fdTone = usageTone(fdPct);
+
+  return (
+    <section className="flex flex-col gap-3">
+      {metrics ? (
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {/* CPU & Load */}
+          <div className="flex flex-col gap-2 rounded-xl border border-kumo-hairline bg-kumo-base px-3.5 py-3">
+            <div className="flex items-center justify-between text-xs text-kumo-subtle">
+              <span className="inline-flex items-center gap-1.5 font-medium text-kumo-default">
+                <CpuIcon className="size-3.5 text-kumo-subtle" aria-hidden="true" />
+                CPU
+              </span>
+              <span className={`text-sm font-semibold tabular-nums ${textTone(cpuTone)}`}>
+                {cpuPct.toFixed(1)}%
+              </span>
+            </div>
+            <BaseMeter.Root value={cpuPct} min={0} max={100} aria-label={`CPU ${cpuPct.toFixed(1)}%`}>
+              <BaseMeter.Track className="h-1.5 w-full overflow-hidden rounded-full bg-kumo-tint">
+                <BaseMeter.Indicator className={`h-full rounded-full transition-[width] duration-300 ${barColor(cpuTone)}`} />
+              </BaseMeter.Track>
+            </BaseMeter.Root>
+            <div className="flex items-center justify-between text-[11px] tabular-nums text-kumo-subtle">
+              <span>Load {metrics.load1.toFixed(2)} · {metrics.load5.toFixed(2)} · {metrics.load15.toFixed(2)}</span>
+              {specs?.cpu_cores ? <span>{specs.cpu_cores}c</span> : null}
+            </div>
+          </div>
+
+          {/* Memory + sing-box RSS */}
+          <div className="flex flex-col gap-2 rounded-xl border border-kumo-hairline bg-kumo-base px-3.5 py-3">
+            <div className="flex items-center justify-between text-xs text-kumo-subtle">
+              <span className="inline-flex items-center gap-1.5 font-medium text-kumo-default">
+                <MemoryIcon className="size-3.5 text-kumo-subtle" aria-hidden="true" />
+                Memory
+              </span>
+              <span className={`text-sm font-semibold tabular-nums ${textTone(memTone)}`}>
+                {Math.round(memPct)}%
+              </span>
+            </div>
+            <BaseMeter.Root
+              value={memPct}
+              min={0}
+              max={100}
+              aria-label={`Memory ${formatBytes(metrics.mem_used_bytes)} of ${formatBytes(metrics.mem_total_bytes)}`}
+            >
+              <BaseMeter.Track className="relative h-1.5 w-full overflow-hidden rounded-full bg-kumo-tint">
+                <BaseMeter.Indicator className={`h-full rounded-full transition-[width] duration-300 ${barColor(memTone)}`} />
+                {singBoxMemPct > 0 ? (
+                  <div
+                    aria-hidden="true"
+                    className="absolute inset-y-0 left-0 rounded-full bg-kumo-info"
+                    style={{ width: `${Math.min(singBoxMemPct, memPct)}%` }}
+                  />
+                ) : null}
+              </BaseMeter.Track>
+            </BaseMeter.Root>
+            <div className="flex items-center justify-between gap-2 text-[11px] tabular-nums text-kumo-subtle">
+              <span className="truncate">
+                {formatBytes(metrics.mem_used_bytes)} / {formatBytes(metrics.mem_total_bytes)}
+              </span>
+              {metrics.sing_box_rss_bytes > 0 ? (
+                <Tooltip
+                  side="top"
+                  content={`sing-box resident memory (RSS): ${formatBytes(metrics.sing_box_rss_bytes)}`}
+                  render={
+                    <span className="inline-flex shrink-0 items-center gap-1 text-kumo-info">
+                      <span className="size-1.5 rounded-full bg-kumo-info" aria-hidden="true" />
+                      {formatBytes(metrics.sing_box_rss_bytes)}
+                    </span>
+                  }
+                />
+              ) : null}
+            </div>
+          </div>
+
+          {/* Root Disk */}
+          <div className="flex flex-col gap-2 rounded-xl border border-kumo-hairline bg-kumo-base px-3.5 py-3">
+            <div className="flex items-center justify-between text-xs text-kumo-subtle">
+              <span className="inline-flex items-center gap-1.5 font-medium text-kumo-default">
+                <HardDrivesIcon className="size-3.5 text-kumo-subtle" aria-hidden="true" />
+                Disk
+              </span>
+              <span className={`text-sm font-semibold tabular-nums ${textTone(diskTone)}`}>
+                {Math.round(diskPct)}%
+              </span>
+            </div>
+            <BaseMeter.Root
+              value={diskPct}
+              min={0}
+              max={100}
+              aria-label={`Disk ${formatBytes(metrics.disk_used_bytes)} of ${formatBytes(metrics.disk_total_bytes)}`}
+            >
+              <BaseMeter.Track className="h-1.5 w-full overflow-hidden rounded-full bg-kumo-tint">
+                <BaseMeter.Indicator className={`h-full rounded-full transition-[width] duration-300 ${barColor(diskTone)}`} />
+              </BaseMeter.Track>
+            </BaseMeter.Root>
+            <div className="flex items-center justify-between gap-2 text-[11px] tabular-nums text-kumo-subtle">
+              <span className="truncate">
+                {formatBytes(metrics.disk_used_bytes)} / {formatBytes(metrics.disk_total_bytes)}
+              </span>
+              {metrics.swap_total_bytes > 0 ? (
+                <span className="shrink-0">Swap {formatBytes(metrics.swap_used_bytes)}</span>
+              ) : null}
+            </div>
+          </div>
+
+          {/* Live Network Speed & Sockets / FD */}
+          <div className="flex flex-col gap-2 rounded-xl border border-kumo-hairline bg-kumo-base px-3.5 py-3">
+            <div className="flex items-center justify-between text-xs text-kumo-subtle">
+              <span className="inline-flex items-center gap-1.5 font-medium text-kumo-default">
+                <PulseIcon className="size-3.5 text-kumo-subtle" aria-hidden="true" />
+                Network
+              </span>
+              <span className="tabular-nums text-[11px] text-kumo-subtle">
+                TCP {metrics.tcp_connections} · UDP {metrics.udp_connections}
+              </span>
+            </div>
+            <div className="flex items-center justify-between gap-2 text-xs font-semibold tabular-nums">
+              <span className="inline-flex items-center gap-1 text-kumo-default">
+                <ArrowDownIcon className="size-3 text-kumo-link" weight="bold" aria-hidden="true" />
+                {formatBytesPerSecond(metrics.net_rx_bytes_per_sec)}
+              </span>
+              <span className="inline-flex items-center gap-1 text-kumo-default">
+                <ArrowUpIcon className="size-3 text-kumo-info" weight="bold" aria-hidden="true" />
+                {formatBytesPerSecond(metrics.net_tx_bytes_per_sec)}
+              </span>
+            </div>
+            <div className="flex items-center justify-between gap-2 text-[11px] tabular-nums text-kumo-subtle">
+              {metrics.sing_box_fds > 0 ? (
+                <span className={fdTone !== "normal" ? textTone(fdTone) : undefined}>
+                  FD {formatCompactCount(metrics.sing_box_fds)}
+                  {metrics.sing_box_fd_limit > 0 ? ` / ${formatCompactCount(metrics.sing_box_fd_limit)}` : ""}
+                </span>
+              ) : (
+                <span>sing-box idle</span>
+              )}
+              {metrics.uptime_seconds > 0 ? <span>up {formatUptime(metrics.uptime_seconds)}</span> : null}
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {points.length >= 2 ? (
+        <div className="flex flex-col gap-2.5 rounded-xl border border-kumo-hairline bg-kumo-base p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-sm font-semibold text-kumo-default">Live telemetry</span>
+            <div className="flex items-center gap-1" role="group" aria-label="Telemetry window">
+              {METRICS_RANGES.map((opt) => (
+                <Button
+                  key={opt.value}
+                  size="xs"
+                  variant={range === opt.value ? "primary" : "secondary"}
+                  aria-pressed={range === opt.value}
+                  onClick={() => setRange(opt.value)}
+                >
+                  {opt.label}
+                </Button>
+              ))}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            <div className="flex flex-col gap-1">
+              <span className="text-xs font-medium text-kumo-subtle">CPU & Memory</span>
+              <TimeBarChart
+                series={cpuMemSeries}
+                bucket={activeRange.bucket}
+                type="line"
+                height={170}
+                loading={seriesQuery.isLoading}
+                valueFormat={(v) => `${Math.round(v)}%`}
+                ariaDescription="CPU and memory utilization over time"
+              />
+            </div>
+            <div className="flex flex-col gap-1">
+              <span className="text-xs font-medium text-kumo-subtle">Network speed</span>
+              <TimeBarChart
+                series={netSpeedSeries}
+                bucket={activeRange.bucket}
+                type="line"
+                height={170}
+                loading={seriesQuery.isLoading}
+                valueFormat={formatBytesPerSecond}
+                ariaDescription="Inbound and outbound host network speed over time"
+              />
+            </div>
+          </div>
+        </div>
+      ) : null}
+    </section>
+  );
+}

@@ -92,6 +92,14 @@ func (f *fakeEventStore) SumNodeSingBoxTraffic(_ context.Context, windows map[st
 	return out, nil
 }
 
+func (f *fakeEventStore) InsertNodeSystemMetrics(context.Context, string, time.Time, SystemMetricsReport) error {
+	return nil
+}
+
+func (f *fakeEventStore) NodeSystemMetricsSeries(context.Context, string, time.Time, time.Time, int64) ([]NodeMetricsPoint, error) {
+	return nil, nil
+}
+
 func (f *fakeEventStore) TrafficSeries(context.Context, TrafficSeriesFilter, trafficSeriesScope, []string, map[string]string, map[string]string) (TrafficSeriesResult, error) {
 	return TrafficSeriesResult{}, nil
 }

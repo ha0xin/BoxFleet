@@ -38,6 +38,8 @@ type ConnectionEventStore interface {
 	InsertNodeNetworkTrafficMinutes(ctx context.Context, rows []NodeNetworkTrafficMinuteRow) error
 	SumNodeNICTraffic(ctx context.Context, windows map[string]NodeTrafficWindow) (map[string]NodeNICRangeSummary, error)
 	SumNodeSingBoxTraffic(ctx context.Context, windows map[string]NodeTrafficWindow) (map[string]NodeSingBoxRangeSummary, error)
+	InsertNodeSystemMetrics(ctx context.Context, nodeID string, observedAt time.Time, report SystemMetricsReport) error
+	NodeSystemMetricsSeries(ctx context.Context, nodeID string, start, end time.Time, bucketSeconds int64) ([]NodeMetricsPoint, error)
 	TrafficSeries(ctx context.Context, filter TrafficSeriesFilter, scope trafficSeriesScope, deletedUserIDs []string, nodeNames, userNames map[string]string) (TrafficSeriesResult, error)
 	SetRetentionDays(ctx context.Context, days int64) error
 	Close() error
@@ -195,7 +197,32 @@ CREATE TABLE IF NOT EXISTS node_network_traffic_minutely (
 PARTITION BY toYYYYMM(bucket_minute)
 ORDER BY (bucket_minute, node_id)
 SETTINGS index_granularity = 8192`
-	return c.conn.Exec(ctx, nodeNetDDL)
+	if err := c.conn.Exec(ctx, nodeNetDDL); err != nil {
+		return err
+	}
+	metricsDDL := `
+CREATE TABLE IF NOT EXISTS node_system_metrics (
+    observed_at          DateTime('UTC'),
+    node_id              LowCardinality(String),
+    cpu_percent          Float32,
+    mem_used_bytes       UInt64,
+    mem_total_bytes      UInt64,
+    swap_used_bytes      UInt64,
+    disk_used_bytes      UInt64,
+    disk_total_bytes     UInt64,
+    load1                Float32,
+    net_rx_bytes_per_sec Float64,
+    net_tx_bytes_per_sec Float64,
+    tcp_connections      UInt32,
+    udp_connections      UInt32,
+    sing_box_rss_bytes   UInt64,
+    sing_box_fds         UInt32
+) ENGINE = MergeTree()
+PARTITION BY toYYYYMM(observed_at)
+ORDER BY (node_id, observed_at)
+TTL observed_at + INTERVAL 30 DAY DELETE
+SETTINGS index_granularity = 8192`
+	return c.conn.Exec(ctx, metricsDDL)
 }
 
 func (c *ClickHouseEventStore) SetRetentionDays(ctx context.Context, days int64) error {
@@ -1055,6 +1082,91 @@ GROUP BY node_id`, args...)
 			UplinkRawBytes:   int64(up),
 			DownlinkRawBytes: int64(down),
 		}
+	}
+	return out, rows.Err()
+}
+
+func (c *ClickHouseEventStore) InsertNodeSystemMetrics(ctx context.Context, nodeID string, observedAt time.Time, report SystemMetricsReport) error {
+	return c.conn.Exec(ctx, `INSERT INTO node_system_metrics (
+		observed_at, node_id, cpu_percent, mem_used_bytes, mem_total_bytes, swap_used_bytes,
+		disk_used_bytes, disk_total_bytes, load1, net_rx_bytes_per_sec, net_tx_bytes_per_sec,
+		tcp_connections, udp_connections, sing_box_rss_bytes, sing_box_fds
+	) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		observedAt.UTC(),
+		nodeID,
+		float32(report.CPUPercent),
+		report.MemUsedBytes,
+		report.MemTotalBytes,
+		report.SwapUsedBytes,
+		report.DiskUsedBytes,
+		report.DiskTotalBytes,
+		float32(report.Load1),
+		report.NetRxBytesPerSec,
+		report.NetTxBytesPerSec,
+		uint32(max(0, report.TCPConnections)),
+		uint32(max(0, report.UDPConnections)),
+		report.SingBoxRSSBytes,
+		uint32(max(0, report.SingBoxFDs)),
+	)
+}
+
+func (c *ClickHouseEventStore) NodeSystemMetricsSeries(ctx context.Context, nodeID string, start, end time.Time, bucketSeconds int64) ([]NodeMetricsPoint, error) {
+	if bucketSeconds <= 0 {
+		bucketSeconds = 60
+	}
+	query := fmt.Sprintf(`
+SELECT
+  toStartOfInterval(observed_at, INTERVAL %d SECOND, 'UTC') AS bucket_start,
+  avg(cpu_percent),
+  toUInt64(round(avg(mem_used_bytes))),
+  toUInt64(round(avg(mem_total_bytes))),
+  toUInt64(round(avg(disk_used_bytes))),
+  toUInt64(round(avg(disk_total_bytes))),
+  avg(load1),
+  avg(net_rx_bytes_per_sec),
+  avg(net_tx_bytes_per_sec),
+  toInt32(round(avg(tcp_connections))),
+  toInt32(round(avg(udp_connections))),
+  toUInt64(round(avg(sing_box_rss_bytes))),
+  toInt32(round(avg(sing_box_fds)))
+FROM node_system_metrics
+WHERE node_id = ? AND observed_at >= ? AND observed_at <= ?
+GROUP BY bucket_start
+ORDER BY bucket_start ASC`, bucketSeconds)
+	rows, err := c.conn.Query(ctx, query, nodeID, start.UTC(), end.UTC())
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make([]NodeMetricsPoint, 0, 128)
+	for rows.Next() {
+		var (
+			p        NodeMetricsPoint
+			tcp, udp int32
+			fds      int32
+		)
+		if err := rows.Scan(
+			&p.BucketStart,
+			&p.CPUPercent,
+			&p.MemUsedBytes,
+			&p.MemTotalBytes,
+			&p.DiskUsedBytes,
+			&p.DiskTotalBytes,
+			&p.Load1,
+			&p.NetRxBytesPerSec,
+			&p.NetTxBytesPerSec,
+			&tcp,
+			&udp,
+			&p.SingBoxRSSBytes,
+			&fds,
+		); err != nil {
+			return nil, err
+		}
+		p.BucketStart = p.BucketStart.UTC()
+		p.TCPConnections = int(tcp)
+		p.UDPConnections = int(udp)
+		p.SingBoxFDs = int(fds)
+		out = append(out, p)
 	}
 	return out, rows.Err()
 }

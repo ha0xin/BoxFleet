@@ -27,6 +27,7 @@ import { useUrlFilters } from "@/admin/use-url-filters";
 import { AppPageHeader } from "@/components/app-page-header";
 import { CountryFlag } from "@/components/country-flag";
 import { NodeHostCell } from "@/components/node-ip-strip";
+import { NodeResourcesCell } from "@/components/node-probe-panel";
 import { NodeTrafficCell } from "@/components/node-traffic-quota";
 import { RowActionsMenu } from "@/components/row-actions-menu";
 import { StatusBadge } from "@/components/status-badge";
@@ -78,14 +79,15 @@ const nodeUrlFilters = { schema: filterSchema, defaults: defaultFilters };
  * the leftover width and truncate.
  */
 const nodeColumns: TableColumnWidth[] = [
-  152, // Node
-  118, // Status
-  { min: 172 }, // Public host
-  232, // Traffic
-  100, // Agent
-  108, // sing-box
-  80, // Config
-  104, // Last seen
+  148, // Node
+  112, // Status
+  { min: 164 }, // Public host
+  224, // Traffic
+  104, // Resources (CPU/RAM)
+  96, // Agent
+  100, // sing-box
+  76, // Config
+  96, // Last seen
   48 // Actions
 ];
 
@@ -399,6 +401,7 @@ export function NodesPage() {
                     <SortHead label="Status" column="status" sort={filters.sort} direction={filters.direction} setSort={setSort} />
                     <SortHead label="Public host" column="public_host" sort={filters.sort} direction={filters.direction} setSort={setSort} />
                     <SortHead label="Traffic" column="traffic" sort={filters.sort} direction={filters.direction} setSort={setSort} />
+                    <Table.Head>Resources</Table.Head>
                     <Table.Head>Agent</Table.Head>
                     <SortHead label="sing-box" column="sing_box_version" sort={filters.sort} direction={filters.direction} setSort={setSort} />
                     <Table.Head>Config</Table.Head>
@@ -410,9 +413,9 @@ export function NodesPage() {
                 </Table.Header>
                 <Table.Body>
                   {nodesQuery.error ? (
-                    <TableError colSpan={9} onRetry={() => { void nodesQuery.refetch(); }} retrying={nodesQuery.isFetching}>{error}</TableError>
+                    <TableError colSpan={10} onRetry={() => { void nodesQuery.refetch(); }} retrying={nodesQuery.isFetching}>{error}</TableError>
                   ) : nodesQuery.isLoading ? (
-                    <TableLoading colSpan={9} />
+                    <TableLoading colSpan={10} />
                   ) : nodes.length > 0 ? (
                     nodes.map((node) => {
                       const health = node.deleted_at
@@ -445,6 +448,9 @@ export function NodesPage() {
                           </Table.Cell>
                           <Table.Cell>
                             <NodeTrafficCell cycle={node.traffic_cycle} maxCycleBytes={maxCycleBytes} />
+                          </Table.Cell>
+                          <Table.Cell>
+                            <NodeResourcesCell metrics={node.live_metrics} specs={node.host_specs} />
                           </Table.Cell>
                           <Table.Cell>
                             <VersionTarget
@@ -554,7 +560,7 @@ export function NodesPage() {
                       );
                     })
                   ) : (
-                    <TableEmpty colSpan={9}>No nodes match this filter.</TableEmpty>
+                    <TableEmpty colSpan={10}>No nodes match this filter.</TableEmpty>
                   )}
                 </Table.Body>
               </Table>

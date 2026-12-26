@@ -25,12 +25,11 @@ func isSysfsVirtualInterface(iface string) (virtual bool, known bool) {
 }
 
 func readHostNetworkCounters() (map[string]HostInterfaceCounter, error) {
-	f, err := os.Open("/proc/net/dev")
+	raw, err := os.ReadFile("/proc/net/dev")
 	if err != nil {
 		return nil, err
 	}
-	defer f.Close()
-	return parseProcNetDevWithFilter(f, func(iface string) bool {
+	out := parseProcNetDevWithFilter(strings.NewReader(string(raw)), func(iface string) bool {
 		if isVirtualHostInterface(iface) {
 			return true
 		}
@@ -38,5 +37,11 @@ func readHostNetworkCounters() (map[string]HostInterfaceCounter, error) {
 			return virtual
 		}
 		return false
-	}), nil
+	})
+	if len(out) == 0 {
+		// LXC/container guests mount their primary eth0 under /sys/devices/virtual/net/.
+		// Fall back to prefix-based filtering when sysfs excludes every interface.
+		out = parseProcNetDev(strings.NewReader(string(raw)))
+	}
+	return out, nil
 }

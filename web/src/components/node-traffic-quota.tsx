@@ -199,6 +199,11 @@ function QuotaTooltipContent({ cycle }: { cycle: NodeTrafficCycle }) {
         </span>
       </div>
 
+      <div className="flex items-center justify-between gap-4 opacity-85">
+        <span>Cycle elapsed</span>
+        <span className="tabular-nums">{Math.round(cycle.elapsed_fraction * 100)}%</span>
+      </div>
+
       {cycle.projected_bytes > 0 ? (
         <div className="flex items-center justify-between gap-4 opacity-85">
           <span>Projected</span>

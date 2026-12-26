@@ -85,6 +85,7 @@ func NewRouter(options Options) http.Handler {
 	router.Get("/api/node/network-snapshot", nodeNetworkSnapshotHandler(options.DB))
 	router.Post("/api/node/network-snapshot", nodeNetworkSnapshotHandler(options.DB))
 	router.Post("/api/node/traffic", nodeTrafficHandler(options.DB))
+	router.Post("/api/node/metrics", nodeMetricsHandler(options.DB))
 	router.Post("/api/node/connections", nodeConnectionEventsHandler(options.DB))
 	router.Post("/api/node/logs", nodeLegacyLogsHandler(options.DB))
 	router.Post("/api/node/system-logs", nodeLegacyLogsHandler(options.DB))
@@ -119,6 +120,7 @@ func NewRouter(options Options) http.Handler {
 		r.Post("/nodes/bootstrap", adminCreateNodeBootstrapHandler(options.DB))
 		r.Get("/nodes/{node}", adminNodeHandler(options.DB))
 		r.Get("/nodes/{node}/addresses", adminNodeAddressesHandler(options.DB))
+		r.Get("/nodes/{node}/metrics", adminNodeMetricsHandler(options.DB))
 		r.Patch("/nodes/{node}", adminUpdateNodeHandler(options.DB))
 		r.Delete("/nodes/{node}", adminDeleteNodeHandler(options.DB))
 		r.Post("/nodes/{node}/restore", adminRestoreNodeHandler(options.DB))
@@ -378,6 +380,26 @@ func nodeTrafficHandler(store *db.DB) http.HandlerFunc {
 		}
 		report.NodeName = nodeName
 		if err := store.RecordTrafficReport(r.Context(), report); err != nil {
+			http.Error(w, err.Error(), http.StatusUnprocessableEntity)
+			return
+		}
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		_, _ = fmt.Fprintln(w, "ok")
+	}
+}
+
+func nodeMetricsHandler(store *db.DB) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		nodeName, ok := authenticateNode(w, r, store)
+		if !ok {
+			return
+		}
+		var report db.SystemMetricsReport
+		if !decodeNodeReport(w, r, maxNodeReportBytes, &report) {
+			return
+		}
+		report.NodeName = nodeName
+		if err := store.RecordSystemMetrics(r.Context(), report); err != nil {
 			http.Error(w, err.Error(), http.StatusUnprocessableEntity)
 			return
 		}

@@ -33,9 +33,69 @@ export type NodeTrafficCycle = NodeTrafficQuota & {
   elapsed_fraction: number;
 };
 
+export type NodeHostSpecs = {
+  cpu_model?: string;
+  cpu_cores?: number;
+  mem_total_bytes?: number;
+  swap_total_bytes?: number;
+  disk_total_bytes?: number;
+  platform?: string;
+  kernel_version?: string;
+  arch?: string;
+  virtualization?: string;
+  tcp_congestion?: string;
+};
+
+export type NodeLiveMetrics = {
+  node_name?: string;
+  observed_at: string;
+  cpu_percent: number;
+  mem_used_bytes: number;
+  mem_total_bytes: number;
+  swap_used_bytes: number;
+  swap_total_bytes: number;
+  disk_used_bytes: number;
+  disk_total_bytes: number;
+  load1: number;
+  load5: number;
+  load15: number;
+  uptime_seconds: number;
+  net_rx_bytes_per_sec: number;
+  net_tx_bytes_per_sec: number;
+  tcp_connections: number;
+  udp_connections: number;
+  sing_box_rss_bytes: number;
+  sing_box_fds: number;
+  sing_box_fd_limit: number;
+};
+
+export type NodeMetricsPoint = {
+  bucket_start: string;
+  cpu_percent: number;
+  mem_used_bytes: number;
+  mem_total_bytes: number;
+  disk_used_bytes: number;
+  disk_total_bytes: number;
+  load1: number;
+  net_rx_bytes_per_sec: number;
+  net_tx_bytes_per_sec: number;
+  tcp_connections: number;
+  udp_connections: number;
+  sing_box_rss_bytes: number;
+  sing_box_fds: number;
+};
+
+export type NodeMetricsSeriesResponse = {
+  range: "1h" | "6h" | "24h" | "7d";
+  bucket_seconds: number;
+  points: NodeMetricsPoint[];
+};
+
 export type AdminNode = {
   network?: NodeNetworkSummary;
   traffic_cycle?: NodeTrafficCycle;
+  host_specs?: NodeHostSpecs;
+  live_metrics?: NodeLiveMetrics;
   id: string;
   name: string;
   public_host: string;
